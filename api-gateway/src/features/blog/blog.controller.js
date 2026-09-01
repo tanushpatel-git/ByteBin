@@ -3,6 +3,8 @@ const axios = require("axios");
 const BLOG_SERVICE_URL =
     process.env.BLOG_SERVICE_URL || "http://localhost:8010";
 
+
+
 const createblog = async (req, res) => {
     try {
         const upstream = await axios.post(
@@ -26,6 +28,7 @@ const createblog = async (req, res) => {
         });
     }
 };
+
 const getblogs = async (req, res) => {
     try {
         const upstream = await axios.get(
@@ -48,10 +51,10 @@ const getblogs = async (req, res) => {
         });
     }
 };
+
 const getblog = async (req, res) => {
     try {
         const { id } = req.params;
-
         const upstream = await axios.get(
             `${BLOG_SERVICE_URL}/api/blogs/${id}`,
             {
@@ -72,6 +75,7 @@ const getblog = async (req, res) => {
         });
     }
 };
+
 const updateblog = async (req, res) => {
     try {
         const { id } = req.params;
@@ -97,11 +101,11 @@ const updateblog = async (req, res) => {
         });
     }
 };
+
 const deleteblog = async (req, res) => {
     try {
         const { id } = req.params;
-
-        const upstream = await axios.delete(
+            const upstream = await axios.delete(
             `${BLOG_SERVICE_URL}/api/blogs/${id}`,
             {
                 headers: {
@@ -121,6 +125,7 @@ const deleteblog = async (req, res) => {
         });
     }
 };
+
 module.exports = {
     createblog,
     getblogs,
