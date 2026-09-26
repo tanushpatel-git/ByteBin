@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+@custom-variant lm-1050 (@media (max-width: 1050px));
+@custom-variant lm-800 (@media (max-width: 800px));
+
 * { box-sizing: border-box; }
 
 html {
