@@ -27,7 +27,7 @@ const images: Record<ArtworkName, { file: string; alt: string }> = {
 
 export default function Artwork({ crop, label, className = "" }: { crop: ArtworkName; label?: string; className?: string }) {
   const image = images[crop];
-  return <div className={`lm-art-sprite lm-sprite-${crop} ${className}`}>
+  return <div className={`relative overflow-hidden [&>img]:object-contain ${className}`}>
     <Image src={`/assets/${encodeURIComponent(image.file)}`} alt={label ?? image.alt} fill sizes="(max-width: 760px) 45vw, 320px" style={{ objectFit: "contain" }} />
   </div>;
 }
