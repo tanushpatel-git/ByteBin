@@ -1,27 +1,16 @@
-import Blog from "@/components/organisms/Landing/Blog";
-import CallToAction from "@/components/organisms/Landing/CallToAction";
-import CodeReview from "@/components/organisms/Landing/CodeReview";
-import FAQ from "@/components/organisms/Landing/FAQ";
-import Features from "@/components/organisms/Landing/Features";
-import Footer from "@/components/organisms/Landing/Footer";
 import Header from "@/components/organisms/Landing/Header";
 import Hero from "@/components/organisms/Landing/Hero";
-import Pricing from "@/components/organisms/Landing/Pricing";
 
 export default function HomeTemplate() {
   return (
-    <div className="lm-page" id="top">
+    <div
+      className="relative isolate overflow-x-clip bg-[#fffefa] font-[family-name:var(--font-geist-sans),Arial,sans-serif] text-[14px] text-[#11141c] [&_a]:text-inherit [&_a]:no-underline [&_button]:font-inherit [&_button]:text-inherit focus-visible:[&_a]:outline focus-visible:[&_a]:[outline:3px_solid_#9650f3] focus-visible:[&_a]:[outline-offset:4px] focus-visible:[&_button]:outline focus-visible:[&_button]:[outline:3px_solid_#9650f3] focus-visible:[&_button]:[outline-offset:4px] motion-reduce:[&_*]:!scroll-auto motion-reduce:[&_*]:![animation-duration:.01ms] motion-reduce:[&_*]:![transition-duration:.01ms]"
+      id="top"
+    >
       <Header />
       <main>
         <Hero />
-        <Features />
-        <CodeReview />
-        <Blog />
-        <Pricing />
-        <FAQ />
-        <CallToAction />
       </main>
-      <Footer />
     </div>
   );
 }
