@@ -2,6 +2,8 @@
 
 @custom-variant lm-1050 (@media (max-width: 1050px));
 @custom-variant lm-800 (@media (max-width: 800px));
+@custom-variant lm-760 (@media (max-width: 760px));
+@custom-variant lm-430 (@media (max-width: 430px));
 
 * { box-sizing: border-box; }
 
