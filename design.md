@@ -1,12 +1,13 @@
 # ByteBin website design
 
-This guide defines the current ByteBin homepage visual system and interaction patterns. The page follows the supplied CodeNest-style reference: a warm white canvas, black product typography, soft lavender panels, small lime labels, dark product previews, and expressive transparent illustrations from `client/public/assets`. It keeps ByteBin's identity and product story.
+This guide defines the current ByteBin homepage visual system and interaction patterns. The homepage is currently an editorial hero: a warm ivory canvas, oversized centered typography, restrained hand-drawn details, and a sticky header. It keeps ByteBin's identity and product story.
 
 ## Brand direction
 
 - **Clear, capable, and maker-friendly.** Explain useful code tools in plain language.
 - **Bright and capable.** Use generous light space, dark text, quiet borders, and vivid accents.
 - **Product first.** Show the repo, code, and review workflow directly in interface previews.
+- **Editorial hero.** Lead with oversized centered type, generous ivory space, hand-drawn details, and a single framed CTA. Keep this treatment focused on the hero so restored product sections retain their own visual hierarchy.
 
 ## Color tokens
 
@@ -21,7 +22,7 @@ This guide defines the current ByteBin homepage visual system and interaction pa
 | Violet | `#9650F3` | AI details and pricing emphasis |
 | Preview navy | `#0D111D` | Code editor preview |
 
-Tokens and page-level styling live in `client/src/app/landing.css`; global resets live in `client/src/app/globals.css`.
+Tokens and page-level styling are expressed as Tailwind utilities directly in the component markup. Global resets, the base reset, and the responsive breakpoint variants live in `Client/src/app/globals.css`.
 
 ## Typography
 
@@ -32,21 +33,18 @@ Tokens and page-level styling live in `client/src/app/landing.css`; global reset
 
 ## Page structure
 
-The homepage is composed from focused section components in `client/src/components/organisms/Landing/`, assembled by `client/src/components/templates/HomeTemplate/HomeTemplate.tsx`:
+The homepage is composed from focused section components in `Client/src/components/organisms/Landing/`, assembled by `Client/src/components/templates/HomeTemplate/HomeTemplate.tsx`:
 
-1. Sticky navigation with a compact mobile menu
-2. Two-column hero with transparent product artwork and quick links to core tools
-3. Six feature cards with supplied image assets
-4. AI code review explanation and dark workspace preview
-5. Developer article cards with supplied illustrations
-6. Pricing cards and native expandable FAQ rows
-7. Dark community call to action and multi-column footer
+1. Sticky navigation with brand lockup, account links, and a “Get started” call to action
+2. Centered typographic hero with the headline “Build & Ship Code Faster Than Ever With ByteBin,” a compact developer avatar cluster, decorative details, a product-tour badge, and a framed “Start building free” call to action
 
-Use centered max-width containers on a warm white background. The desktop hero places copy left and the supplied robot/code illustration right; the features section pairs an intro with a three-column card grid. The AI workspace uses a lavender band and dark interface preview. On narrow screens, stack columns and reduce card density while keeping all content readable.
+The product sections that previously followed the hero have been removed pending a redesign. The header and hero must not link to section anchors until those sections return; account actions link to `/login` and `/register`.
+
+Use centered max-width containers on a warm white background. The hero uses large, tightly stacked uppercase display type with a pale green final line, an orange AI sticker, a small robot avatar group, and restrained decorative line art. Keep the heading centered and responsive. On narrow screens, reduce the hero type size and hide nonessential doodles while keeping all content readable.
 
 ## Motion and scrolling
 
-- Framer Motion handles the first-load hero entrance, one-time section reveals, and small card interactions.
+- Framer Motion handles the first-load hero entrance.
 - Lenis provides smooth wheel and anchor scrolling while touch scrolling stays native.
 - Respect `prefers-reduced-motion`: remove entrance travel and skip smooth scrolling when requested.
 - Keep motion short and functional. Do not delay access to content or controls.
@@ -65,10 +63,8 @@ Write for developers in a direct, encouraging voice. Describe repository explora
 
 ## Implementation map
 
-- Homepage composition: `client/src/components/templates/HomeTemplate/HomeTemplate.tsx`
-- Homepage sections: `client/src/components/organisms/Landing/`
-- Framer Motion reveal: `client/src/components/organisms/Landing/Reveal.tsx`
-- Global reset: `client/src/app/globals.css`
-- Homepage design system and responsive rules: `client/src/app/landing.css`
-- Lenis setup: `client/src/components/providers/SmoothScroll/SmoothScroll.tsx`
-- Metadata, fonts, and global style imports: `client/src/app/layout.tsx`
+- Homepage composition: `Client/src/components/templates/HomeTemplate/HomeTemplate.tsx`
+- Homepage sections: `Client/src/components/organisms/Landing/`
+- Global reset, breakpoint variants: `Client/src/app/globals.css`
+- Lenis setup: `Client/src/components/providers/SmoothScroll/SmoothScroll.tsx`
+- Metadata, fonts, and global style imports: `Client/src/app/layout.tsx`
