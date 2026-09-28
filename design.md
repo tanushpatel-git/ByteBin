@@ -1,13 +1,13 @@
 # ByteBin website design
 
-This guide defines the current ByteBin homepage visual system and interaction patterns. The homepage is currently an editorial hero: a warm ivory canvas, oversized centered typography, restrained hand-drawn details, and a sticky header. It keeps ByteBin's identity and product story.
+This guide defines the current ByteBin homepage visual system and interaction patterns. The homepage uses a quiet learning-platform reference: warm cream canvas, spacious left-aligned hero copy, a reserved empty area for the user's future image, thin dividers, and understated typography. It keeps ByteBin's identity and product story.
 
 ## Brand direction
 
 - **Clear, capable, and maker-friendly.** Explain useful code tools in plain language.
 - **Bright and capable.** Use generous light space, dark text, quiet borders, and vivid accents.
 - **Product first.** Show the repo, code, and review workflow directly in interface previews.
-- **Editorial hero.** Lead with oversized centered type, generous ivory space, hand-drawn details, and a single framed CTA. Keep this treatment focused on the hero so restored product sections retain their own visual hierarchy.
+- **Editorial hero.** Lead with large left-aligned type, generous cream space, a single framed CTA, and fine-line supporting cards. Keep the right half of the hero empty until the user supplies an illustration.
 
 ## Color tokens
 
@@ -35,12 +35,13 @@ Tokens and page-level styling are expressed as Tailwind utilities directly in th
 
 The homepage is composed from focused section components in `Client/src/components/organisms/Landing/`, assembled by `Client/src/components/templates/HomeTemplate/HomeTemplate.tsx`:
 
-1. Sticky navigation with brand lockup, account links, and a “Get started” call to action
-2. Centered typographic hero with the headline “Build & Ship Code Faster Than Ever With ByteBin,” a compact developer avatar cluster, decorative details, a product-tour badge, and a framed “Start building free” call to action
+1. Sticky navigation with brand lockup and a “Sign up free” call to action
+2. Spacious two-column hero with left-aligned “Build anything / Learn anytime” copy, a framed “Get started” action, and an intentionally empty right side reserved for a future user-provided image
+3. Three thin-bordered capability cards for the AI workspace, GitHub connection, and coding workflow
 
 The product sections that previously followed the hero have been removed pending a redesign. The header and hero must not link to section anchors until those sections return; account actions link to `/login` and `/register`.
 
-Use centered max-width containers on a warm white background. The hero uses large, tightly stacked uppercase display type with a pale green final line, an orange AI sticker, a small robot avatar group, and restrained decorative line art. Keep the heading centered and responsive. On narrow screens, reduce the hero type size and hide nonessential doodles while keeping all content readable.
+Use centered max-width containers on a warm cream background. The desktop hero places copy on the left and keeps an open reserved area on the right without rendering an image or placeholder. The capability row uses a single outer border divided into three equal columns. On narrow screens, stack the copy and capability cards while keeping all content readable.
 
 ## Motion and scrolling
 

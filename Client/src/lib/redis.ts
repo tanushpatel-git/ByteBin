@@ -33,13 +33,4 @@ async function cacheSet(key: string, value: unknown, ttl = 3600): Promise<void> 
   }
 }
 
-async function cacheDel(key: string): Promise<void> {
-  if (!redis) return
-  try {
-    await redis.del(key)
-  } catch {
-    // silently fail
-  }
-}
-
-export { redis, cacheGet, cacheSet, cacheDel }
+export { cacheGet, cacheSet }
