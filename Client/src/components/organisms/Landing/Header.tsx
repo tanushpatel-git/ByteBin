@@ -1,178 +1,61 @@
 "use client";
 
-import { Code2, ArrowRight } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Code2, Menu, X } from "lucide-react";
 
 const links = [
-  ["Log in", "/login"],
-  ["Sign up", "/register"],
+  ["Home", "#home"],
+  ["Workspace", "#workspace"],
+  ["AI tools", "#ai-tools"],
 ];
 
 export default function Header() {
+  const [menuOpen, setMenuOpen] = useState(false);
+
   return (
-    <header className="sticky top-0 z-50 border-b border-[#dedfd9] bg-[#fdfcf8]">
-      <div
-        className="
-          mx-auto
-          grid
-          h-[78px]
-          w-[calc(100%-48px)]
-          max-w-[1380px]
-          grid-cols-[1fr_auto_1fr]
-          items-center
-          gap-6
-        "
-      >
-        {/* ================= LOGO ================= */}
-        <a
-          href="#home"
-          className="
-            group
-            flex
-            shrink-0
-            items-center
-            justify-self-start
-            gap-3
-          "
-        >
-          <span
-            className="
-              relative
-              grid
-              size-[38px]
-              place-items-center
-              rounded-[8px]
-              bg-[#11141c]
-              text-white
-              shadow-[3px_3px_0_#c6f36c]
-              transition-transform
-              duration-200
-              group-hover:-translate-y-[2px]
-            "
-          >
-            <Code2 size={21} strokeWidth={2.5} />
-
-            <span
-              className="
-                absolute
-                -right-1
-                -top-1
-                size-[7px]
-                rounded-full
-                bg-[#c6f36c]
-              "
-            />
+    <header className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md">
+      <div className="relative mx-auto grid min-h-[82px] w-[min(100%-48px,1370px)] grid-cols-[1fr_auto_1fr] items-center gap-8 lm-760:min-h-[68px] lm-760:w-[min(100%-32px,680px)] lm-760:grid-cols-[1fr_auto] lm-760:gap-4">
+        <a href="#home" aria-label="ByteBin home" className="inline-flex w-max items-center gap-3 text-[#282722] no-underline">
+          <span className="grid size-9 place-items-center border border-[#aaa69c] text-[#282722]">
+            <Code2 size={21} strokeWidth={1.8} />
           </span>
-
-          <div className="leading-none">
-            <div
-              className="
-                text-[21px]
-                font-black
-                tracking-[-0.055em]
-                text-[#11141c]
-              "
-            >
-              Byte<span className="text-[#6976ff]">Bin</span>
-            </div>
-
-            <div
-              className="
-                mt-[5px]
-                text-[7px]
-                font-bold
-                uppercase
-                tracking-[0.15em]
-                text-[#777a74]
-              "
-            >
-              Build • Learn • Automate
-            </div>
-          </div>
+          <span className="text-[22px] font-medium tracking-[-.055em]">ByteBin</span>
         </a>
 
-        {/* ================= NAVIGATION ================= */}
-        <nav className="hidden items-center justify-self-center gap-1 lm-1050:flex">
+        <nav
+          aria-label="Main navigation"
+          className={`flex items-center justify-self-center gap-8 lm-760:absolute lm-760:top-full lm-760:right-0 lm-760:left-0 lm-760:z-10 lm-760:items-stretch lm-760:justify-start lm-760:gap-1 lm-760:border-b lm-760:border-[#d8d5cc] lm-760:bg-[#fbf8ef] lm-760:px-5 lm-760:py-4 lm-760:shadow-[0_12px_22px_rgba(30,28,21,.08)] ${menuOpen ? "lm-760:flex lm-760:flex-col" : "lm-760:hidden"}`}
+        >
           {links.map(([label, href]) => (
             <a
               key={href}
               href={href}
-              className="
-                group
-                relative
-                flex
-                h-[44px]
-                items-center
-                px-4
-                text-[11px]
-                font-extrabold
-                uppercase
-                tracking-[0.035em]
-                text-[#292d36]
-                transition-colors
-                duration-200
-                hover:text-[#6976ff]
-              "
+              onClick={() => setMenuOpen(false)}
+              className="py-2 text-[14px] text-[#55534d] no-underline transition-colors hover:text-[#111]"
             >
               {label}
-
-              {/* Hover underline */}
-              <span
-                className="
-                  absolute
-                  bottom-[3px]
-                  left-4
-                  right-4
-                  h-[2px]
-                  origin-left
-                  scale-x-0
-                  bg-[#c6f36c]
-                  transition-transform
-                  duration-200
-                  group-hover:scale-x-100
-                "
-              />
             </a>
           ))}
+          <a href="/register" onClick={() => setMenuOpen(false)} className="hidden py-2 text-[14px] text-[#292822] no-underline lm-760:block">Sign up free <ArrowRight className="ml-1 inline" size={15} /></a>
         </nav>
 
-        {/* ================= GET STARTED ================= */}
-        <a
-          href="/register"
-          className="
-            group
-            inline-flex
-            h-[44px]
-            shrink-0
-            items-center
-            justify-center
-            justify-self-end
-            gap-2
-            rounded-[3px]
-            bg-[#11141c]
-            px-6
-            text-[11px]
-            font-black
-            uppercase
-            tracking-[0.04em]
-            text-white
-            shadow-[4px_4px_0_#c6f36c]
-            transition-all
-            duration-200
-            hover:-translate-y-[2px]
-            hover:shadow-[5px_5px_0_#c6f36c]
-          "
-        >
-          Get started
-
-          <ArrowRight
-            size={15}
-            className="
-              transition-transform
-              duration-200
-              group-hover:translate-x-1
-            "
-          />
-        </a>
+        <div className="flex items-center justify-self-end gap-3">
+          <a
+            href="/register"
+            className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf] lm-760:hidden"
+          >
+            Sign up free <ArrowRight size={15} strokeWidth={1.7} />
+          </a>
+          <button
+            type="button"
+            aria-label={menuOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((value) => !value)}
+            className="hidden size-11 place-items-center border border-[#a9a59c] bg-transparent text-[#292822] lm-760:grid"
+          >
+            {menuOpen ? <X size={19} /> : <Menu size={19} />}
+          </button>
+        </div>
       </div>
     </header>
   );

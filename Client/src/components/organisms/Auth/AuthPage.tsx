@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
@@ -61,7 +60,6 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           <span className="inline-flex items-center gap-2 rounded-[99px] bg-[#e4ffac] px-3 py-[7px] text-[9px] font-[850] tracking-[.06em] text-[#202918]"><span className="size-[7px] rounded-full bg-[#5d9b23]" /> YOUR CODE. YOUR FLOW.</span>
           <h1 className="my-[18px_12px] text-[clamp(40px,5.3vw,68px)] leading-[.99] font-[850] tracking-[-.065em] text-[#11141c] lm-800:text-[clamp(38px,9vw,54px)]">{isRegister ? <>Build better,<br />starting today.</> : <>Welcome back<br />to your workspace.</>}</h1>
           <p className="mb-0 max-w-[440px] text-[14px] leading-[1.7] text-[#50596a] lm-800:text-[12px]">{isRegister ? "Bring your repositories, AI tools, and developer community together in one place." : "Pick up where you left off. Your projects and ideas are ready when you are."}</p>
-          <div className="relative mt-2.5 h-[clamp(250px,31vw,385px)] w-[min(100%,610px)] lm-800:mt-0 lm-800:h-[clamp(190px,52vw,290px)]"><Image className="object-contain" src="/assets/main-image.png" alt="Developer using ByteBin’s AI coding workspace" fill priority sizes="(max-width: 800px) 90vw, 52vw" /></div>
           <div className="flex flex-wrap gap-5 text-[10px] font-[650] text-[#434b5a] lm-800:hidden"><span className="inline-flex items-center gap-[7px]"><GitBranch className="text-[#7c4bd6]" size={15} /> GitHub connected</span><span className="inline-flex items-center gap-[7px]"><Code2 className="text-[#7c4bd6]" size={15} /> AI-ready workspace</span></div>
         </section>
 
