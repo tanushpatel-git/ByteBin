@@ -1,27 +1,10 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Code2, GitBranch, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import HeroImage from "../../../../public/assets/heroImage.png";
-
-const highlights = [
-  {
-    icon: Code2,
-    title: "AI code workspace",
-    description: "Understand, improve, and build with AI beside you.",
-  },
-  {
-    icon: GitBranch,
-    title: "GitHub connected",
-    description: "Bring your repositories into one focused workspace.",
-  },
-  {
-    icon: Sparkles,
-    title: "Ideas into action",
-    description: "Move from a first thought to a finished feature.",
-  },
-];
+import HighlightsGrid from "./HighlightsGrid";
 
 export default function Hero() {
   const reduceMotion = useReducedMotion();
@@ -36,8 +19,7 @@ export default function Hero() {
       >
         <div className="max-w-[680px] py-5">
           <p className="mb-7 flex items-center gap-2 text-[13px] font-medium tracking-[.015em] text-[#6d695f] lm-430:mb-5 lm-430:text-[12px]">
-            <span className="size-[7px] rounded-full bg-[#9ba98b]" />
-            A calmer space to create with code
+            <span className="size-[7px] rounded-full bg-[#9ba98b]" />A calmer space to create with code
           </p>
 
           <h1 className="m-0 text-[clamp(54px,6.2vw,86px)] leading-[1.12] font-normal tracking-[-.065em] text-[#292822] lm-760:text-[clamp(48px,10vw,72px)] lm-430:text-[clamp(43px,12vw,58px)]">
@@ -58,29 +40,12 @@ export default function Hero() {
           </a>
         </div>
 
-        <div aria-hidden="true" className="h-[480px] lm-760:hidden" >
-          <Image
-            className="w-full h-full object-cover"
-            src={HeroImage}
-            alt="Main site hero banner"
-            priority
-          />
+        <div aria-hidden="true" className="h-[480px] lm-760:hidden">
+          <Image className="w-full h-full object-cover" src={HeroImage} alt="Main site hero banner" priority />
         </div>
       </motion.div>
 
-      <div id="workspace" className="grid grid-cols-3 border-x border-b border-[#d8d5cc] lm-760:grid-cols-1 lm-760:border-x-0">
-        {highlights.map(({ icon: Icon, title, description }, index) => (
-          <article
-            key={title}
-            id={index === 0 ? "ai-tools" : undefined}
-            className={`min-h-[215px] px-10 pt-9 pb-8 lm-1050:px-7 lm-760:min-h-0 lm-760:px-2 lm-760:py-7 ${index > 0 ? "border-l border-[#d8d5cc] lm-760:border-t lm-760:border-l-0" : ""}`}
-          >
-            <Icon size={28} strokeWidth={1.45} className="mb-6 text-[#55534d]" aria-hidden="true" />
-            <h2 className="m-0 text-[clamp(21px,2vw,28px)] font-normal tracking-[-.04em] text-[#292822]">{title}</h2>
-            <p className="mt-3 mb-0 max-w-[330px] text-[15px] leading-[1.65] text-[#77736a]">{description}</p>
-          </article>
-        ))}
-      </div>
+      <HighlightsGrid />
     </section>
   );
 }
