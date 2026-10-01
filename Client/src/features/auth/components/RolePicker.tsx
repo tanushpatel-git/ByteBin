@@ -1,12 +1,7 @@
 "use client";
 
 import { AuthRole } from "../lib/validation";
-
-const ROLE_OPTIONS: { value: AuthRole; label: string; hint: string }[] = [
-  { value: "guest", label: "Guest", hint: "Just browsing and sharing snippets" },
-  { value: "student", label: "Tech Student", hint: "Learning and building first projects" },
-  { value: "developer", label: "Tech Developer", hint: "Shipping production code every day" },
-];
+import { ROLE_OPTIONS } from "../lib/roles";
 
 type RolePickerProps = {
   value: AuthRole;
@@ -32,7 +27,14 @@ export default function RolePicker({ value, error, onChange }: RolePickerProps) 
                   : "border-[#c8c4b9] bg-[#fdfcf8] hover:border-[#8f8a80]"
               }`}
             >
-              <input className="sr-only" type="radio" name="role" value={option.value} checked={selected} onChange={() => onChange(option.value)} />
+              <input
+                className="sr-only"
+                type="radio"
+                name="role"
+                value={option.value}
+                checked={selected}
+                onChange={() => onChange(option.value)}
+              />
               <span
                 className={`grid size-[18px] flex-none cursor-pointer place-items-center rounded-full border transition-colors ${
                   selected ? "border-[#292822]" : "border-[#a9a59c]"
