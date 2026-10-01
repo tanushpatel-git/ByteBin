@@ -118,21 +118,79 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
               </p>
             </div>
 
-        <section className="w-full max-w-[440px] justify-self-end rounded-[17px] border border-[#e4e5e8] bg-white p-[clamp(26px,4vw,42px)] shadow-[0_18px_55px_rgba(28,31,44,0.055)] lm-800:max-w-none lm-800:justify-self-stretch lm-800:p-[25px] lm-430:p-5" aria-labelledby="auth-title">
-          <div>
-            <span className="text-[9px] font-[850] tracking-[.11em] text-[#7950bb]">{isRegister ? "CREATE YOUR ACCOUNT" : "GOOD TO HAVE YOU BACK"}</span>
-            <h2 className="my-[10px_7px] text-[27px] font-extrabold tracking-[-.045em] text-[#12151e]" id="auth-title">{isRegister ? "Create an account" : "Log in to ByteBin"}</h2>
-            <p className="mb-0 text-[11px] leading-[1.6] text-[#697284]">{isRegister ? "Start building with your developer workspace." : "Enter your details to access your workspace."}</p>
-          </div>
+        <section className="w-full justify-self-end border border-[#d8d5cc] bg-[#fdfcf8] px-9 py-9 lm-1050:px-7 lm-760:max-w-[520px] lm-760:justify-self-start lm-760:px-7 lm-430:px-5 lm-430:py-7">
+              <h2 id="auth-title" className="m-0 text-[clamp(26px,2.6vw,34px)] font-normal tracking-[-.05em] text-[#292822]">
+                {isRegister ? "Create an account" : "Log in to ByteBin"}
+              </h2>
+              <p className="mt-3 mb-0 text-[15px] leading-[1.65] text-[#77736a]">
+                {isRegister ? "Start building with your developer workspace." : "Enter your details to access your workspace."}
+              </p>
 
-          <form className="mt-[25px] grid gap-[15px]" onSubmit={handleSubmit}>
-            {isRegister && <label className="grid gap-[7px] text-[10px] font-bold text-[#252b37]"><span>Your name</span><span className={INPUT_WRAP}><UserRound size={17} /><input className={AUTH_INPUT} autoComplete="name" name="name" placeholder="Alex Morgan" required value={name} onChange={(event) => setName(event.target.value)} /></span></label>}
-            <label className="grid gap-[7px] text-[10px] font-bold text-[#252b37]"><span>Email address</span><span className={INPUT_WRAP}><Mail size={17} /><input className={AUTH_INPUT} autoComplete="email" name="email" type="email" placeholder="you@example.com" required value={email} onChange={(event) => setEmail(event.target.value)} /></span></label>
-            <label className="grid gap-[7px] text-[10px] font-bold text-[#252b37]"><span>Password</span><span className={INPUT_WRAP}><Code2 size={17} /><input className={AUTH_INPUT} autoComplete={isRegister ? "new-password" : "current-password"} name="password" type={showPassword ? "text" : "password"} placeholder={isRegister ? "At least 8 characters" : "Enter your password"} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} /><button className="grid size-7 flex-none cursor-pointer place-items-center rounded-[5px] border-0 bg-transparent text-[#737d8d] hover:bg-[#f3f0fa] hover:text-[#6641a9]" type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
-            {!isRegister && <div className="flex items-center justify-between gap-2.5 text-[9px] text-[#626c7b]"><a className="text-[#6640a6] no-underline" href="mailto:hello@bytebin.dev?subject=Password%20help">Forgot password?</a></div>}
-            {error && <p className="my-0 rounded-[7px] border border-[#f2c9c4] bg-[#fff5f3] px-[11px] py-2.5 text-[10px] leading-[1.5] text-[#a93228]" role="alert">{error}</p>}
-            <button className="mt-0.5 flex min-h-[45px] cursor-pointer items-center justify-center gap-[9px] rounded-[8px] border-0 bg-[#11141c] text-[11px] font-[750] text-white transition-[background_.18s,transform_.18s] hover:bg-[#303543] hover:-translate-y-px disabled:cursor-wait disabled:opacity-70" type="submit" disabled={pending}>{pending ? "Please wait…" : isRegister ? "Create account" : "Log in"}<ArrowRight size={16} /></button>
-          </form>
+              <form className="mt-7 grid gap-5" onSubmit={handleSubmit}>
+                {isRegister && (
+                  <label className="grid gap-2 text-[13px] font-medium text-[#55534d]">
+                    <span>Your name</span>
+                    <span className={INPUT_WRAP}>
+                      <UserRound size={18} strokeWidth={1.6} />
+                      <input className={AUTH_INPUT} autoComplete="name" name="name" placeholder="Alex Morgan" required value={name} onChange={(event) => setName(event.target.value)} />
+                    </span>
+                  </label>
+                )}
+                <label className="grid gap-2 text-[13px] font-medium text-[#55534d]">
+                  <span>Email address</span>
+                  <span className={INPUT_WRAP}>
+                    <Mail size={18} strokeWidth={1.6} />
+                    <input className={AUTH_INPUT} autoComplete="email" name="email" type="email" placeholder="you@example.com" required value={email} onChange={(event) => setEmail(event.target.value)} />
+                  </span>
+                </label>
+                <label className="grid gap-2 text-[13px] font-medium text-[#55534d]">
+                  <span>Password</span>
+                  <span className={INPUT_WRAP}>
+                    <Code2 size={18} strokeWidth={1.6} />
+                    <input
+                      className={AUTH_INPUT}
+                      autoComplete={isRegister ? "new-password" : "current-password"}
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      placeholder={isRegister ? "At least 8 characters" : "Enter your password"}
+                      minLength={8}
+                      required
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                    />
+                    <button
+                      className="grid size-8 flex-none cursor-pointer place-items-center border-0 bg-transparent text-[#77736a] hover:text-[#292822]"
+                      type="button"
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      onClick={() => setShowPassword((visible) => !visible)}
+                    >
+                      {showPassword ? <EyeOff size={18} strokeWidth={1.6} /> : <Eye size={18} strokeWidth={1.6} />}
+                    </button>
+                  </span>
+                </label>
+
+                {!isRegister && (
+                  <div className="flex items-center justify-between gap-2.5 text-[13px] text-[#77736a]">
+                    <a className="text-[#36342e] underline underline-offset-4 hover:text-[#111]" href="mailto:hello@bytebin.dev?subject=Password%20help">
+                      Forgot password?
+                    </a>
+                  </div>
+                )}
+
+                {error && (
+                  <p className="my-0 border border-[#d99b91] bg-[#fdf0ee] px-4 py-3 text-[13px] leading-[1.6] text-[#8f2d22]" role="alert">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  className="mt-1 flex min-h-[58px] cursor-pointer items-center justify-center gap-3 border border-[#8f8a80] bg-transparent px-6 text-[15px] font-medium text-[#36342e] transition-[background-color,border-color] hover:border-[#292822] hover:bg-[#f1eee4] disabled:cursor-wait disabled:opacity-70"
+                  type="submit"
+                  disabled={pending}
+                >
+                  {pending ? "Please wait…" : isRegister ? "Create account" : "Log in"} <ArrowRight size={17} strokeWidth={1.7} />
+                </button>
+              </form>
 
           <p className="mt-5 text-center text-[10px] text-[#606979]">{isRegister ? "Already have an account?" : "New to ByteBin?"} <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href={isRegister ? "/login" : "/register"}>{isRegister ? "Log in" : "Create an account"}</Link></p>
           <p className="mt-[18px] border-t border-[#eceef0] pt-[15px] text-center text-[8px] leading-[1.6] text-[#818999]">By continuing, you agree to our <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href="/#terms">Terms</Link> and <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href="/#privacy">Privacy Policy</Link>.</p>
