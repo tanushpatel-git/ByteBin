@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import connectDb from "@/server/db/connect";
 import { User } from "@/server/db/models/user.model";
-import { hashPassword, sessionCookieOptions, signToken } from "@/server/auth/session";
-import { nanoid } from "nanoid";
+import { findUserByEmail } from "@/server/db/find-user-by-email";
+import { hashPassword, setSessionCookie } from "@/server/auth/session";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
+import { nanoid } from "nanoid";
 
 export async function POST(req: Request) {
   try {
@@ -17,13 +18,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: false, message: "Name, email and password are required." }, { status: 400 });
     }
 
-    await connectDb();
-
-    if (await User.findOne({ email: normalizedEmail })) {
+    if (await findUserByEmail(normalizedEmail)) {
       return NextResponse.json({ success: false, message: "An account with that email already exists." }, { status: 409 });
     }
 
     const hashedPassword = await hashPassword(password);
+    await connectDb();
     const user = await User.create({
       name: trimmedName,
       email: normalizedEmail,
@@ -32,14 +32,12 @@ export async function POST(req: Request) {
       ...(requestedRole ? { role: requestedRole } : {}),
     });
 
-    const token = signToken({ userId: user._id.toString(), role: user.role });
     const response = NextResponse.json({
       success: true,
       user: { id: user._id, name: user.name, email: user.email, role: user.role },
     });
-    response.cookies.set("token", token, sessionCookieOptions);
 
-    return response;
+    return setSessionCookie(response, { userId: user._id.toString(), role: user.role });
   } catch (error) {
     console.log(error);
     return NextResponse.json({ success: false, message: "Internal server error" }, { status: 500 });
