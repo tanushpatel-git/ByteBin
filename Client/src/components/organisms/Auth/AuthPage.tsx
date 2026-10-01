@@ -192,8 +192,24 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                 </button>
               </form>
 
-          <p className="mt-5 text-center text-[10px] text-[#606979]">{isRegister ? "Already have an account?" : "New to ByteBin?"} <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href={isRegister ? "/login" : "/register"}>{isRegister ? "Log in" : "Create an account"}</Link></p>
-          <p className="mt-[18px] border-t border-[#eceef0] pt-[15px] text-center text-[8px] leading-[1.6] text-[#818999]">By continuing, you agree to our <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href="/#terms">Terms</Link> and <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href="/#privacy">Privacy Policy</Link>.</p>
+          <p className="mt-6 mb-0 text-center text-[13px] text-[#77736a]">
+                {isRegister ? "Already have an account?" : "New to ByteBin?"}{" "}
+                <Link className="font-medium text-[#36342e] underline underline-offset-4 hover:text-[#111]" href={isRegister ? "/login" : "/register"}>
+                  {isRegister ? "Log in" : "Create an account"}
+                </Link>
+              </p>
+
+              <p className="mt-6 mb-0 border-t border-[#d8d5cc] pt-5 text-center text-[12px] leading-[1.6] text-[#8d8a80]">
+                By continuing, you agree to our{" "}
+                <Link className="text-[#36342e] underline underline-offset-4 hover:text-[#111]" href="/#terms">
+                  Terms
+                </Link>{" "}
+                and{" "}
+                <Link className="text-[#36342e] underline underline-offset-4 hover:text-[#111]" href="/#privacy">
+                  Privacy Policy
+                </Link>
+                .
+              </p>
         </section>
           </motion.div>
         </section>
