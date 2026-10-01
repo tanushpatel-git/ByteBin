@@ -1,48 +1,32 @@
-import connectDb from "@/lib/mongodb"
-import { User } from "@/app/models/user.model"
-import { NextRequest, NextResponse } from "next/server"
-import { verifyToken } from "@/lib/auth"
-import { cacheGet, cacheSet } from "@/lib/redis"
+import { NextRequest, NextResponse } from "next/server";
+import connectDb from "@/server/db/connect";
+import { User, UserDocument } from "@/server/db/models/user.model";
+import { SESSION_COOKIE, verifyToken } from "@/server/auth/session";
+import { cacheGet, cacheSet } from "@/server/cache/redis";
+import { toSessionUser, SessionUser } from "@/server/db/user.repository";
 
-export const GET = async (req: NextRequest) => {
+export async function GET(req: NextRequest) {
   try {
-    const token = req.cookies.get("token")?.value
-    if (!token) {
-      return NextResponse.json({ success: false, message: "Not authenticated" }, { status: 401 })
-    }
+    const token = req.cookies.get(SESSION_COOKIE)?.value;
+    if (!token) return NextResponse.json({ success: false, message: "Not authenticated" }, { status: 401 });
 
-    const payload = verifyToken(token)
-    if (!payload?.userId) {
-      return NextResponse.json({ success: false, message: "Invalid token" }, { status: 401 })
-    }
+    const payload = verifyToken(token);
+    if (!payload?.userId) return NextResponse.json({ success: false, message: "Invalid token" }, { status: 401 });
 
-    const cacheKey = `user:${payload.userId}`
+    const cacheKey = `user:${payload.userId}`;
+    const cached = await cacheGet<SessionUser>(cacheKey);
+    if (cached) return NextResponse.json({ success: true, user: cached, fromCache: true });
 
-    const cached = await cacheGet<{ id: string; name: string; email: string; role: string; navyCode: string; merchantCode: string }>(cacheKey)
-    if (cached) {
-      return NextResponse.json({ success: true, user: cached, fromCache: true })
-    }
+    await connectDb();
+    const user = (await User.findById(payload.userId).select("-password")) as UserDocument | null;
+    if (!user) return NextResponse.json({ success: false, message: "User not found" }, { status: 404 });
 
-    await connectDb()
-    const user = await User.findById(payload.userId).select("-password")
-    if (!user) {
-      return NextResponse.json({ success: false, message: "User not found" }, { status: 404 })
-    }
+    const sessionUser = toSessionUser(user);
+    await cacheSet(cacheKey, sessionUser, 3600);
 
-    const userData = {
-      id: user._id.toString(),
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      navyCode: user.navyCode || "",
-      merchantCode: user.merchantCode,
-    }
-
-    await cacheSet(cacheKey, userData, 3600)
-
-    return NextResponse.json({ success: true, user: userData })
+    return NextResponse.json({ success: true, user: sessionUser });
   } catch (error) {
-    console.log(error)
-    return NextResponse.json({ success: false, message: "Internal server error" }, { status: 500 })
+    console.log(error);
+    return NextResponse.json({ success: false, message: "Internal server error" }, { status: 500 });
   }
 }
