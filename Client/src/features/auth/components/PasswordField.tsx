@@ -14,15 +14,7 @@ type PasswordFieldProps = {
   onBlur?: () => void;
 };
 
-export default function PasswordField({
-  id = "password",
-  value,
-  autoComplete,
-  placeholder,
-  error,
-  onChange,
-  onBlur,
-}: PasswordFieldProps) {
+export default function PasswordField({ id = "password", value, autoComplete, placeholder, error, onChange, onBlur }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
 
   return (
