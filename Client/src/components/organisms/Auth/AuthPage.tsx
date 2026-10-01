@@ -51,13 +51,37 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
   }
 
   return (
-    <main className="flex min-h-screen flex-col bg-[#fffefa] px-[max(28px,calc((100vw-1240px)/2))] font-[family-name:var(--font-geist-sans),Arial,sans-serif] text-[#11141c] lm-800:px-[22px] lm-430:px-4">
-      <header className="flex min-h-[76px] items-center justify-between border-b border-[#e8e8e8] lm-800:min-h-[64px]">
-        <Link className="inline-flex items-center gap-[9px] text-[16px] font-[850] tracking-[-.05em] text-[#11141c] no-underline" href="/" aria-label="ByteBin home"><span className="grid size-[29px] place-items-center rounded-[8px] bg-[#11141c] text-white"><Code2 size={19} /></span>ByteBin</Link>
-        <Link className="inline-flex items-center gap-[7px] text-[11px] font-[650] text-[#535d6e] no-underline hover:text-[#7b3ce0] lm-430:text-[10px]" href="/">Back to website <ArrowRight size={14} /></Link>
+    <div
+      className="relative isolate min-h-screen overflow-x-clip bg-[#fbf8ef] font-[family-name:var(--font-geist-sans),Arial,sans-serif] text-[14px] text-[#292822] [&_a]:text-inherit [&_a]:no-underline [&_button]:font-inherit [&_button]:text-inherit focus-visible:[&_a]:outline focus-visible:[&_a]:[outline:3px_solid_#9650f3] focus-visible:[&_a]:[outline-offset:4px] focus-visible:[&_button]:outline focus-visible:[&_button]:[outline:3px_solid_#9650f3] focus-visible:[&_button]:[outline-offset:4px] motion-reduce:[&_*]:!scroll-auto motion-reduce:[&_*]:![animation-duration:.01ms] motion-reduce:[&_*]:![transition-duration:.01ms]"
+      id="top"
+    >
+      <header className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md">
+        <div className="mx-auto grid min-h-[82px] w-[min(100%-48px,1370px)] grid-cols-[1fr_auto] items-center gap-4 lm-760:min-h-[68px] lm-760:w-[min(100%-32px,680px)]">
+          <Link href="/" aria-label="ByteBin home" className="inline-flex w-max items-center gap-3 text-[#282722] no-underline">
+            <span className="grid size-9 place-items-center border border-[#aaa69c] text-[#282722]">
+              <Code2 size={21} strokeWidth={1.8} />
+            </span>
+            <span className="text-[22px] font-medium tracking-[-.055em]">ByteBin</span>
+          </Link>
+
+          <div className="flex items-center justify-self-end gap-3">
+            <Link
+              href={isRegister ? "/login" : "/register"}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf]"
+            >
+              {isRegister ? "Log in" : "Sign up free"} <ArrowRight size={15} strokeWidth={1.7} />
+            </Link>
+          </div>
+        </div>
       </header>
 
-      <div className="grid flex-1 grid-cols-[minmax(0,1.12fr)_minmax(360px,.88fr)] items-center gap-[clamp(40px,8vw,112px)] py-[34px] lm-800:mx-auto grid-cols-1 gap-4 py-[25px] lm-800:max-w-[520px]">
+      <main>
+        <section
+          id="home"
+          className="mx-auto w-[min(100%-48px,1370px)] lm-760:w-[min(100%-32px,680px)]"
+          aria-label={isRegister ? "Create your ByteBin account" : "Log in to ByteBin"}
+        >
+          <div className="grid grid-cols-[1.05fr_.95fr] items-center gap-8 border-b border-[#d8d5cc] py-16 lm-760:grid-cols-1 lm-760:py-16 lm-430:py-12">
         <section className="min-w-0" aria-label="About ByteBin">
           <span className="inline-flex items-center gap-2 rounded-[99px] bg-[#e4ffac] px-3 py-[7px] text-[9px] font-[850] tracking-[.06em] text-[#202918]"><span className="size-[7px] rounded-full bg-[#5d9b23]" /> YOUR CODE. YOUR FLOW.</span>
           <h1 className="my-[18px_12px] text-[clamp(40px,5.3vw,68px)] leading-[.99] font-[850] tracking-[-.065em] text-[#11141c] lm-800:text-[clamp(38px,9vw,54px)]">{isRegister ? <>Build better,<br />starting today.</> : <>Welcome back<br />to your workspace.</>}</h1>
@@ -84,8 +108,9 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           <p className="mt-5 text-center text-[10px] text-[#606979]">{isRegister ? "Already have an account?" : "New to ByteBin?"} <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href={isRegister ? "/login" : "/register"}>{isRegister ? "Log in" : "Create an account"}</Link></p>
           <p className="mt-[18px] border-t border-[#eceef0] pt-[15px] text-center text-[8px] leading-[1.6] text-[#818999]">By continuing, you agree to our <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href="/#terms">Terms</Link> and <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href="/#privacy">Privacy Policy</Link>.</p>
         </section>
-      </div>
-      <footer className="flex min-h-[48px] items-center justify-between gap-3 border-t border-[#e8e8e8] text-[9px] text-[#838b98]"><span>© 2026 ByteBin</span><span>Build smarter. Code together.</span></footer>
-    </main>
+          </div>
+        </section>
+      </main>
+    </div>
   );
 }
