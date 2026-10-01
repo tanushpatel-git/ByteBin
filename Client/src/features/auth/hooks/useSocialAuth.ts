@@ -4,18 +4,8 @@ import { useState } from "react";
 import { GithubAuthProvider, GoogleAuthProvider, getIdToken, signInWithPopup } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
 import { apiFetch } from "@/lib/http/api-client";
+import { SOCIAL_ERRORS } from "../lib/messages";
 import type { AuthRole, AuthMode, SessionUser, SocialProviderKey } from "../types";
-
-export const SOCIAL_ERRORS: Record<string, string> = {
-  firebase_not_configured: "Google and GitHub sign-in need Firebase to be set up on this environment.",
-  "auth/popup-closed-by-user": "Sign-in was cancelled. Nothing was changed.",
-  "auth/popup-blocked": "Your browser blocked the sign-in window. Allow popups and try again.",
-  "auth/cancelled-popup-request": "Another sign-in window is already open.",
-  "auth/account-exists-with-different-credential": "That email is already registered with a different sign-in method.",
-  "auth/operation-not-allowed": "That provider is disabled in Firebase console settings.",
-  "auth/unauthorized-domain": "This domain isn’t authorised in Firebase yet.",
-  "auth/network-request-failed": "Network error while reaching the sign-in provider.",
-};
 
 export function useSocialAuth(mode: AuthMode, role: AuthRole) {
   const [pending, setPending] = useState<SocialProviderKey | null>(null);
