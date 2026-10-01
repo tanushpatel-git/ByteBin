@@ -2,8 +2,8 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Code2, GitBranch, Sparkles } from "lucide-react";
-import HeroImage from "../../../../public/assets/heroImage.png"
 import Image from "next/image";
+import HeroImage from "../../../../public/assets/heroImage.png";
 
 const highlights = [
   {
