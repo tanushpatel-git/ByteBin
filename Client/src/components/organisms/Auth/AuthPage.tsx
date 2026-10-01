@@ -7,8 +7,10 @@ import { ArrowRight, Code2, Eye, EyeOff, GitBranch, Mail, UserRound } from "luci
 
 type AuthMode = "login" | "register";
 
-const INPUT_WRAP = "flex min-h-[45px] items-center gap-2.5 rounded-[8px] border border-[#dfe2e7] bg-white px-3 text-[#7e8796] transition-[border-color_.18s,box-shadow_.18s] focus-within:border-[#9b64e8] focus-within:shadow-[0_0_0_3px_rgba(151,80,243,0.12)]";
-const AUTH_INPUT = "h-[42px] w-full min-w-0 border-0 bg-transparent text-[11px] text-[#151a24] outline-0 placeholder:text-[#9aa2af]";
+const INPUT_WRAP =
+  "flex min-h-[52px] items-center gap-3 border border-[#c8c4b9] bg-[#fdfcf8] px-4 text-[#77736a] transition-[border-color,box-shadow] focus-within:border-[#292822] focus-within:shadow-[0_0_0_3px_rgba(41,40,34,0.07)]";
+const AUTH_INPUT =
+  "h-[50px] w-full min-w-0 border-0 bg-transparent text-[15px] text-[#292822] outline-0 placeholder:text-[#9d998f]";
 
 export default function AuthPage({ mode }: { mode: AuthMode }) {
   const router = useRouter();
