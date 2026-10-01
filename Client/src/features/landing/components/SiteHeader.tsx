@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { ArrowRight, Code2, Menu, X } from "lucide-react";
+import { useMobileNav } from "../hooks/useMobileNav";
 
 const links = [
   ["Home", "#home"],
@@ -10,7 +10,7 @@ const links = [
 ];
 
 export default function Header() {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { open: menuOpen, toggle, close } = useMobileNav();
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md">
@@ -30,13 +30,19 @@ export default function Header() {
             <a
               key={href}
               href={href}
-              onClick={() => setMenuOpen(false)}
+              onClick={close}
               className="py-2 text-[14px] text-[#55534d] no-underline transition-colors hover:text-[#111]"
             >
               {label}
             </a>
           ))}
-          <a href="/register" onClick={() => setMenuOpen(false)} className="hidden py-2 text-[14px] text-[#292822] no-underline lm-760:block">Sign up free <ArrowRight className="ml-1 inline" size={15} /></a>
+          <a
+            href="/register"
+            onClick={close}
+            className="hidden py-2 text-[14px] text-[#292822] no-underline lm-760:block"
+          >
+            Sign up free <ArrowRight className="ml-1 inline" size={15} />
+          </a>
         </nav>
 
         <div className="flex items-center justify-self-end gap-3">
@@ -50,7 +56,7 @@ export default function Header() {
             type="button"
             aria-label={menuOpen ? "Close navigation" : "Open navigation"}
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((value) => !value)}
+            onClick={toggle}
             className="hidden size-11 place-items-center border border-[#a9a59c] bg-transparent text-[#292822] lm-760:grid"
           >
             {menuOpen ? <X size={19} /> : <Menu size={19} />}
