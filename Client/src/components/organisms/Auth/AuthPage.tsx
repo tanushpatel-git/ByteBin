@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
-import { ArrowRight, Code2, Eye, EyeOff, GitBranch, Mail, UserRound } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, Code2, Eye, EyeOff, Mail, UserRound } from "lucide-react";
 
 type AuthMode = "login" | "register";
 
@@ -14,6 +15,7 @@ const AUTH_INPUT =
 
 export default function AuthPage({ mode }: { mode: AuthMode }) {
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
   const isRegister = mode === "register";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -81,13 +83,40 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           className="mx-auto w-[min(100%-48px,1370px)] lm-760:w-[min(100%-32px,680px)]"
           aria-label={isRegister ? "Create your ByteBin account" : "Log in to ByteBin"}
         >
-          <div className="grid grid-cols-[1.05fr_.95fr] items-center gap-8 border-b border-[#d8d5cc] py-16 lm-760:grid-cols-1 lm-760:py-16 lm-430:py-12">
-        <section className="min-w-0" aria-label="About ByteBin">
-          <span className="inline-flex items-center gap-2 rounded-[99px] bg-[#e4ffac] px-3 py-[7px] text-[9px] font-[850] tracking-[.06em] text-[#202918]"><span className="size-[7px] rounded-full bg-[#5d9b23]" /> YOUR CODE. YOUR FLOW.</span>
-          <h1 className="my-[18px_12px] text-[clamp(40px,5.3vw,68px)] leading-[.99] font-[850] tracking-[-.065em] text-[#11141c] lm-800:text-[clamp(38px,9vw,54px)]">{isRegister ? <>Build better,<br />starting today.</> : <>Welcome back<br />to your workspace.</>}</h1>
-          <p className="mb-0 max-w-[440px] text-[14px] leading-[1.7] text-[#50596a] lm-800:text-[12px]">{isRegister ? "Bring your repositories, AI tools, and developer community together in one place." : "Pick up where you left off. Your projects and ideas are ready when you are."}</p>
-          <div className="flex flex-wrap gap-5 text-[10px] font-[650] text-[#434b5a] lm-800:hidden"><span className="inline-flex items-center gap-[7px]"><GitBranch className="text-[#7c4bd6]" size={15} /> GitHub connected</span><span className="inline-flex items-center gap-[7px]"><Code2 className="text-[#7c4bd6]" size={15} /> AI-ready workspace</span></div>
-        </section>
+          <motion.div
+            className="grid grid-cols-[1.05fr_.95fr] items-center gap-8 border-b border-[#d8d5cc] py-16 lm-760:grid-cols-1 lm-760:py-16 lm-430:py-12"
+            initial={reduceMotion ? false : { opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          >
+        <div className="max-w-[680px] py-5">
+              <p className="mb-7 flex items-center gap-2 text-[13px] font-medium tracking-[.015em] text-[#6d695f] lm-430:mb-5 lm-430:text-[12px]">
+                <span className="size-[7px] rounded-full bg-[#9ba98b]" />
+                A calmer space to create with code
+              </p>
+
+              <h1 className="m-0 text-[clamp(54px,6.2vw,86px)] leading-[1.12] font-normal tracking-[-.065em] text-[#292822] lm-760:text-[clamp(48px,10vw,72px)] lm-430:text-[clamp(43px,12vw,58px)]">
+                {isRegister ? (
+                  <>
+                    Build better,
+                    <br />
+                    starting today
+                  </>
+                ) : (
+                  <>
+                    Welcome back
+                    <br />
+                    to your workspace
+                  </>
+                )}
+              </h1>
+
+              <p className="mt-7 mb-0 max-w-[490px] text-[clamp(18px,1.8vw,23px)] leading-[1.55] tracking-[-.025em] text-[#6d695f] lm-760:mt-5 lm-760:text-[18px]">
+                {isRegister
+                  ? "Your ideas, your repositories, and helpful AI tools together in one workspace."
+                  : "Pick up where you left off. Your projects and ideas are ready when you are."}
+              </p>
+            </div>
 
         <section className="w-full max-w-[440px] justify-self-end rounded-[17px] border border-[#e4e5e8] bg-white p-[clamp(26px,4vw,42px)] shadow-[0_18px_55px_rgba(28,31,44,0.055)] lm-800:max-w-none lm-800:justify-self-stretch lm-800:p-[25px] lm-430:p-5" aria-labelledby="auth-title">
           <div>
@@ -108,7 +137,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
           <p className="mt-5 text-center text-[10px] text-[#606979]">{isRegister ? "Already have an account?" : "New to ByteBin?"} <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href={isRegister ? "/login" : "/register"}>{isRegister ? "Log in" : "Create an account"}</Link></p>
           <p className="mt-[18px] border-t border-[#eceef0] pt-[15px] text-center text-[8px] leading-[1.6] text-[#818999]">By continuing, you agree to our <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href="/#terms">Terms</Link> and <Link className="font-[750] text-[#7042bd] no-underline hover:text-[#7b3ce0]" href="/#privacy">Privacy Policy</Link>.</p>
         </section>
-          </div>
+          </motion.div>
         </section>
       </main>
     </div>
