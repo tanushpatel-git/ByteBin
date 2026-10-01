@@ -35,10 +35,12 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(isRegister ? { name, email, password } : { email, password }),
       });
-      const result = await response.json().catch(() => null) as { success?: boolean; message?: string } | null;
+      const result = (await response.json().catch(() => null)) as { success?: boolean; message?: string } | null;
 
       if (!response.ok || !result?.success) {
-        throw new Error(result?.message || (isRegister ? "We couldn’t create your account. Please try again." : "Email or password is incorrect."));
+        throw new Error(
+          result?.message || (isRegister ? "We couldn’t create your account. Please try again." : "Email or password is incorrect."),
+        );
       }
 
       const requestedPath = new URLSearchParams(window.location.search).get("redirect");
@@ -89,7 +91,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
             animate={{ opacity: 1, y: 0 }}
             transition={reduceMotion ? { duration: 0 } : { duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
           >
-        <div className="max-w-[680px] py-5">
+            <div className="max-w-[680px] py-5">
               <p className="mb-7 flex items-center gap-2 text-[13px] font-medium tracking-[.015em] text-[#6d695f] lm-430:mb-5 lm-430:text-[12px]">
                 <span className="size-[7px] rounded-full bg-[#9ba98b]" />
                 A calmer space to create with code
@@ -118,7 +120,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
               </p>
             </div>
 
-        <section className="w-full justify-self-end border border-[#d8d5cc] bg-[#fdfcf8] px-9 py-9 lm-1050:px-7 lm-760:max-w-[520px] lm-760:justify-self-start lm-760:px-7 lm-430:px-5 lm-430:py-7">
+            <section className="w-full justify-self-end border border-[#d8d5cc] bg-[#fdfcf8] px-9 py-9 lm-1050:px-7 lm-760:max-w-[520px] lm-760:justify-self-start lm-760:px-7 lm-430:px-5 lm-430:py-7">
               <h2 id="auth-title" className="m-0 text-[clamp(26px,2.6vw,34px)] font-normal tracking-[-.05em] text-[#292822]">
                 {isRegister ? "Create an account" : "Log in to ByteBin"}
               </h2>
@@ -192,7 +194,7 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                 </button>
               </form>
 
-          <p className="mt-6 mb-0 text-center text-[13px] text-[#77736a]">
+              <p className="mt-6 mb-0 text-center text-[13px] text-[#77736a]">
                 {isRegister ? "Already have an account?" : "New to ByteBin?"}{" "}
                 <Link className="font-medium text-[#36342e] underline underline-offset-4 hover:text-[#111]" href={isRegister ? "/login" : "/register"}>
                   {isRegister ? "Log in" : "Create an account"}
@@ -210,9 +212,10 @@ export default function AuthPage({ mode }: { mode: AuthMode }) {
                 </Link>
                 .
               </p>
-        </section>
+            </section>
           </motion.div>
-        </section>
+
+          </section>
       </main>
     </div>
   );
