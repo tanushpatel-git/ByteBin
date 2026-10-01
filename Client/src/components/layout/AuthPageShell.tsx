@@ -14,7 +14,7 @@ export function PageFrame({ children }: { children: ReactNode }) {
   return (
     <div
       id="top"
-      className="relative isolate flex min-h-dvh flex-col bg-[#fbf8ef] font-[family-name:var(--font-geist-sans),Arial,sans-serif] text-[14px] text-[#292822] [&_a]:text-inherit [&_a]:no-underline [&_button]:font-inherit [&_button]:text-inherit focus-visible:[&_a]:outline focus-visible:[&_a]:[outline:3px_solid_#9650f3] focus-visible:[&_a]:[outline-offset:4px] focus-visible:[&_button]:outline focus-visible:[&_button]:[outline:3px_solid_#9650f3] focus-visible:[&_button]:[outline-offset:4px] motion-reduce:[&_*]:!scroll-auto motion-reduce:[&_*]:![animation-duration:.01ms] motion-reduce:[&_*]:![transition-duration:.01ms]"
+      className="relative isolate flex min-h-dvh flex-col bg-[#fbf8ef] font-[family-name:var(--font-geist-sans),Arial,sans-serif] text-[14px] text-[#292822] [&_a]:text-inherit [&_a]:no-underline [&_button]:font-inherit [&_button]:text-inherit focus-visible:[&_a]:outline focus-visible:[&_a]:[outline:3px_solid_#9650f3] focus-visible:[&_a]:outline-offset-4 focus-visible:[&_button]:outline focus-visible:[&_button]:[outline:3px_solid_#9650f3] focus-visible:[&_button]:outline-offset-4 motion-reduce:**:scroll-auto! motion-reduce:**:[animation-duration:.01ms]! motion-reduce:**:duration-[.01ms]!"
     >
       {children}
     </div>
@@ -42,7 +42,7 @@ export function AuthPageShell({ children, ctaHref, ctaLabel }: AuthPageShellProp
           <div className="flex items-center justify-self-end gap-3">
             <Link
               href={ctaHref}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf]"
+              className="inline-flex min-h-11 items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf]"
             >
               {ctaLabel} <ArrowRight size={15} strokeWidth={1.7} />
             </Link>
