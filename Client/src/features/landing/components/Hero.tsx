@@ -1,6 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "framer-motion";
+import { TransitionLink as Link } from "@/components/providers/PageTransition";
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import HeroImage from "../../../../public/assets/heroImage.png";
@@ -32,12 +33,12 @@ export default function Hero() {
             Your ideas, your repositories, and helpful AI tools together in one workspace.
           </p>
 
-          <a
+          <Link
             href="/register"
             className="mt-9 inline-flex min-h-[58px] min-w-[190px] items-center justify-center gap-3 border border-[#8f8a80] px-6 text-[15px] font-medium text-[#36342e] no-underline transition-[background-color,border-color] hover:border-[#292822] hover:bg-[#f1eee4] lm-430:mt-7"
           >
             Get started <ArrowRight size={17} strokeWidth={1.7} />
-          </a>
+          </Link>
         </div>
 
         <div aria-hidden="true" className="h-[480px] lm-760:hidden">
