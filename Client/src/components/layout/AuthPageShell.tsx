@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/providers/PageTransition";
 import { ArrowRight, Code2 } from "lucide-react";
 import { ReactNode } from "react";
 
