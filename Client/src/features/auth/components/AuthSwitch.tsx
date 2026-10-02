@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/providers/PageTransition";
 
 type AuthSwitchProps = {
   mode: "login" | "register";
