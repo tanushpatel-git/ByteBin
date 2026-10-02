@@ -4,7 +4,6 @@ import { motion, useReducedMotion } from "framer-motion";
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
-import HeroImage from "../../../../public/assets/heroImage.png";
 import HighlightsGrid from "./HighlightsGrid";
 
 export default function Hero() {
@@ -42,7 +41,7 @@ export default function Hero() {
         </div>
 
         <div aria-hidden="true" className="h-[480px] lm-760:hidden">
-          <Image className="w-full h-full object-cover" src={HeroImage} alt="Main site hero banner" priority />
+          <Image className="w-full h-full object-cover" src="/assets/heroImage.png" alt="Main site hero banner" priority />
         </div>
       </motion.div>
 
