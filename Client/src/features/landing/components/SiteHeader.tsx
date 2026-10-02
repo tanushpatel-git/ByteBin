@@ -1,6 +1,7 @@
 "use client";
 
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
+import ScrollProgress from "@/components/layout/ScrollProgress";
 import { ArrowRight, Code2, Menu, X } from "lucide-react";
 import { useMobileNav } from "../hooks/useMobileNav";
 
@@ -60,6 +61,8 @@ export default function Header() {
           </button>
         </div>
       </div>
+
+      <ScrollProgress />
     </header>
   );
 }
