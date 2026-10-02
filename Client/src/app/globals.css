@@ -7,6 +7,20 @@
 
 * { box-sizing: border-box; }
 
+/* Scrollbars are hidden site-wide. Scrolling itself stays native and fully functional. */
+*,
+*::before,
+*::after {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 80px;
