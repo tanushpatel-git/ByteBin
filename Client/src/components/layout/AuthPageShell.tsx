@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { TransitionLink as Link } from "@/components/providers/PageTransition";
+import ScrollProgress from "@/components/layout/ScrollProgress";
 import { ArrowRight, Code2 } from "lucide-react";
 import { ReactNode } from "react";
 
@@ -48,6 +49,8 @@ export function AuthPageShell({ children, ctaHref, ctaLabel }: AuthPageShellProp
             </Link>
           </div>
         </div>
+
+        <ScrollProgress />
       </header>
 
       <main className="flex flex-1 items-start justify-center py-6 sm:items-center">{children}</main>
