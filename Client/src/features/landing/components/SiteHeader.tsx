@@ -1,5 +1,7 @@
 "use client";
 
+import { TransitionLink as Link } from "@/components/providers/PageTransition";
+import ScrollProgress from "@/components/layout/ScrollProgress";
 import { ArrowRight, Code2, Menu, X } from "lucide-react";
 import { useMobileNav } from "../hooks/useMobileNav";
 
@@ -15,12 +17,12 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md">
       <div className="relative mx-auto grid min-h-[82px] w-[min(100%-48px,1370px)] grid-cols-[1fr_auto_1fr] items-center gap-8 lm-760:min-h-[68px] lm-760:w-[min(100%-32px,680px)] lm-760:grid-cols-[1fr_auto] lm-760:gap-4">
-        <a href="#home" aria-label="ByteBin home" className="inline-flex w-max items-center gap-3 text-[#282722] no-underline">
+        <Link href="/" aria-label="ByteBin home" className="inline-flex w-max items-center gap-3 text-[#282722] no-underline">
           <span className="grid size-9 place-items-center border border-[#aaa69c] text-[#282722]">
             <Code2 size={21} strokeWidth={1.8} />
           </span>
           <span className="text-[22px] font-medium tracking-[-.055em]">ByteBin</span>
-        </a>
+        </Link>
 
         <nav
           aria-label="Main navigation"
@@ -36,22 +38,18 @@ export default function Header() {
               {label}
             </a>
           ))}
-          <a
-            href="/register"
-            onClick={close}
-            className="hidden py-2 text-[14px] text-[#292822] no-underline lm-760:block"
-          >
+          <Link href="/register" onClick={close} className="hidden py-2 text-[14px] text-[#292822] no-underline lm-760:block">
             Sign up free <ArrowRight className="ml-1 inline" size={15} />
-          </a>
+          </Link>
         </nav>
 
         <div className="flex items-center justify-self-end gap-3">
-          <a
+          <Link
             href="/register"
             className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf] lm-760:hidden"
           >
             Sign up free <ArrowRight size={15} strokeWidth={1.7} />
-          </a>
+          </Link>
           <button
             type="button"
             aria-label={menuOpen ? "Close navigation" : "Open navigation"}
@@ -63,6 +61,8 @@ export default function Header() {
           </button>
         </div>
       </div>
+
+      <ScrollProgress />
     </header>
   );
 }
