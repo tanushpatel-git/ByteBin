@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePageTransition } from "@/components/providers/PageTransition";
 import { FormEvent } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Mail, UserRound } from "lucide-react";
@@ -28,7 +28,7 @@ function resolveRedirect() {
 }
 
 export default function AuthView({ mode, oauthError }: AuthViewProps) {
-  const router = useRouter();
+  const { navigate } = usePageTransition();
   const reduceMotion = useReducedMotion();
   const { isRegister, values, errors, formError, pending, setValue, handleBlur, submit } = useAuthForm(mode);
   const social = useSocialAuth(mode, values.role);
@@ -40,16 +40,14 @@ export default function AuthView({ mode, oauthError }: AuthViewProps) {
     const result = await submit();
     if (!result.success) return;
 
-    router.replace(resolveRedirect());
-    router.refresh();
+    navigate(resolveRedirect(), { replace: true });
   }
 
   async function handleSocialSelect(provider: "google" | "github") {
     const result = await social.signIn(provider);
     if (!result.success) return;
 
-    router.replace(resolveRedirect());
-    router.refresh();
+    navigate(resolveRedirect(), { replace: true });
   }
 
   return (
