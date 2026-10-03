@@ -1,13 +1,16 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import connectDb from "@/server/db/connect";
 import { User } from "@/server/db/models/user.model";
 import { findUserByEmail } from "@/server/db/find-user-by-email";
-import { setSessionCookie } from "@/server/auth/session";
+import { toSessionUser } from "@/server/db/user.repository";
+import { setRefreshCookie } from "@/server/auth/session";
+import { startSession } from "@/server/auth/start-session";
+import { sessionPayload } from "@/server/auth/request";
 import { verifyFirebaseIdToken } from "@/lib/firebase/verify";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
     const { idToken, role }: { idToken?: string; role?: string } = await req.json();
     if (!idToken) return NextResponse.json({ success: false, message: "Missing Firebase ID token." }, { status: 400 });
@@ -39,12 +42,10 @@ export async function POST(req: Request) {
 
     if (!user) return NextResponse.json({ success: false, message: "We couldn’t create your account." }, { status: 500 });
 
-    const response = NextResponse.json({
-      success: true,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role },
-    });
+    const session = await startSession(toSessionUser(user), req);
 
-    return setSessionCookie(response, { userId: user._id.toString(), role: user.role });
+    const response = NextResponse.json(sessionPayload(session.user, session.accessToken, session.expiresIn));
+    return setRefreshCookie(response, session.refreshToken);
   } catch (error) {
     console.log(error);
     return NextResponse.json({ success: false, message: "We couldn’t verify that sign-in. Please try again." }, { status: 401 });
