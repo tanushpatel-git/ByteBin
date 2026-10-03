@@ -130,3 +130,12 @@ export async function revokeRefreshToken(token: string | undefined, reason: stri
   await RefreshToken.updateOne({ tokenHash: hashRefreshToken(token), revokedAt: null }, { $set: { revokedAt: new Date(), revokeReason: reason } });
 }
 
+export async function revokeAllRefreshTokens(userId: string, reason: string): Promise<number> {
+  await connectDb();
+  const result = await RefreshToken.updateMany(
+    { userId, revokedAt: null },
+    { $set: { revokedAt: new Date(), revokeReason: reason } },
+  );
+  return result.modifiedCount ?? 0;
+}
+
