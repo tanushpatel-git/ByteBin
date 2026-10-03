@@ -13,9 +13,15 @@ export type AuthFormValues = {
   role: AuthRole;
 };
 
+/**
+ * Mirrors `SessionUser` on the server. Held in AuthContext for rendering only — the backend
+ * re-checks the access token on every request, so a tampered `role` here buys nothing.
+ */
 export type SessionUser = {
   id: string;
   name: string;
   email: string;
   role: string;
+  navyCode: string;
+  merchantCode: string;
 };
