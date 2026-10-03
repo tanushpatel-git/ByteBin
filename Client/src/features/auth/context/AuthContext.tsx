@@ -101,3 +101,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user: snapshot?.user ?? null,
+      accessToken: snapshot?.accessToken ?? null,
+      status,
+      signIn,
+      signUp,
+      signInWithIdToken,
+      signOut,
+    }),
+    [snapshot, status, signIn, signUp, signInWithIdToken, signOut],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const context = useContext(AuthContext);
+
+  if (!context) throw new Error("useAuth must be used inside <AuthProvider>");
+
+  return context;
+}
