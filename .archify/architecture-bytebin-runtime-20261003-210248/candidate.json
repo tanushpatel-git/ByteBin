@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ByteBin runtime architecture",
+    "locale": "en",
+    "output": ".archify/architecture-bytebin-runtime-20261003-210248/bytebin-runtime.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/tanushpatel-git/ByteBin.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "4b43a66ae26811b35a9cf0524ac3396101cf5478"
+    }
+  },
+  "components": [
+    {
+      "id": "browser", "type": "external", "label": "Browser",
+      "sublabel": "React 19 SPA", "tag": "untrusted client",
+      "pos": [40, 340], "size": [120, 64],
+      "sources": [
+        { "path": "Client/src/app/layout.tsx", "line": 24, "end_line": 33, "label": "root layout" },
+        { "path": "Client/src/features/auth/context/AuthContext.tsx", "line": 27, "end_line": 45, "label": "AuthProvider" }
+      ]
+    },
+    {
+      "id": "proxy", "type": "security", "label": "Edge Route Guard",
+      "sublabel": "proxy.ts - cookie presence",
+      "pos": [40, 150], "size": [150, 64],
+      "sources": [{ "path": "Client/src/proxy.ts", "line": 15, "end_line": 39, "label": "proxy()" }]
+    },
+    {
+      "id": "client_app", "type": "frontend", "label": "Next.js Client",
+      "sublabel": "App Router :3000",
+      "pos": [270, 340], "size": [190, 72],
+      "sources": [
+        { "path": "Client/package.json", "line": 34, "label": "next 16" },
+        { "path": "Client/src/app/api/health/route.ts", "line": 5, "end_line": 12, "label": "route handler" }
+      ]
+    },
+    {
+      "id": "gateway", "type": "backend", "label": "API Gateway",
+      "sublabel": "Express :8008",
+      "pos": [600, 340], "size": [170, 64],
+      "sources": [
+        { "path": "api-gateway/src/app.js", "line": 13, "end_line": 37, "label": "cors + mounts" },
+        { "path": "api-gateway/src/lib/authorization.js", "line": 9, "end_line": 19, "label": "bearer relay" }
+      ]
+    },
+    {
+      "id": "blog_service", "type": "backend", "label": "Blog Service",
+      "sublabel": "Express :8010", "tag": "verifies JWT",
+      "pos": [870, 340], "size": [170, 64],
+      "sources": [
+        { "path": "blog-service/src/features/code-push/auth.middleware.js", "line": 17, "end_line": 45, "label": "auth middleware" },
+        { "path": "blog-service/src/features/code-push/blog.route.js", "line": 150, "end_line": 157, "label": "guarded routes" }
+      ]
+    },
+    {
+      "id": "llms_service", "type": "backend", "label": "LLMs Service",
+      "sublabel": "Express :8009",
+      "pos": [600, 150], "size": [170, 62],
+      "sources": [
+        { "path": "llms-service/src/app.js", "line": 9, "end_line": 26, "label": "express app" },
+        { "path": "llms-service/server.js", "line": 3, "end_line": 10, "label": "connect + listen" }
+      ]
+    },
+    {
+      "id": "file_service", "type": "backend", "label": "File Service",
+      "sublabel": "Express :8011",
+      "pos": [870, 150], "size": [170, 62],
+      "sources": [
+        { "path": "file-service/src/app.js", "line": 10, "end_line": 26, "label": "express app" },
+        { "path": "file-service/server.js", "line": 4, "end_line": 14, "label": "listen + connect" }
+      ]
+    },
+    {
+      "id": "auth_routes", "type": "security", "label": "Auth Routes",
+      "sublabel": "login - refresh - me - sessions", "tag": "token authority",
+      "pos": [270, 560], "size": [190, 70],
+      "sources": [
+        { "path": "Client/src/app/api/auth/refresh/route.ts", "line": 14, "end_line": 61, "label": "POST refresh" },
+        { "path": "Client/src/app/api/auth/login/route.ts", "line": 7, "end_line": 27, "label": "POST login" },
+        { "path": "Client/src/app/api/auth/sessions/route.ts", "line": 14, "end_line": 28, "label": "GET sessions" }
+      ]
+    },
+    {
+      "id": "firebase", "type": "external", "label": "Firebase Auth",
+      "sublabel": "Google - GitHub ID token",
+      "pos": [600, 560], "size": [170, 62],
+      "sources": [
+        { "path": "Client/src/lib/firebase/verify.ts", "line": 21, "end_line": 43, "label": "verify ID token" },
+        { "path": "Client/src/app/api/firebase/session/route.ts", "line": 10, "end_line": 16, "label": "session route" }
+      ]
+    },
+    {
+      "id": "redis", "type": "database", "label": "Upstash Redis",
+      "sublabel": "session cache - 1h TTL", "tag": "optional",
+      "pos": [270, 780], "size": [190, 66],
+      "sources": [
+        { "path": "Client/src/server/cache/redis.ts", "line": 6, "end_line": 41, "label": "cache client" },
+        { "path": "Client/src/server/auth/get-session-user.ts", "line": 28, "end_line": 37, "label": "read-through" }
+      ]
+    },
+    {
+      "id": "mongo", "type": "database", "label": "MongoDB",
+      "sublabel": "users - refresh_tokens - blogs",
+      "pos": [870, 780], "size": [180, 66],
+      "sources": [
+        { "path": "Client/src/server/db/models/refresh-token.model.ts", "line": 13, "end_line": 53, "label": "refresh_tokens" },
+        { "path": "Client/src/server/db/models/user.model.ts", "line": 5, "end_line": 46, "label": "users" },
+        { "path": "blog-service/src/features/code-push/blog.model.js", "line": 1, "end_line": 43, "label": "blogs" }
+      ]
+    }
+  ],
+  "boundaries": [
+    { "kind": "security-group", "label": "Public internet - unauthenticated", "wraps": ["browser"], "pad": 26 },
+    { "kind": "region", "label": "Next.js runtime - Node :3000", "wraps": ["proxy", "client_app", "auth_routes"], "pad": 30 },
+    { "kind": "region", "label": "Express microservices - Node", "wraps": ["gateway", "blog_service", "file_service", "llms_service"], "pad": 34 }
+  ],
+  "connections": [
+    { "id": "nav-guard", "from": "browser", "to": "proxy", "label": "page navigation", "variant": "security" },
+    { "id": "guard-render", "from": "proxy", "to": "client_app", "label": "render or redirect" },
+    { "id": "api-call", "from": "browser", "to": "client_app", "label": "REST + Bearer", "variant": "emphasis" },
+    { "id": "client-gateway", "from": "client_app", "to": "gateway", "label": "REST + short-lived Bearer", "variant": "emphasis" },
+    { "id": "gateway-blogs", "from": "gateway", "to": "blog_service", "label": "relays Bearer", "variant": "security" },
+    { "id": "gateway-repos", "from": "gateway", "to": "file_service", "label": "proxy" },
+    { "id": "gateway-llms", "from": "gateway", "to": "llms_service", "label": "proxy" },
+    { "id": "client-auth", "from": "client_app", "to": "auth_routes", "label": "POST /api/auth/*", "variant": "security" },
+    { "id": "verify-id-token", "from": "auth_routes", "to": "firebase", "label": "verify via Google JWKS", "variant": "security" },
+    { "id": "auth-persist", "from": "auth_routes", "to": "mongo", "label": "users + refresh_tokens" },
+    { "id": "auth-cache", "from": "auth_routes", "to": "redis", "label": "read-through", "variant": "dashed" },
+    { "id": "blogs-persist", "from": "blog_service", "to": "mongo", "label": "blogs + comments" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan", "title": "Primary request path",
+      "items": [
+        "Browser -> Next.js -> API Gateway -> Blog Service -> MongoDB",
+        "apiFetch attaches the in-memory access token as a bearer header",
+        "A 401 triggers one refresh, then the request is replayed once",
+        "Concurrent 401s share one in-flight refresh so the cookie rotates once"
+      ]
+    },
+    {
+      "dot": "rose", "title": "Trust boundaries",
+      "items": [
+        "Browser is untrusted; the access token lives only in JS memory, never localStorage",
+        "Firebase sign-in is a browser popup; only the ID token is sent to Auth Routes",
+        "Auth Routes are the sole token issuer; the Edge guard checks cookie presence only",
+        "The gateway relays the caller's Authorization header and never reads a cookie",
+        "blog-service shares JWT_SECRET but requires type=access"
+      ]
+    },
+    {
+      "dot": "emerald", "title": "Sessions",
+      "items": [
+        "Refresh tokens are opaque 384-bit values stored only as a SHA-256 digest",
+        "Every refresh rotates the token; a replay outside a 10s grace window revokes all sessions",
+        "GET /api/auth/sessions lists devices; DELETE revokes one; logout scope=all revokes all",
+        "A TTL index on expiresAt expires rows with no cleanup job"
+      ]
+    },
+    {
+      "dot": "violet", "title": "Storage and caching",
+      "items": [
+        "All four Node services point at the same MongoDB database",
+        "Upstash Redis is a read-through cache for the session user, 1 hour TTL",
+        "Caching is optional; the client no-ops when the Redis env vars are unset",
+        "logout-all resolves the user from the refresh token, so it works on an expired access token"
+      ]
+    }
+  ]
+}
