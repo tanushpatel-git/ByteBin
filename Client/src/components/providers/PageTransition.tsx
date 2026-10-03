@@ -53,3 +53,15 @@ const coverDuration = 0.95;
 function destinationPath(destination: string) {
   return new URL(destination, window.location.origin).pathname;
 }
+
+export function usePageTransition() {
+  const context = useContext(PageTransitionContext);
+
+  if (!context) {
+    throw new Error(
+      "usePageTransition must be used inside PageTransition"
+    );
+  }
+
+  return context;
+}
