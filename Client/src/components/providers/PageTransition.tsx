@@ -65,3 +65,26 @@ export function usePageTransition() {
 
   return context;
 }
+
+export function TransitionLink({
+  href,
+  replace,
+  scroll,
+  ...props
+}: TransitionLinkProps) {
+  const { navigate } = usePageTransition();
+
+  return (
+    <Link
+      {...props}
+      href={href}
+      replace={replace}
+      scroll={scroll}
+      onNavigate={(event) => {
+        if (navigate(href, { replace, scroll })) {
+          event.preventDefault();
+        }
+      }}
+    />
+  );
+}
