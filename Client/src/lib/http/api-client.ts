@@ -97,3 +97,21 @@ async function performRefresh(attempt = 0): Promise<string | null> {
 /**
  * Re-establish the session after a page reload: swap the cookie for an access token, then ask the
  * backend who the user actually is instead of trusting anything cached in the browser.
+ */
+export async function bootstrapSession(): Promise<SessionUser | null> {
+  if (!(await refreshAccessToken())) return null;
+
+  const result = await apiFetch<{ user: SessionUser }>("/api/auth/me");
+
+  if (!result.success) {
+    setAuthSnapshot(null);
+    return null;
+  }
+
+  const accessToken = getAccessToken();
+  if (!accessToken) return null;
+
+  setAuthSnapshot({ accessToken, user: result.user });
+
+  return result.user;
+}
