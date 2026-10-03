@@ -13,3 +13,39 @@ const ACCESS_TOKEN_TYPE = "access";
  *    signature plus an expiry — so revoking a session takes effect the moment its 15 minutes are
  *    up. Anything needing immediate revocation has to go through the auth service.
  */
+const authMiddleware = (req, res, next) => {
+    try {
+        const authorization = req.headers.authorization;
+
+        if (!authorization || !authorization.startsWith("Bearer ")) {
+            return res.status(401).json({
+                success: false,
+                message: "Not authenticated"
+            });
+        }
+
+        const token = authorization.split(" ")[1];
+        const decoded = jwt.verify(token, JWT_SECRET);
+
+        if (decoded.type !== ACCESS_TOKEN_TYPE || !decoded.userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid or expired token"
+            });
+        }
+
+        req.user = {
+            _id: decoded.userId,
+            role: decoded.role
+        };
+
+        next();
+    } catch (error) {
+        return res.status(401).json({
+            success: false,
+            message: "Invalid or expired token"
+        });
+    }
+};
+
+module.exports = authMiddleware;
