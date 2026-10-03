@@ -1,23 +1,16 @@
+import { getAccessToken, setAuthSnapshot } from "@/lib/auth/auth-store";
+import type { SessionUser } from "@/features/auth/types";
+
 export type ApiSuccess<T> = { success: true } & T;
 export type ApiFailure = { success: false; message: string };
 export type ApiResponse<T = Record<string, never>> = ApiSuccess<T> | ApiFailure;
+
+const REFRESH_ENDPOINT = "/api/auth/refresh";
+
+/** Endpoints where a 401 is a real answer, not an expired access token worth refreshing over. */
+const NO_REFRESH_PATHS = new Set(["/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout"]);
 
 export function isApiFailure(response: ApiResponse): response is ApiFailure {
   return !response.success;
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
-  try {
-    const response = await fetch(path, {
-      ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
-    });
-
-    const payload = (await response.json().catch(() => null)) as ApiResponse<T> | null;
-    if (!payload) return { success: false, message: "Something went wrong. Please try again." };
-
-    return payload;
-  } catch {
-    return { success: false, message: "We couldn’t reach the server. Check your connection and try again." };
-  }
-}
