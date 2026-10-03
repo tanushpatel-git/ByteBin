@@ -111,3 +111,22 @@ export async function rotateRefreshToken(token: string, context: SessionRequestC
 /**
  * Identify the owner of a refresh token without rotating it. Lets "log out everywhere" work even
  * when the caller's access token has already expired.
+ */
+export async function findRefreshTokenUserId(token: string | undefined): Promise<string | null> {
+  if (!token) return null;
+
+  await connectDb();
+  const record = (await RefreshToken.findOne({ tokenHash: hashRefreshToken(token) }).select("userId")) as
+    | RefreshTokenDocument
+    | null;
+
+  return record ? record.userId.toString() : null;
+}
+
+export async function revokeRefreshToken(token: string | undefined, reason: string): Promise<void> {
+  if (!token) return;
+
+  await connectDb();
+  await RefreshToken.updateOne({ tokenHash: hashRefreshToken(token), revokedAt: null }, { $set: { revokedAt: new Date(), revokeReason: reason } });
+}
+
