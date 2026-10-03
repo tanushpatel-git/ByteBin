@@ -10,3 +10,22 @@ export type AuthSnapshot = { accessToken: string; user: SessionUser } | null;
 let snapshot: AuthSnapshot = null;
 
 const listeners = new Set<(next: AuthSnapshot) => void>();
+
+export function getAccessToken(): string | null {
+  return snapshot?.accessToken ?? null;
+}
+
+export function getAuthSnapshot(): AuthSnapshot {
+  return snapshot;
+}
+
+export function setAuthSnapshot(next: AuthSnapshot): void {
+  snapshot = next;
+
+  for (const listener of listeners) listener(next);
+}
+
+export function subscribeToAuth(listener: (next: AuthSnapshot) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
