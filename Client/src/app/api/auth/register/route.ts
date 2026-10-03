@@ -1,14 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import connectDb from "@/server/db/connect";
 import { User } from "@/server/db/models/user.model";
 import { findUserByEmail } from "@/server/db/find-user-by-email";
-import { hashPassword, setSessionCookie } from "@/server/auth/session";
+import { toSessionUser } from "@/server/db/user.repository";
+import { hashPassword, setRefreshCookie } from "@/server/auth/session";
+import { startSession } from "@/server/auth/start-session";
+import { serverError, sessionPayload } from "@/server/auth/request";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
-    const { name, email, password, role }: { name?: string; email?: string; password?: string; role?: string } = await req.json();
+    const { name, email, password, role }: { name?: string; email?: string; password?: string; role?: string } =
+      await req.json();
 
     const trimmedName = name?.trim() ?? "";
     const normalizedEmail = email?.trim().toLowerCase() ?? "";
@@ -32,14 +36,11 @@ export async function POST(req: Request) {
       ...(requestedRole ? { role: requestedRole } : {}),
     });
 
-    const response = NextResponse.json({
-      success: true,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role },
-    });
+    const session = await startSession(toSessionUser(user), req);
 
-    return setSessionCookie(response, { userId: user._id.toString(), role: user.role });
+    const response = NextResponse.json(sessionPayload(session.user, session.accessToken, session.expiresIn));
+    return setRefreshCookie(response, session.refreshToken);
   } catch (error) {
-    console.log(error);
-    return NextResponse.json({ success: false, message: "Internal server error" }, { status: 500 });
+    return serverError(error);
   }
 }
