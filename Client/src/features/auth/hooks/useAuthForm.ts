@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { apiFetch } from "@/lib/http/api-client";
-import type { AuthMode, AuthFormValues, SessionUser } from "../types";
+import { useAuth } from "../context/AuthContext";
+import type { AuthMode, AuthFormValues } from "../types";
 import { AuthErrors, AuthField, validateAuthField, validateAuthForm } from "../lib/validation";
 
 const EMPTY_VALUES: AuthFormValues = { name: "", email: "", password: "", role: "guest" };
 
 export function useAuthForm(mode: AuthMode) {
   const isRegister = mode === "register";
+  const auth = useAuth();
   const [values, setValues] = useState<AuthFormValues>(EMPTY_VALUES);
   const [errors, setErrors] = useState<AuthErrors>({});
   const [submitted, setSubmitted] = useState(false);
@@ -65,15 +66,9 @@ export function useAuthForm(mode: AuthMode) {
     setPending(true);
 
     try {
-      const endpoint = isRegister ? "/api/auth/register" : "/api/auth/login";
-      const payload = isRegister
-        ? { name: values.name.trim(), email: values.email.trim(), password: values.password, role: values.role }
-        : { email: values.email.trim(), password: values.password };
-
-      const result = await apiFetch<{ user: SessionUser }>(endpoint, {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
+      const result = isRegister
+        ? await auth.signUp({ name: values.name, email: values.email, password: values.password, role: values.role })
+        : await auth.signIn({ email: values.email, password: values.password });
 
       if (!result.success) {
         setFormError(result.message);
@@ -87,7 +82,7 @@ export function useAuthForm(mode: AuthMode) {
     } finally {
       setPending(false);
     }
-  }, [isRegister, validate, values]);
+  }, [auth, isRegister, validate, values]);
 
   return {
     isRegister,
