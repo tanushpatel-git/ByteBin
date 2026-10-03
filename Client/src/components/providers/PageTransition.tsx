@@ -49,3 +49,7 @@ const fullPath = "inset(0 0 0 0)";
 const revealPath = "inset(0 0 100% 0)";
 
 const coverDuration = 0.95;
+
+function destinationPath(destination: string) {
+  return new URL(destination, window.location.origin).pathname;
+}
