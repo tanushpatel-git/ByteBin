@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { authorizationHeader } = require("../../lib/authorization");
 
 const BLOG_SERVICE_URL =
     process.env.BLOG_SERVICE_URL || "http://localhost:8010";
@@ -11,9 +12,7 @@ const createblog = async (req, res) => {
             `${BLOG_SERVICE_URL}/api/blogs`,
             req.body,
             {
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
@@ -34,9 +33,7 @@ const getblogs = async (req, res) => {
         const upstream = await axios.get(
             `${BLOG_SERVICE_URL}/api/blogs`,
             {
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
@@ -58,9 +55,7 @@ const getblog = async (req, res) => {
         const upstream = await axios.get(
             `${BLOG_SERVICE_URL}/api/blogs/${id}`,
             {
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
@@ -84,9 +79,7 @@ const updateblog = async (req, res) => {
             `${BLOG_SERVICE_URL}/api/blogs/${id}`,
             req.body,
             {
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
@@ -108,9 +101,7 @@ const deleteblog = async (req, res) => {
             const upstream = await axios.delete(
             `${BLOG_SERVICE_URL}/api/blogs/${id}`,
             {
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
