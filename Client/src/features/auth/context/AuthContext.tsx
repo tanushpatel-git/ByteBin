@@ -49,3 +49,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthSnapshot({ accessToken, user });
     return { success: true, user } as AuthResult;
   }, []);
+
+  const signIn = useCallback(
+    async ({ email, password }: Credentials): Promise<AuthResult> => {
+      const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+
+      if (!result.success) return { success: false, message: result.message };
+
+      return adopt(result.user, result.accessToken);
+    },
+    [adopt],
+  );
+
+  const signUp = useCallback(
+    async ({ name, email, password, role }: Registration): Promise<AuthResult> => {
+      const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), password, role }),
+      });
+
+      if (!result.success) return { success: false, message: result.message };
+
+      return adopt(result.user, result.accessToken);
+    },
+    [adopt],
+  );
+
+  const signInWithIdToken = useCallback(
+    async (idToken: string, role?: AuthRole): Promise<AuthResult> => {
+      const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/firebase/session", {
+        method: "POST",
+        body: JSON.stringify({ idToken, ...(role ? { role } : {}) }),
+      });
+
+      if (!result.success) return { success: false, message: result.message };
+
+      return adopt(result.user, result.accessToken);
+    },
+    [adopt],
+  );
+
