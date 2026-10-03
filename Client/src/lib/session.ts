@@ -21,3 +21,5 @@ export const refreshCookieOptions = {
   path: "/",
   maxAge: REFRESH_TOKEN_MAX_AGE,
 } as const;
+
+export const clearedRefreshCookieOptions = { ...refreshCookieOptions, maxAge: 0 } as const;
