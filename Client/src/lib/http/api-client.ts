@@ -55,3 +55,45 @@ async function parse<T>(response: Response): Promise<ApiResponse<T>> {
  * One in-flight refresh shared by every caller. Without this, three parallel requests hitting 401
  * would each rotate the refresh token and two of them would race each other into a false
  * reuse-detection logout.
+ */
+let inFlight: Promise<string | null> | null = null;
+
+function refreshAccessToken(): Promise<string | null> {
+  if (!inFlight) {
+    inFlight = performRefresh().finally(() => {
+      inFlight = null;
+    });
+  }
+
+  return inFlight;
+}
+
+type RefreshPayload =
+  | { success: true; accessToken: string; user: SessionUser }
+  | { success: false; message: string; code?: string };
+
+async function performRefresh(attempt = 0): Promise<string | null> {
+  try {
+    const response = await fetch(REFRESH_ENDPOINT, { method: "POST", credentials: "same-origin" });
+    const payload = (await response.json().catch(() => null)) as RefreshPayload | null;
+
+    if (!payload?.success) {
+      // Two refreshes slipped past the single-flight guard (another tab, say). The cookie now holds
+      // the replacement token, so one more attempt lands on a fresh one instead of failing the user.
+      if (payload?.code === "refresh_retry" && attempt < 1) return await performRefresh(attempt + 1);
+
+      setAuthSnapshot(null);
+      return null;
+    }
+
+    setAuthSnapshot({ accessToken: payload.accessToken, user: payload.user });
+    return payload.accessToken;
+  } catch {
+    // Offline: keep whatever token we had so a transient network blip does not log anyone out.
+    return getAccessToken();
+  }
+}
+
+/**
+ * Re-establish the session after a page reload: swap the cookie for an access token, then ask the
+ * backend who the user actually is instead of trusting anything cached in the browser.
