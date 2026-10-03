@@ -40,8 +40,15 @@ export default function Hero() {
           </Link>
         </div>
 
-        <div aria-hidden="true" className="h-[480px] lm-760:hidden">
-          <Image className="w-full h-full object-cover" src="/assets/heroImage.png" alt="Main site hero banner" priority />
+        <div aria-hidden="true" className="relative h-[480px] lm-760:hidden">
+          <Image
+            className="object-cover"
+            src="/assets/heroImage.png"
+            alt="Main site hero banner"
+            fill
+            sizes="(min-width: 760px) 45vw, 100vw"
+            priority
+          />
         </div>
       </motion.div>
 
