@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { GithubAuthProvider, GoogleAuthProvider, getIdToken, signInWithPopup } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import { apiFetch } from "@/lib/http/api-client";
+import { useAuth } from "../context/AuthContext";
 import { SOCIAL_ERRORS } from "../lib/messages";
 import type { AuthRole, AuthMode, SessionUser, SocialProviderKey } from "../types";
 
 export function useSocialAuth(mode: AuthMode, role: AuthRole) {
   const [pending, setPending] = useState<SocialProviderKey | null>(null);
   const [error, setError] = useState("");
+  const auth = useAuth();
 
   async function signIn(providerKey: SocialProviderKey): Promise<{ success: true; user: SessionUser } | { success: false }> {
     if (pending) return { success: false };
@@ -21,19 +22,16 @@ export function useSocialAuth(mode: AuthMode, role: AuthRole) {
       let idToken: string;
 
       try {
-        const auth = getFirebaseAuth();
+        const firebaseAuth = getFirebaseAuth();
         const provider = providerKey === "google" ? new GoogleAuthProvider() : new GithubAuthProvider();
-        const credential = await signInWithPopup(auth, provider);
+        const credential = await signInWithPopup(firebaseAuth, provider);
         idToken = await getIdToken(credential.user, true);
       } catch (signInError) {
         const code = (signInError as { code?: string })?.code ?? "firebase_not_configured";
         throw new Error(SOCIAL_ERRORS[code] ?? "Sign-in failed. Please try again.");
       }
 
-      const result = await apiFetch<{ user: SessionUser }>("/api/firebase/session", {
-        method: "POST",
-        body: JSON.stringify({ idToken, ...(mode === "register" ? { role } : {}) }),
-      });
+      const result = await auth.signInWithIdToken(idToken, mode === "register" ? role : undefined);
 
       if (!result.success) {
         setError(result.message);
