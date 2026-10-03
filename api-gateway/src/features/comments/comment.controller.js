@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { authorizationHeader } = require("../../lib/authorization");
 
 const BLOG_SERVICE_URL =
     process.env.BLOG_SERVICE_URL || "http://localhost:8010";
@@ -10,9 +11,7 @@ const createComment = async (req, res) => {
             `${BLOG_SERVICE_URL}/api/comments/${blogId}`,
             req.body,
             {
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
@@ -35,9 +34,7 @@ const getComments = async (req, res) => {
             `${BLOG_SERVICE_URL}/api/comments/${blogId}`,
             {
                 params: req.query,
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
@@ -60,9 +57,7 @@ const updateComment = async (req, res) => {
             `${BLOG_SERVICE_URL}/api/comments/${commentId}`,
             req.body,
             {
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
@@ -84,9 +79,7 @@ const deleteComment = async (req, res) => {
         const upstream = await axios.delete(
             `${BLOG_SERVICE_URL}/api/comments/${commentId}`,
             {
-                headers: {
-                    Authorization: `Bearer ${req.cookies.token}`,
-                },
+                headers: authorizationHeader(req),
                 validateStatus: () => true,
             }
         );
