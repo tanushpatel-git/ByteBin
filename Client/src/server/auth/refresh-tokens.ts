@@ -58,3 +58,56 @@ export async function issueRefreshToken(userId: string, context: SessionRequestC
  * Single-use rotation: the presented token is revoked and a fresh one is issued in its place.
  * Presenting an already-rotated token outside the grace window revokes every session for that
  * user, on the assumption the token was stolen and the attacker still has it.
+ */
+export async function rotateRefreshToken(token: string, context: SessionRequestContext): Promise<RotateResult> {
+  await connectDb();
+
+  const record = (await RefreshToken.findOne({ tokenHash: hashRefreshToken(token) })) as RefreshTokenDocument | null;
+
+  if (!record) return { outcome: "invalid" };
+  if (record.expiresAt.getTime() <= Date.now()) return { outcome: "invalid" };
+
+  if (record.revokedAt) {
+    const age = Date.now() - record.revokedAt.getTime();
+    const benign = Boolean(record.rotatedAt) && age <= REFRESH_REUSE_GRACE_MS;
+
+    if (benign) return { outcome: "race" };
+
+    await revokeAllRefreshTokens(record.userId.toString(), "refresh-token-reuse");
+    return { outcome: "reused" };
+  }
+
+  const next = generateRefreshToken();
+  const nextHash = hashRefreshToken(next);
+
+  // The `revokedAt: null` filter makes this the single-use lock: if a concurrent refresh already
+  // claimed this token, `modifiedCount` is 0 and no replacement is minted. Without the check, one
+  // presented token would hand out two live tokens.
+  const claim = await RefreshToken.updateOne(
+    { _id: record._id, revokedAt: null },
+    { $set: { revokedAt: new Date(), rotatedAt: new Date(), replacedByTokenHash: nextHash, revokeReason: "rotated" } },
+  );
+
+  if ((claim.modifiedCount ?? 0) === 0) return { outcome: "race" };
+
+  const replacement = (await RefreshToken.create({
+    userId: record.userId,
+    tokenHash: nextHash,
+    deviceInfo: context.deviceInfo || record.deviceInfo,
+    userAgent: context.userAgent || record.userAgent,
+    expiresAt: expiry(),
+    lastUsedAt: new Date(),
+  })) as RefreshTokenDocument;
+
+  return {
+    outcome: "ok",
+    token: next,
+    sessionId: replacement._id.toString(),
+    expiresAt: replacement.expiresAt,
+    userId: record.userId.toString(),
+  };
+}
+
+/**
+ * Identify the owner of a refresh token without rotating it. Lets "log out everywhere" work even
+ * when the caller's access token has already expired.
