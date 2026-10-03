@@ -92,3 +92,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adopt],
   );
 
+  const signOut = useCallback(async (scope: "current" | "all" = "current") => {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST", body: JSON.stringify({ scope }) });
+    } finally {
+      // Drop the access token even if the network call failed; the cookie is cleared server-side.
+      setAuthSnapshot(null);
+    }
+  }, []);
+
