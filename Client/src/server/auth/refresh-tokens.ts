@@ -139,3 +139,34 @@ export async function revokeAllRefreshTokens(userId: string, reason: string): Pr
   return result.modifiedCount ?? 0;
 }
 
+export async function listActiveSessions(userId: string): Promise<ActiveSession[]> {
+  await connectDb();
+
+  const records = (await RefreshToken.find({
+    userId,
+    revokedAt: null,
+    expiresAt: { $gt: new Date() },
+  })
+    .sort({ lastUsedAt: -1 })
+    .select("deviceInfo createdAt lastUsedAt expiresAt")
+    .lean()) as Array<RefreshTokenDocument & { createdAt: Date }>;
+
+  return records.map((record) => ({
+    id: record._id.toString(),
+    deviceInfo: record.deviceInfo,
+    createdAt: record.createdAt.toISOString(),
+    lastUsedAt: record.lastUsedAt ? record.lastUsedAt.toISOString() : null,
+    expiresAt: record.expiresAt.toISOString(),
+  }));
+}
+
+export async function revokeSession(userId: string, sessionId: string, reason = "revoked-by-user"): Promise<boolean> {
+  if (!mongoose.isValidObjectId(sessionId)) return false;
+
+  await connectDb();
+  const result = await RefreshToken.updateOne(
+    { _id: sessionId, userId, revokedAt: null },
+    { $set: { revokedAt: new Date(), revokeReason: reason } },
+  );
+  return (result.modifiedCount ?? 0) > 0;
+}
