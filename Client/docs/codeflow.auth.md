@@ -1,0 +1,527 @@
+# Auth Code Flow — ByteBin client
+
+How authentication is wired in this app: which route exists, which file it lives in, which
+function does what, and why it is built that way.
+
+Stack: Next.js 16 App Router (route handlers + edge `proxy.ts`), Mongoose/MongoDB,
+`jsonwebtoken` for access tokens, `bcryptjs` for passwords, Upstash Redis as a read-through
+cache, Firebase Auth for Google/GitHub.
+
+---
+
+## 1. The core idea: two tokens, two very different homes
+
+| | Access token | Refresh token |
+|---|---|---|
+| Format | JWT signed with `JWT_SECRET` | 48 random bytes, base64url |
+| Lifetime | 15 min (`ACCESS_TOKEN_MAX_AGE`) | 7 days (`REFRESH_TOKEN_MAX_AGE`) |
+| Lives in | JS memory only (a module variable) | `httpOnly` cookie `bb_refresh` |
+| Read by JS? | Yes (that is the point) | **Never** — `httpOnly` |
+| Sent as | `Authorization: Bearer <token>` | automatically by the browser |
+| Stored server-side | not stored (stateless) | SHA-256 hash in Mongo |
+| Rotated? | No — just re-minted | Yes, single-use, on every refresh |
+
+Source of truth for both sets of constants: `src/lib/session.ts:12-25`.
+
+Two decisions worth internalising:
+
+1. **The access token is never written to `localStorage`/`sessionStorage`.** It is a
+   module-scoped variable in `src/lib/auth/auth-store.ts:10`. A page reload therefore logs you
+   out of JS memory, and the app rebuilds the session from the cookie instead. An XSS payload
+   cannot read a token that was never persisted.
+2. **The refresh cookie is deliberately *not* named `token`.** The old API gateway forwarded
+   `cookies.token` as a `Bearer` header to every downstream service, which would have leaked the
+   long-lived token to the whole mesh. Renaming it to `bb_refresh` sidesteps that (see the
+   comment at `src/lib/session.ts:8-12`).
+
+---
+
+## 2. Route → file map
+
+Every route is a Next.js route handler under `src/app/api`.
+
+| Method | Route | File | Handler |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | `src/app/api/auth/register/route.ts` | `POST` — `route.ts:12` |
+| `POST` | `/api/auth/login` | `src/app/api/auth/login/route.ts` | `POST` — `route.ts:8` |
+| `POST` | `/api/auth/refresh` | `src/app/api/auth/refresh/route.ts` | `POST` — `route.ts:14` |
+| `POST` | `/api/auth/logout` | `src/app/api/auth/logout/route.ts` | `POST` — `route.ts:12` |
+| `GET` | `/api/auth/me` | `src/app/api/auth/me/route.ts` | `GET` — `route.ts:10` |
+| `GET` | `/api/auth/sessions` | `src/app/api/auth/sessions/route.ts` | `GET` — `route.ts:11` |
+| `DELETE` | `/api/auth/sessions/[id]` | `src/app/api/auth/sessions/[id]/route.ts` | `DELETE` — `route.ts:8` |
+| `POST` | `/api/firebase/session` | `src/app/api/firebase/session/route.ts` | `POST` — `route.ts:13` |
+
+Pages:
+
+| Route | File | Notes |
+|---|---|---|
+| `/login` | `src/app/login/page.tsx:9` | renders `<AuthView mode="login" />` |
+| `/register` | `src/app/register/page.tsx:9` | renders `<AuthView mode="register" />` |
+| `/dashboard`, `/workspace` | — | listed as protected in `src/proxy.ts:5` |
+
+All of the above are same-origin. The browser talks to `/api/...` on the Next server, and the
+Next server owns Mongo, the JWT secret, and the Firebase verification. No secret ever reaches
+the browser.
+
+---
+
+## 3. Server-side building blocks
+
+Everything in `src/server/auth/` starts with `import "server-only"`. If a client component ever
+imports one of these, the build/runtime throws instead of silently shipping a secret.
+
+### `src/server/auth/session.ts` — password hashing + cookie writing
+
+| Function | Line | What it does |
+|---|---|---|
+| `hashPassword(password)` | `session.ts:7` | `bcrypt.hash(password, 12)` |
+| `comparePassword(password, hash)` | `session.ts:11` | `bcrypt.compare` |
+| `setRefreshCookie(response, token)` | `session.ts:15` | writes `bb_refresh` with `refreshCookieOptions` |
+| `clearRefreshCookie(response)` | `session.ts:20` | writes `bb_refresh` with `maxAge: 0` |
+
+Both cookie helpers take and return the `NextResponse`, so a route can build a JSON response
+and then attach the cookie in one expression.
+
+### `src/server/auth/access-token.ts` — the JWT
+
+| Symbol | Line | Notes |
+|---|---|---|
+| `ACCESS_TOKEN_TYPE = "access"` | `access-token.ts:7` | the `type` claim |
+| `signAccessToken({ userId, role })` | `access-token.ts:23` | `issuer: "bytebin"`, `audience: "bytebin-api"` |
+| `verifyAccessToken(token)` | `access-token.ts:31` | verifies signature **and** rejects any token whose `type !== "access"` |
+
+Why the `type` claim: the access token is signed with the *same shared secret* that
+`blog-service` already verifies, so downstream microservices keep working unchanged
+(`access-token.ts:18-22`). The `type` claim is what stops a token minted for some other purpose
+from being replayed at this API.
+
+### `src/server/auth/refresh-token-secret.ts` — token generation and storage
+
+| Function | Line | Notes |
+|---|---|---|
+| `generateRefreshToken()` | `refresh-token-secret.ts:4` | `randomBytes(48).toString("base64url")` → 384 bits of entropy |
+| `hashRefreshToken(token)` | `refresh-token-secret.ts:13` | `sha256` hex digest |
+
+The DB only ever sees the hash, so a database leak cannot be replayed against the API. SHA-256
+(not bcrypt) is deliberate: the input is already 384 bits of entropy, so there is nothing to
+brute-force, and the digest stays indexable for lookups.
+
+### `src/server/auth/refresh-tokens.ts` — the session store (the important one)
+
+| Function | Line | What it does |
+|---|---|---|
+| `issueRefreshToken(userId, context)` | `refresh-tokens.ts:41` | creates a `RefreshToken` row; returns the **raw** token |
+| `rotateRefreshToken(token, context)` | `refresh-tokens.ts:62` | single-use rotation; returns a `RotateResult` |
+| `findRefreshTokenUserId(token)` | `refresh-tokens.ts:115` | reads owner without rotating |
+| `revokeRefreshToken(token, reason)` | `refresh-tokens.ts:126` | revokes one |
+| `revokeAllRefreshTokens(userId, reason)` | `refresh-tokens.ts:133` | revokes every live session |
+| `listActiveSessions(userId)` | `refresh-tokens.ts:142` | live sessions for the "your devices" UI |
+| `revokeSession(userId, sessionId)` | `refresh-tokens.ts:163` | revokes one device, scoped to the owner |
+| `REFRESH_REUSE_GRACE_MS = 10_000` | `refresh-tokens.ts:15` | benign-replay window |
+
+`RotateResult` is a discriminated union (`refresh-tokens.ts:21-27`) and every caller branches on
+it — this is the heart of the design:
+
+- **`ok`** — the token was live. It has been revoked, and a replacement was minted.
+- **`race`** — the token was already rotated, but within 10 s. Treated as noise, not an attack.
+- **`reused`** — an already-rotated token came back *after* the grace window. Assumed theft:
+  `revokeAllRefreshTokens(record.userId, "refresh-token-reuse")` kills every session, because if
+  the token was stolen the attacker still has it (`refresh-tokens.ts:70-78`).
+- **`invalid`** — unknown hash, or `expiresAt` in the past.
+
+The single-use lock is the `revokedAt: null` filter on the update (`refresh-tokens.ts:86-91`):
+
+```ts
+const claim = await RefreshToken.updateOne(
+  { _id: record._id, revokedAt: null },
+  { $set: { revokedAt: new Date(), rotatedAt: new Date(), replacedByTokenHash: nextHash, revokeReason: "rotated" } },
+);
+if ((claim.modifiedCount ?? 0) === 0) return { outcome: "race" };
+```
+
+If a concurrent refresh already claimed the row, `modifiedCount` is `0` and no replacement is
+minted. Without this, one presented token would hand out two live tokens.
+
+### `src/server/auth/get-session-user.ts` — bearer token → user
+
+`getSessionUser(token)` — `get-session-user.ts:16`
+
+1. no token → `null`
+2. `verifyAccessToken(token)` — a throw (expired/tampered) becomes `null`
+3. Redis read-through on `user:${userId}` (`SESSION_CACHE_TTL = 3600`, `get-session-user.ts:10`)
+4. miss → `User.findById(userId).select("-password")` → `toSessionUser` → cache
+
+Because it hits the DB on a miss, a deleted account or a changed role stops being honoured
+almost immediately instead of living for the full 15-minute token life. It is wrapped in React's
+`cache()` so a single render/request only ever does this once.
+
+### `src/server/auth/start-session.ts` — the one place a session is minted
+
+`startSession(user, request)` — `start-session.ts:21`
+
+```ts
+const context = describeRequest(request);
+const { token, sessionId } = await issueRefreshToken(user.id, context);
+return { user, sessionId, refreshToken: token,
+         accessToken: signAccessToken({ userId: user.id, role: user.role }),
+         expiresIn: ACCESS_TOKEN_MAX_AGE };
+```
+
+Every sign-in path (password, register, social) funnels through this so they cannot drift apart.
+The raw `refreshToken` in the returned `StartedSession` is *only* ever written to the httpOnly
+cookie — never put in a response body (`start-session.ts:13-14`).
+
+### `src/server/auth/request.ts` — shared request/response helpers
+
+| Function | Line | What it does |
+|---|---|---|
+| `readBearerToken(request)` | `request.ts:11` | parses `Authorization: Bearer …`; the access token is *never* read from a cookie |
+| `readRefreshCookie(request)` | `request.ts:21` | reads `bb_refresh` |
+| `unauthorized(message?)` | `request.ts:25` | `401 { success: false, code: "unauthorized" }` |
+| `serverError(error)` | `request.ts:29` | logs, returns a generic `500` |
+| `resolveAccessTokenUser(request)` | `request.ts:38` | `getSessionUser(readBearerToken(request))` |
+| `describeRequest(request)` | `request.ts:42` | `{ userAgent, deviceInfo: describeDevice(userAgent) }` |
+| `sessionPayload(user, accessToken, expiresIn)` | `request.ts:51` | the shared success body |
+
+### Supporting server files
+
+| File | Symbol | Line |
+|---|---|---|
+| `src/server/db/connect.ts` | `connectDb()` — memoised on `global` so HMR doesn't leak connections | `connect.ts:21` |
+| `src/server/db/find-user-by-email.ts` | `findUserByEmail(email)` | `find-user-by-email.ts:6` |
+| `src/server/db/user.repository.ts` | `toSessionUser(user)` → strips `password`, flattens `_id` to `id` | `user.repository.ts:14` |
+| `src/server/db/models/user.model.ts` | `User` schema — unique lowercase email, `role` enum, `merchantCode`, `firebaseUid`, `authProvider` | `user.model.ts:5`, `:58` |
+| `src/server/db/models/refresh-token.model.ts` | `RefreshToken` schema + TTL index on `expiresAt` | `refresh-token.model.ts:11`, `:61` |
+| `src/server/cache/redis.ts` | `cacheGet` / `cacheSet` — no-ops if Redis is unset | `redis.ts:20`, `:32` |
+| `src/lib/device.ts` | `describeDevice(ua)` → `"Chrome 120 on macOS"` | `device.ts:38` |
+| `src/lib/env/index.ts` | `serverEnv` (throws if a secret is missing), `publicEnv`, `isFirebaseClientConfigured` | `env/index.ts:14`, `:32`, `:45` |
+
+The TTL index means expired refresh rows disappear on their own — no cleanup job, no migration.
+
+---
+
+## 4. Client-side building blocks
+
+### `src/lib/auth/auth-store.ts` — the token vault
+
+| Function | Line |
+|---|---|
+| `getAccessToken()` | `auth-store.ts:14` |
+| `getAuthSnapshot()` | `auth-store.ts:18` |
+| `setAuthSnapshot(next)` | `auth-store.ts:22` — mutates the variable, then notifies listeners |
+| `subscribeToAuth(listener)` | `auth-store.ts:28` — returns an unsubscribe fn |
+
+A plain module variable plus a `Set` of listeners. No React inside, so `apiFetch` can read the
+token without being a hook.
+
+### `src/lib/http/api-client.ts` — every network call goes through here
+
+| Symbol | Line | Notes |
+|---|---|---|
+| `apiFetch<T>(path, init)` | `api-client.ts:17` | the main entry point |
+| `request(...)` | `api-client.ts:34` | injects `Content-Type` + `Authorization`, sets `credentials: "same-origin"` |
+| `parse<T>(response)` | `api-client.ts:47` | never throws on a non-JSON body |
+| `refreshAccessToken()` | `api-client.ts:61` | **single-flight** guard |
+| `performRefresh(attempt)` | `api-client.ts:75` | `POST /api/auth/refresh` |
+| `bootstrapSession()` | `api-client.ts:101` | rebuilds the session after a reload |
+| `NO_REFRESH_PATHS` | `api-client.ts:11` | login/register/refresh/logout |
+| `isApiFailure(response)` | `api-client.ts:13` | type guard |
+
+Three non-obvious behaviours:
+
+1. **401 → refresh → replay, once.** `apiFetch` fires the request, and if it comes back `401`
+   (and the path is not in `NO_REFRESH_PATHS`) it refreshes and replays the original request
+   (`api-client.ts:19-28`). Without `NO_REFRESH_PATHS`, a wrong password would trigger a refresh
+   attempt on every failed login.
+2. **Single-flight refresh** (`api-client.ts:59-69`). Three parallel requests hitting 401 would
+   each rotate the refresh token, and two of them would race into a *false* reuse-detection
+   logout. `let inFlight` guarantees one refresh, awaited by all three.
+3. **`refresh_retry` is retried exactly once** (`api-client.ts:83`). Another tab can slip a second
+   refresh past the single-flight guard; the server answers `409 refresh_retry` and the cookie
+   already holds the replacement, so one more attempt lands on a fresh token. `attempt < 1`
+   stops it from looping.
+
+Offline is treated as *not* an auth failure — `performRefresh`'s `catch` returns the token it
+already had rather than logging the user out (`api-client.ts:91-94`).
+
+### `src/features/auth/context/AuthContext.tsx` — the React surface
+
+| Symbol | Line |
+|---|---|
+| `AuthProvider` | `AuthContext.tsx:27` — mounted once in `src/app/layout.tsx:26` |
+| `useAuth()` | `AuthContext.tsx:120` — throws if used outside the provider |
+| `signIn(credentials)` | `AuthContext.tsx:53` → `POST /api/auth/login` |
+| `signUp(registration)` | `AuthContext.tsx:67` → `POST /api/auth/register` |
+| `signInWithIdToken(idToken, role?)` | `AuthContext.tsx:81` → `POST /api/firebase/session` |
+| `signOut(scope?)` | `AuthContext.tsx:95` → `POST /api/auth/logout` |
+| `status` | `AuthContext.tsx:46` — `"loading"` → `"authenticated"` \| `"anonymous"` |
+| `adopt(user, accessToken)` | `AuthContext.tsx:48` — writes to the store and returns an `AuthResult` |
+
+Two `useEffect`s do the wiring (`AuthContext.tsx:32-44`): one subscribes to the store so React
+re-renders on change, one kicks off `bootstrapSession()` and sets `ready` when it settles.
+`status` stays `"loading"` until then, which is what keeps protected UI from flashing.
+
+`signOut` clears the store in a `finally` (`AuthContext.tsx:98-101`) — the access token is
+dropped even if the network call failed, because the cookie is cleared server-side regardless.
+
+### `src/features/auth/hooks/useAuthForm.ts` — form state
+
+`useAuthForm(mode)` — `useAuthForm.ts:10`. One hook serves both pages; `mode === "register"`
+decides whether name/role exist and which rules apply.
+
+| Function | Line | Notes |
+|---|---|---|
+| `validateField(field, nextValue?)` | `useAuthForm.ts:19` | live per-field validation |
+| `setValue(field, value)` | `useAuthForm.ts:36` | re-validates only *after* first submit |
+| `handleBlur(field)` | `useAuthForm.ts:44` | re-validates on blur, post-submit |
+| `validate()` | `useAuthForm.ts:51` | whole-form pass |
+| `submit()` | `useAuthForm.ts:57` | validate → `auth.signUp`/`auth.signIn` → surface `formError` |
+
+The `submitted` flag (`useAuthForm.ts:15`) is what stops the form from shouting at someone while
+they are still typing their email address for the first time.
+
+### `src/features/auth/hooks/useSocialAuth.ts` — Google / GitHub
+
+`useSocialAuth(mode, role)` — `useSocialAuth.ts:10`, with `signIn(providerKey)` at
+`useSocialAuth.ts:15`:
+
+1. `getFirebaseAuth()` — `src/lib/firebase/client.ts:7`
+2. `signInWithPopup(firebaseAuth, provider)`
+3. `getIdToken(credential.user, true)` — `true` forces a fresh token
+4. map any Firebase error code through `SOCIAL_ERRORS` into human copy
+5. `auth.signInWithIdToken(idToken, mode === "register" ? role : undefined)` — the role is only
+   sent on register, so signing in with Google can never rewrite an existing account's role
+
+### Validation and copy
+
+| File | Symbol | Line |
+|---|---|---|
+| `src/features/auth/lib/validation.ts` | `validateAuthField(field, values, isRegister)` | `validation.ts:20` |
+| | `validateAuthForm(values, isRegister)` | `validation.ts:59` |
+| | `AUTH_PATTERNS` (name/email/password regex) | `validation.ts:1` |
+| | `AUTH_ROLES = ["guest","student","developer"]` | `validation.ts:7` |
+| `src/features/auth/lib/roles.ts` | `ROLE_OPTIONS` — label + hint per role | `roles.ts:9` |
+| `src/features/auth/lib/messages.ts` | `PAGE_ERRORS` (from `?error=`) | `messages.ts:4` |
+| | `SOCIAL_ERRORS` (Firebase codes → copy) | `messages.ts:17` |
+| | `SOCIAL_PROVIDERS` | `messages.ts:11` |
+
+`validation.ts` is imported by the *server* routes too (`register/route.ts:9`,
+`firebase/session/route.ts:10`) to re-check the role against `AUTH_ROLES`. The client-side check
+is UX only; the server never trusts it.
+
+### UI components (`src/features/auth/components/`)
+
+| File | Export | Line |
+|---|---|---|
+| `AuthView.tsx` | `AuthView({ mode, oauthError })` — the whole page | `AuthView.tsx:30` |
+| | `resolveRedirect()` — reads `?redirect=`, defaults to `/dashboard` | `AuthView.tsx:25` |
+| | `handleSubmit(event)` | `AuthView.tsx:37` |
+| | `handleSocialSelect(provider)` | `AuthView.tsx:46` |
+| `SocialAuthButtons.tsx` | default — Google + GitHub buttons | `SocialAuthButtons.tsx:37` |
+| `PasswordField.tsx` | default — show/hide toggle | — |
+| `RolePicker.tsx` | default — register-only radio group | `RolePicker.tsx:12` |
+| `AuthSwitch.tsx` | default — "already have an account?" link | `AuthSwitch.tsx:7` |
+| `AuthPitch.tsx`, `LegalNotice.tsx` | presentational | — |
+
+`resolveRedirect` rejects anything not starting with a single `/` (`AuthView.tsx:26-27`) so a
+crafted `?redirect=//evil.com` cannot turn the post-login navigation into an open redirect.
+
+---
+
+## 5. The flows, end to end
+
+### 5.1 Register — `POST /api/auth/register`
+
+`src/app/api/auth/register/route.ts:12`
+
+```
+Browser                     Next route handler                    Mongo
+  |  POST /api/auth/register    |                                 |
+  |---------------------------->|                                 |
+  |                             | trim + lowercase email          |
+  |                             | AUTH_ROLES check on role        |
+  |                             | findUserByEmail() ------------->|  409 if taken
+  |                             | hashPassword() (bcrypt, 12)     |
+  |                             | User.create({ merchantCode }) -->|
+  |                             | startSession()                  |
+  |                             |   issueRefreshToken() ---------->|  (hash only)
+  |                             |   signAccessToken()             |
+  |<----------------------------|                                 |
+  |  { accessToken, expiresIn, user }                             |
+  |  Set-Cookie: bb_refresh=<raw token>; HttpOnly                  |
+```
+
+Then `setRefreshCookie(response, session.refreshToken)` (`route.ts:42`).
+
+### 5.2 Login — `POST /api/auth/login`
+
+`src/app/api/auth/login/route.ts:8`
+
+Normalises the email, `findUserByEmail`, `comparePassword`, `startSession`, same response shape
+as register.
+
+One subtlety at `login/route.ts:19`: `!user?.password || !(await comparePassword(...))` — a
+user with no password (social-only account) returns the same `401 Invalid credentials` as a
+wrong password, so the endpoint cannot be used to enumerate which emails have password accounts.
+
+### 5.3 Social sign-in — `POST /api/firebase/session`
+
+`src/app/api/firebase/session/route.ts:13`
+
+1. `verifyFirebaseIdToken(idToken)` — `src/lib/firebase/verify.ts:21`. Verifies against Google's
+   live JWKS (`jose`'s `createRemoteJWKSet`), pins `audience` to the project ID and `issuer` to
+   `https://securetoken.google.com/<projectId>`, rejects `email_verified === false`, and
+   normalises the email to lowercase.
+2. `findUserByEmail(profile.email)` — matches on email, not on `firebaseUid`, so a person who
+   signed up with a password can later sign in with Google and land on the *same* account.
+3. Existing → `User.findByIdAndUpdate` to attach `firebaseUid` + `authProvider`. New →
+   `User.create`.
+4. `startSession` + `setRefreshCookie`, identical to the password paths.
+
+### 5.4 Refresh — `POST /api/auth/refresh`
+
+`src/app/api/auth/refresh/route.ts:14`
+
+```
+Browser                     Route handler                     refresh_tokens
+  |  POST (cookie rides along)  |                                 |
+  |---------------------------->| readRefreshCookie()              |
+  |                             | rotateRefreshToken() ----------->|
+  |                             |   lookup by sha256(tokenHash)     |
+  |                             |   race?    -> 409 refresh_retry   |
+  |                             |   invalid? -> 401 no_session      |
+  |                             |   reused?  -> revoke ALL, 401      |
+  |                             |   ok?      -> revoke old, mint new |
+  |                             | getSessionUser(result.userId)     |
+  |                             | signAccessToken()                 |
+  |<----------------------------|                                 |
+  |  { accessToken, user } + Set-Cookie: bb_refresh=<rotated>     |
+```
+
+Every failure branch returns `code`, which the client branches on
+(`api-client.ts:83`): `refresh_retry` → retry once, anything else → `setAuthSnapshot(null)`.
+All three failure responses also `clearRefreshCookie` so a dead session leaves no stale cookie.
+
+### 5.5 "Who am I" — `GET /api/auth/me`
+
+`src/app/api/auth/me/route.ts:10` → `resolveAccessTokenUser(req)` → `getSessionUser`.
+
+This is the source of truth after a reload. The client deliberately does **not** trust a cached
+user object: `bootstrapSession` refreshes first, *then* asks the backend
+(`api-client.ts:101-116`).
+
+### 5.6 Page reload — `bootstrapSession`
+
+`src/lib/http/api-client.ts:101`, triggered from `AuthContext.tsx:34-44`
+
+```
+Module variable wiped by the reload
+        ↓
+bootstrapSession()
+        ↓  refreshAccessToken()  → POST /api/auth/refresh (cookie is still there)
+        ↓  apiFetch("/api/auth/me")
+        ↓
+setAuthSnapshot({ accessToken, user })  → AuthContext re-renders as "authenticated"
+```
+
+If there is no cookie, `performRefresh` returns `null`, `setAuthSnapshot(null)` runs, and the app
+lands on `anonymous`.
+
+### 5.7 Logout — `POST /api/auth/logout`
+
+`src/app/api/auth/logout/route.ts:12`, body `{ "scope": "current" | "all" }`
+
+- `current` → `revokeRefreshToken(presented, "logout")` + `clearRefreshCookie`
+- `all` → `findRefreshTokenUserId(presented)` then `revokeAllRefreshTokens(userId, "logout-all")`
+  + `clearRefreshCookie`
+
+`all` deliberately resolves the owner from the **refresh token**, not the access token
+(`logout/route.ts:21-22`) — "log out everywhere" has to work on a session whose access token has
+already expired.
+
+The client clears its own half either way (`AuthContext.tsx:98-101`).
+
+### 5.8 Device sessions
+
+`GET /api/auth/sessions` (`sessions/route.ts:11`) returns `listActiveSessions(user.id)` plus a
+`current: boolean` computed by hashing the presented cookie and matching `_id`
+(`sessions/route.ts:20-25`), so the UI can mark "this device".
+
+`DELETE /api/auth/sessions/[id]` (`sessions/[id]/route.ts:8`) calls
+`revokeSession(user.id, id)` — the `userId` comes from the caller's own token, so nobody can end
+another user's sessions, and a non-ObjectId id short-circuits to `false`
+(`refresh-tokens.ts:164`).
+
+---
+
+## 6. Route protection — and what it is *not*
+
+`src/proxy.ts:15` is the Next 16 edge guard, registered by the file-name convention
+(`src/proxy.ts`, no config key needed).
+
+- `protectedRoutes = ["/dashboard", "/workspace"]` — `proxy.ts:5`
+- `guestOnlyRoutes = ["/login", "/register"]` — `proxy.ts:6`
+- `bypassPrefixes = ["/api", "/_next", "/favicon.ico"]` — `proxy.ts:7`
+
+It only checks for the **presence** of `bb_refresh`. It cannot verify a signature at the edge
+(no `node:crypto`, and the access token lives in the browser's memory anyway). Its whole job is
+avoiding a redirect loop: it stops a signed-in user from seeing `/login`, and bounces an
+anonymous user off `/dashboard` to `/login?redirect=<path>` (`proxy.ts:24-32`).
+
+**The real security boundary is the bearer check inside every API route**, which runs regardless
+of what `proxy.ts` does. Treat `proxy.ts` as UX, not as access control.
+
+---
+
+## 7. Environment
+
+`src/lib/env/index.ts` splits secrets from public values. `serverEnv` getters `throw` if a
+required variable is missing, so a misconfigured deploy fails loudly instead of signing tokens
+with `undefined`.
+
+| Variable | Where | Required |
+|---|---|---|
+| `MONGODB_URI` | `env/index.ts:15` | yes |
+| `JWT_SECRET` | `env/index.ts:18` | yes |
+| `UPSTASH_REDIS_REST_URL` / `..._TOKEN` | `env/index.ts:21`, `:24` | optional — caching disables itself |
+| `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_BACKEND_URL` | `env/index.ts:33-34` | optional |
+| `NEXT_PUBLIC_FIREBASE_*` (6 values) | `env/index.ts:36-41` | required for Google/GitHub sign-in |
+
+`isFirebaseClientConfigured` (`env/index.ts:45`) is what lets the social buttons fail with
+"not set up on this environment yet" instead of a stack trace. See `.env.example`.
+
+---
+
+## 8. Tests
+
+`npm test` (vitest, `vitest.config.mts`).
+
+| File | Covers |
+|---|---|
+| `src/lib/http/api-client.test.ts` | `apiFetch` header behaviour, non-JSON bodies, network failure, 401→refresh→replay, single-flight, `NO_REFRESH_PATHS`, one-retry limit, `refresh_retry` retry + give-up, `bootstrapSession` |
+| `src/lib/auth/auth-store.test.ts` | starts empty, token stays in a module variable (not browser storage), subscribe/unsubscribe |
+| `src/server/auth/refresh-token-secret.test.ts` | token entropy/uniqueness, only the hash is stored, deterministic hashing for lookup |
+| `src/lib/session.test.ts` | cookie is not named `token`, `httpOnly`, `sameSite`, lifetimes, clearing via `maxAge: 0` |
+| `src/lib/device.test.ts` | browser/platform parsing, Edge-before-Chrome precedence, unknown-UA fallback |
+| `src/features/auth/lib/validation.test.ts` | per-field rules for register vs login, whole-form collection |
+
+`npm run verify` runs `typecheck → lint → test → build`.
+
+---
+
+## 9. Things that will bite you
+
+1. **The refresh token must never appear in a response body.** `startSession` returns it, but
+   the only legal use is `setRefreshCookie`. `refresh/route.ts:57` is the correct pattern.
+2. **Never read the access token from a cookie.** Only `readBearerToken` (`request.ts:11`). The
+   whole point is that JS holds it and nothing else does.
+3. **Adding a field to `SessionUser` means touching two files.** `src/server/db/user.repository.ts:5`
+   (server) and `src/features/auth/types.ts:20` (client mirror). They are duplicates on purpose.
+4. **Do not mint a session outside `startSession`.** Login, register, and social all share it so
+   they cannot drift.
+5. **Any new `401` route needs a thought about `NO_REFRESH_PATHS`** (`api-client.ts:11`).
+6. **Adding a role means editing two enums.** `AUTH_ROLES` (`validation.ts:7`) for what the
+   sign-up form offers, and the `role` enum in `user.model.ts:28` for what the DB accepts —
+   plus `ROLE_OPTIONS` (`roles.ts:9`) for the copy.
+7. **Revoking a session does not kill the access token.** It stops the next refresh. A live
+   access token is valid for up to 15 minutes; that is the accepted trade-off for stateless JWTs.
