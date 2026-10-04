@@ -42,7 +42,9 @@ next-env.d.ts
 __agent__/
 
 # archify generated output (candidate.json stays tracked as the reviewable spec)
-.archify/*/*.html
-.archify/*/visual-check/
-.archify/*/*.json
-!.archify/*/candidate.json
+# Patterns are prefixed with **/ so they match .archify dirs in any subproject, not just the repo root.
+**/.archify/*/*.html
+**/.archify/*/visual-check/
+**/.archify/*/review/
+**/.archify/*/*.json
+!**/.archify/*/candidate.json
