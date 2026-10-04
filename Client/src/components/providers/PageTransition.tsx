@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import {
-  type ComponentProps,
-  type ReactNode,
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+  navigateRegistered,
+  navigateUnregistered,
+  selectNavigate,
+  untransitionedNavigate,
+  type NavigationOptions,
+} from "@/lib/store/page-transition-slice";
 
 type TransitionPhase = "cover" | "waiting" | "reveal" | null;
 
@@ -22,27 +22,12 @@ type TransitionLinkProps = Omit<
   href: string;
 };
 
-type NavigationOptions = {
-  replace?: boolean;
-  scroll?: boolean;
-};
-
 type PendingNavigation = NavigationOptions & {
   destination: string;
   sourcePath: string;
   id: number;
   requested: boolean;
 };
-
-type PageTransitionContextValue = {
-  navigate: (
-    destination: string,
-    options?: NavigationOptions
-  ) => boolean;
-};
-
-const PageTransitionContext =
-  createContext<PageTransitionContextValue | null>(null);
 
 const coverPath = "inset(100% 0 0 0)";
 const fullPath = "inset(0 0 0 0)";
@@ -55,15 +40,9 @@ function destinationPath(destination: string) {
 }
 
 export function usePageTransition() {
-  const context = useContext(PageTransitionContext);
+  const navigate = useAppSelector(selectNavigate);
 
-  if (!context) {
-    throw new Error(
-      "usePageTransition must be used inside PageTransition"
-    );
-  }
-
-  return context;
+  return { navigate: navigate ?? untransitionedNavigate };
 }
 
 export function TransitionLink({
@@ -97,6 +76,7 @@ export default function PageTransition({
   const pathname = usePathname();
   const router = useRouter();
   const reduceMotion = useReducedMotion();
+  const dispatch = useAppDispatch();
 
   const currentPath = pathname ?? "/";
 
@@ -173,6 +153,26 @@ export default function PageTransition({
     return true;
   }
 
+  // `navigate` closes over refs and the animation phase, so a new closure is built every render.
+  // The ref lets the store hold one stable callback that always reaches the current machine.
+  const navigateRef = useRef(navigate);
+
+  useEffect(() => {
+    navigateRef.current = navigate;
+  });
+
+  useEffect(() => {
+    dispatch(
+      navigateRegistered((destination, options) =>
+        navigateRef.current(destination, options),
+      ),
+    );
+
+    return () => {
+      dispatch(navigateUnregistered());
+    };
+  }, [dispatch]);
+
   useEffect(() => {
     currentPathRef.current = currentPath;
 
@@ -246,7 +246,7 @@ export default function PageTransition({
   }
 
   return (
-    <PageTransitionContext.Provider value={{ navigate }}>
+    <>
       {children}
 
       {phase && (
@@ -1140,6 +1140,6 @@ export default function PageTransition({
           />
         </motion.div>
       )}
-    </PageTransitionContext.Provider>
+    </>
   );
 }
