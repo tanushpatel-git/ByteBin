@@ -14,7 +14,7 @@ export type AuthFormValues = {
 };
 
 /**
- * Mirrors `SessionUser` on the server. Held in AuthContext for rendering only — the backend
+ * Mirrors `SessionUser` on the server. Held in the auth slice for rendering only — the backend
  * re-checks the access token on every request, so a tampered `role` here buys nothing.
  */
 export type SessionUser = {
