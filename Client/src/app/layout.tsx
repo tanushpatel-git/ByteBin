@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import PageTransition from "@/components/providers/PageTransition";
 import SmoothScroll from "@/components/providers/SmoothScroll";
-import { AuthProvider } from "@/features/auth/context/AuthContext";
+import { StoreProvider } from "@/lib/store/provider";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -23,11 +23,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
-        <AuthProvider>
+        <StoreProvider>
           <SmoothScroll>
             <PageTransition>{children}</PageTransition>
           </SmoothScroll>
-        </AuthProvider>
+        </StoreProvider>
       </body>
     </html>
   );
