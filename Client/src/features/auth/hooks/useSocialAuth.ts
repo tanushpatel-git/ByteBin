@@ -3,14 +3,15 @@
 import { useState } from "react";
 import { GithubAuthProvider, GoogleAuthProvider, getIdToken, signInWithPopup } from "firebase/auth";
 import { getFirebaseAuth } from "@/lib/firebase/client";
-import { useAuth } from "../context/AuthContext";
+import { useAppDispatch } from "@/lib/store/hooks";
+import { signInWithIdTokenThunk } from "@/lib/store/auth-slice";
 import { SOCIAL_ERRORS } from "../lib/messages";
 import type { AuthRole, AuthMode, SessionUser, SocialProviderKey } from "../types";
 
 export function useSocialAuth(mode: AuthMode, role: AuthRole) {
   const [pending, setPending] = useState<SocialProviderKey | null>(null);
   const [error, setError] = useState("");
-  const auth = useAuth();
+  const dispatch = useAppDispatch();
 
   async function signIn(providerKey: SocialProviderKey): Promise<{ success: true; user: SessionUser } | { success: false }> {
     if (pending) return { success: false };
@@ -31,7 +32,9 @@ export function useSocialAuth(mode: AuthMode, role: AuthRole) {
         throw new Error(SOCIAL_ERRORS[code] ?? "Sign-in failed. Please try again.");
       }
 
-      const result = await auth.signInWithIdToken(idToken, mode === "register" ? role : undefined);
+      const result = await dispatch(
+        signInWithIdTokenThunk({ idToken, ...(mode === "register" ? { role } : {}) }),
+      ).unwrap();
 
       if (!result.success) {
         setError(result.message);
