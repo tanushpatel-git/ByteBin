@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useAppDispatch } from "@/lib/store/hooks";
+import { signInThunk, signUpThunk } from "@/lib/store/auth-slice";
 import type { AuthMode, AuthFormValues } from "../types";
 import { AuthErrors, AuthField, validateAuthField, validateAuthForm } from "../lib/validation";
 
@@ -9,7 +10,7 @@ const EMPTY_VALUES: AuthFormValues = { name: "", email: "", password: "", role: 
 
 export function useAuthForm(mode: AuthMode) {
   const isRegister = mode === "register";
-  const auth = useAuth();
+  const dispatch = useAppDispatch();
   const [values, setValues] = useState<AuthFormValues>(EMPTY_VALUES);
   const [errors, setErrors] = useState<AuthErrors>({});
   const [submitted, setSubmitted] = useState(false);
@@ -67,8 +68,10 @@ export function useAuthForm(mode: AuthMode) {
 
     try {
       const result = isRegister
-        ? await auth.signUp({ name: values.name, email: values.email, password: values.password, role: values.role })
-        : await auth.signIn({ email: values.email, password: values.password });
+        ? await dispatch(
+            signUpThunk({ name: values.name, email: values.email, password: values.password, role: values.role }),
+          ).unwrap()
+        : await dispatch(signInThunk({ email: values.email, password: values.password })).unwrap();
 
       if (!result.success) {
         setFormError(result.message);
@@ -82,7 +85,7 @@ export function useAuthForm(mode: AuthMode) {
     } finally {
       setPending(false);
     }
-  }, [auth, isRegister, validate, values]);
+  }, [dispatch, isRegister, validate, values]);
 
   return {
     isRegister,
