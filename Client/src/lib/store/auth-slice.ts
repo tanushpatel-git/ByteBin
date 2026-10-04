@@ -1,0 +1,112 @@
+import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { apiFetch, bootstrapSession } from "@/lib/http/api-client";
+import { setAuthSnapshot, type AuthSnapshot } from "@/lib/auth/auth-store";
+import type { AuthRole, SessionUser } from "@/features/auth/types";
+
+export type AuthStatus = "loading" | "authenticated" | "anonymous";
+
+export type Credentials = { email: string; password: string };
+export type Registration = Credentials & { name: string; role: AuthRole };
+
+export type AuthResult = { success: true; user: SessionUser } | { success: false; message: string };
+
+/**
+ * The access token is deliberately absent. It lives in `@/lib/auth/auth-store` as a module variable
+ * and never enters Redux, so it stays out of devtools and out of any serialised state. The slice
+ * mirrors the user for rendering only — the backend re-checks the token on every request.
+ */
+type AuthState = {
+  user: SessionUser | null;
+  ready: boolean;
+};
+
+const initialState: AuthState = { user: null, ready: false };
+
+function adopt(user: SessionUser, accessToken: string): AuthResult {
+  setAuthSnapshot({ accessToken, user });
+  return { success: true, user };
+}
+
+export const bootstrapSessionThunk = createAsyncThunk("auth/bootstrap", () => bootstrapSession());
+
+export const signInThunk = createAsyncThunk(
+  "auth/signIn",
+  async ({ email, password }: Credentials): Promise<AuthResult> => {
+    const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+
+    if (!result.success) return { success: false, message: result.message };
+
+    return adopt(result.user, result.accessToken);
+  },
+);
+
+export const signUpThunk = createAsyncThunk(
+  "auth/signUp",
+  async ({ name, email, password, role }: Registration): Promise<AuthResult> => {
+    const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ name: name.trim(), email: email.trim(), password, role }),
+    });
+
+    if (!result.success) return { success: false, message: result.message };
+
+    return adopt(result.user, result.accessToken);
+  },
+);
+
+export const signInWithIdTokenThunk = createAsyncThunk(
+  "auth/signInWithIdToken",
+  async ({ idToken, role }: { idToken: string; role?: AuthRole }): Promise<AuthResult> => {
+    const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/firebase/session", {
+      method: "POST",
+      body: JSON.stringify({ idToken, ...(role ? { role } : {}) }),
+    });
+
+    if (!result.success) return { success: false, message: result.message };
+
+    return adopt(result.user, result.accessToken);
+  },
+);
+
+export const signOutThunk = createAsyncThunk(
+  "auth/signOut",
+  async (scope: "current" | "all" = "current"): Promise<void> => {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST", body: JSON.stringify({ scope }) });
+    } finally {
+      // Drop the access token even if the network call failed; the cookie is cleared server-side.
+      setAuthSnapshot(null);
+    }
+  },
+);
+
+export const authSlice = createSlice({
+  name: "auth",
+  initialState,
+  reducers: {
+    /**
+     * The token store is the single source of truth and is also written from `apiFetch` (token
+     * refresh, forced logout). This mirrors those writes into Redux so React re-renders.
+     */
+    sessionSnapshotChanged(state, action: PayloadAction<AuthSnapshot>) {
+      state.user = action.payload?.user ?? null;
+    },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(bootstrapSessionThunk.fulfilled, (state, action) => {
+        state.user = action.payload;
+        state.ready = true;
+      })
+      .addCase(bootstrapSessionThunk.rejected, (state) => {
+        state.ready = true;
+      });
+  },
+});
+
+export const { sessionSnapshotChanged } = authSlice.actions;
+
+export const authReducer = authSlice.reducer;
