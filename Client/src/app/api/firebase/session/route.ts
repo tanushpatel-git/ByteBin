@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import connectDb from "@/server/db/connect";
-import { User } from "@/server/db/models/user.model";
-import { findUserByEmail } from "@/server/db/find-user-by-email";
-import { toSessionUser } from "@/server/db/user.repository";
+import { attachFirebaseIdentity, createUser, findUserByEmail, toSessionUser } from "@/server/db/user.repository";
 import { setRefreshCookie } from "@/server/auth/session";
 import { startSession } from "@/server/auth/start-session";
 import { sessionPayload } from "@/server/auth/request";
@@ -22,15 +19,13 @@ export async function POST(req: NextRequest) {
     let user = existing;
 
     if (existing) {
-      await connectDb();
-      user = await User.findByIdAndUpdate(
-        existing._id,
-        { firebaseUid: profile.uid, authProvider: profile.provider, ...(requestedRole ? { role: requestedRole } : {}) },
-        { new: true },
-      );
+      user = await attachFirebaseIdentity(existing.id, {
+        firebaseUid: profile.uid,
+        authProvider: profile.provider,
+        ...(requestedRole ? { role: requestedRole } : {}),
+      });
     } else {
-      await connectDb();
-      user = await User.create({
+      user = await createUser({
         name: profile.name,
         email: profile.email,
         merchantCode: nanoid(10),
