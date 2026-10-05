@@ -2,8 +2,12 @@
 
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
 import ScrollProgress from "@/components/layout/ScrollProgress";
-import { ArrowRight, Code2, Menu, X } from "lucide-react";
+import { ArrowRight, Code2, LogOut, Menu, X } from "lucide-react";
+import { useAppSelector } from "@/lib/store/hooks";
+import { selectAuthReady, selectAuthUser } from "@/lib/store/auth-slice";
+import { useSignOut } from "@/features/auth/hooks";
 import { useMobileNav } from "../hooks/useMobileNav";
+import { useMounted } from "../hooks/useMounted";
 
 const links = [
   ["Home", "#home"],
@@ -13,6 +17,16 @@ const links = [
 
 export default function Header() {
   const { open: menuOpen, toggle, close } = useMobileNav();
+  const user = useAppSelector(selectAuthUser);
+  const ready = useAppSelector(selectAuthReady);
+  const mounted = useMounted();
+  const { pending: signingOut, signOut } = useSignOut();
+
+  const signedIn = Boolean(user);
+
+  // `mounted` keeps the first client render byte-identical to the prerendered HTML; `ready` then
+  // holds off claiming the visitor is a guest until the bootstrap has actually settled.
+  const showAuthControls = mounted && ready;
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md">
@@ -38,18 +52,61 @@ export default function Header() {
               {label}
             </a>
           ))}
-          <Link href="/register" onClick={close} className="hidden py-2 text-[14px] text-[#292822] no-underline lm-760:block">
-            Sign up free <ArrowRight className="ml-1 inline" size={15} />
-          </Link>
+
+          {/* Held back until the session bootstrap settles, otherwise a returning user sees the
+              guest CTAs flash before the store reports who they are. */}
+          {showAuthControls &&
+            (signedIn ? (
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                disabled={signingOut}
+                className="hidden cursor-pointer items-center gap-2 py-2 text-[14px] text-[#292822] transition-colors hover:text-[#111] disabled:cursor-wait disabled:opacity-70 lm-760:flex"
+              >
+                <LogOut size={15} strokeWidth={1.7} />
+                {signingOut ? "Logging out…" : "Log out"}
+              </button>
+            ) : (
+              <>
+                <Link href="/login" onClick={close} className="hidden py-2 text-[14px] text-[#55534d] no-underline transition-colors hover:text-[#111] lm-760:block">
+                  Log in
+                </Link>
+                <Link href="/register" onClick={close} className="hidden py-2 text-[14px] text-[#292822] no-underline lm-760:block">
+                  Sign up free <ArrowRight className="ml-1 inline" size={15} />
+                </Link>
+              </>
+            ))}
         </nav>
 
         <div className="flex items-center justify-self-end gap-3">
-          <Link
-            href="/register"
-            className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf] lm-760:hidden"
-          >
-            Sign up free <ArrowRight size={15} strokeWidth={1.7} />
-          </Link>
+          {showAuthControls &&
+            (signedIn ? (
+              <button
+                type="button"
+                onClick={() => void signOut()}
+                disabled={signingOut}
+                className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] transition-colors hover:bg-[#eeeadf] disabled:cursor-wait disabled:opacity-70 lm-760:hidden"
+              >
+                <LogOut size={15} strokeWidth={1.7} />
+                {signingOut ? "Logging out…" : "Log out"}
+              </button>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-transparent px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf] lm-760:hidden"
+                >
+                  Log in
+                </Link>
+                <Link
+                  href="/register"
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf] lm-760:hidden"
+                >
+                  Sign up free <ArrowRight size={15} strokeWidth={1.7} />
+                </Link>
+              </>
+            ))}
+
           <button
             type="button"
             aria-label={menuOpen ? "Close navigation" : "Open navigation"}
