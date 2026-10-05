@@ -3,7 +3,27 @@
 How authentication is wired in this app: which route exists, which file it lives in, which
 function does what, and why it is built that way.
 
-Stack: Next.js 16 App Router (route handlers + edge `proxy.ts`), Mongoose/MongoDB,
+## Diagrams
+
+Both are standalone HTML — open them in a browser, no build step or server needed.
+
+| Diagram | Shows |
+|---|---|
+| [Auth architecture on PostgreSQL](../.archify/architecture-auth-postgres-20261006-000935/auth-postgres.html) | Component map: browser, apiFetch, auth routes, session service, rotation, the `pg` pool, Redis, Firebase, and which boundary holds which secret |
+| [Refresh token lifecycle](../.archify/sequence-auth-refresh-lifecycle-20261006-000935/auth-refresh-lifecycle.html) | One refresh call end to end, then the same old token replayed — rotation, the single-use lock, and the theft response |
+
+## Reading guide
+
+If you are new to this file, read in this order:
+
+1. **§1** for the two-token model. Everything else follows from it.
+2. **§2** as a lookup table when you need to find the file for a route.
+3. **§3** for the server-side building blocks, then **§5** for a whole flow end to end.
+4. **§9** before you change anything — it is the list of things that have already bitten us.
+
+## Stack
+
+Next.js 16 App Router (route handlers + edge `proxy.ts`), PostgreSQL via the `pg` driver,
 `jsonwebtoken` for access tokens, `bcryptjs` for passwords, Upstash Redis as a read-through
 cache, Firebase Auth for Google/GitHub.
 
@@ -18,7 +38,7 @@ cache, Firebase Auth for Google/GitHub.
 | Lives in | JS memory only (a module variable) | `httpOnly` cookie `bb_refresh` |
 | Read by JS? | Yes (that is the point) | **Never** — `httpOnly` |
 | Sent as | `Authorization: Bearer <token>` | automatically by the browser |
-| Stored server-side | not stored (stateless) | SHA-256 hash in Mongo |
+| Stored server-side | not stored (stateless) | SHA-256 hash in `refresh_tokens` |
 | Rotated? | No — just re-minted | Yes, single-use, on every refresh |
 
 Source of truth for both sets of constants: `src/lib/session.ts:12-25`.
@@ -60,8 +80,8 @@ Pages:
 | `/dashboard`, `/workspace` | — | listed as protected in `src/proxy.ts:5` |
 
 All of the above are same-origin. The browser talks to `/api/...` on the Next server, and the
-Next server owns Mongo, the JWT secret, and the Firebase verification. No secret ever reaches
-the browser.
+Next server owns the Postgres connection, the JWT secret, and the Firebase verification. No
+secret ever reaches the browser.
 
 ---
 
@@ -129,31 +149,50 @@ it — this is the heart of the design:
   the token was stolen the attacker still has it (`refresh-tokens.ts:70-78`).
 - **`invalid`** — unknown hash, or `expiresAt` in the past.
 
-The single-use lock is the `revokedAt: null` filter on the update (`refresh-tokens.ts:86-91`):
+The single-use lock is the `revokedAt IS NULL` predicate on the claiming `UPDATE`. It runs in one
+transaction alongside the replacement `INSERT` (`refresh-tokens.ts`):
 
 ```ts
-const claim = await RefreshToken.updateOne(
-  { _id: record._id, revokedAt: null },
-  { $set: { revokedAt: new Date(), rotatedAt: new Date(), replacedByTokenHash: nextHash, revokeReason: "rotated" } },
-);
-if ((claim.modifiedCount ?? 0) === 0) return { outcome: "race" };
+return withTransaction(async (client) => {
+  const claim = await client.query(
+    `UPDATE refresh_tokens
+        SET revoked_at = now(), rotated_at = now(),
+            replaced_by_token_hash = $2, revoke_reason = 'rotated'
+      WHERE id = $1 AND revoked_at IS NULL`,
+    [record.id, nextHash],
+  );
+  if (claim.rowCount === 0) return { outcome: "race" };
+  await client.query(
+    `INSERT INTO refresh_tokens (user_id, token_hash, device_info, user_agent, expires_at, last_used_at)
+     VALUES ($1, $2, $3, $4, $5, now())
+     RETURNING id, expires_at`,
+    [record.user_id, nextHash, context.deviceInfo || record.device_info,
+     context.userAgent || record.user_agent, expiry()],
+  );
+});
 ```
 
-If a concurrent refresh already claimed the row, `modifiedCount` is `0` and no replacement is
+If a concurrent refresh already claimed the row, `rowCount` is `0` and no replacement is
 minted. Without this, one presented token would hand out two live tokens.
 
 ### `src/server/auth/get-session-user.ts` — bearer token → user
 
-`getSessionUser(token)` — `get-session-user.ts:16`
+`getSessionUser(token)` — `get-session-user.ts:26`
 
 1. no token → `null`
 2. `verifyAccessToken(token)` — a throw (expired/tampered) becomes `null`
 3. Redis read-through on `user:${userId}` (`SESSION_CACHE_TTL = 3600`, `get-session-user.ts:10`)
-4. miss → `User.findById(userId).select("-password")` → `toSessionUser` → cache
+4. miss → `findUserById(userId)` → `toSessionUser` → cache
 
 Because it hits the DB on a miss, a deleted account or a changed role stops being honoured
 almost immediately instead of living for the full 15-minute token life. It is wrapped in React's
 `cache()` so a single render/request only ever does this once.
+
+`getSessionUserById(userId)` — `get-session-user.ts:45` — is the same lookup minus step 2, for the
+refresh path. That path already holds the id from the rotated token row and has no access token to
+verify (the one it would verify is exactly the expired one that triggered the refresh), so calling
+`getSessionUser` with a bare uuid threw and every refresh 401'd. Both share one cached loader, so
+the Redis key and projection live in one place.
 
 ### `src/server/auth/start-session.ts` — the one place a session is minted
 
@@ -187,16 +226,17 @@ cookie — never put in a response body (`start-session.ts:13-14`).
 
 | File | Symbol | Line |
 |---|---|---|
-| `src/server/db/connect.ts` | `connectDb()` — memoised on `global` so HMR doesn't leak connections | `connect.ts:21` |
-| `src/server/db/find-user-by-email.ts` | `findUserByEmail(email)` | `find-user-by-email.ts:6` |
-| `src/server/db/user.repository.ts` | `toSessionUser(user)` → strips `password`, flattens `_id` to `id` | `user.repository.ts:14` |
-| `src/server/db/models/user.model.ts` | `User` schema — unique lowercase email, `role` enum, `merchantCode`, `firebaseUid`, `authProvider` | `user.model.ts:5`, `:58` |
-| `src/server/db/models/refresh-token.model.ts` | `RefreshToken` schema + TTL index on `expiresAt` | `refresh-token.model.ts:11`, `:61` |
+| `src/server/db/connect.ts` | `connectDb()` (Pool, memoised on `global`), `query`, `queryOne`, `withTransaction` | `connect.ts:78` |
+| `src/server/db/schema.ts` | `SCHEMA_STATEMENTS` — idempotent DDL for `users` and `refresh_tokens`, replayed on boot | `schema.ts:16` |
+| `src/server/db/user.repository.ts` | `findUserByEmail`, `findUserById`, `createUser`, `attachFirebaseIdentity`, `toSessionUser` (maps `id`/`navy_code`/`merchant_code` onto `SessionUser`) | `user.repository.ts:60` |
+| `src/server/db/uuid.ts` | `isValidUuid()` — guards id parameters before they reach a `uuid` column | `uuid.ts:9` |
 | `src/server/cache/redis.ts` | `cacheGet` / `cacheSet` — no-ops if Redis is unset | `redis.ts:20`, `:32` |
 | `src/lib/device.ts` | `describeDevice(ua)` → `"Chrome 120 on macOS"` | `device.ts:38` |
 | `src/lib/env/index.ts` | `serverEnv` (throws if a secret is missing), `publicEnv`, `isFirebaseClientConfigured` | `env/index.ts:14`, `:32`, `:45` |
 
-The TTL index means expired refresh rows disappear on their own — no cleanup job, no migration.
+Postgres has no TTL index, so expired refresh rows are swept by `pruneExpiredRefreshTokens()` on the
+issue path — the delete is a no-op in practice and its failures are swallowed, because housekeeping
+must never be the reason a sign-in fails.
 
 ---
 
@@ -335,16 +375,16 @@ crafted `?redirect=//evil.com` cannot turn the post-login navigation into an ope
 `src/app/api/auth/register/route.ts:12`
 
 ```
-Browser                     Next route handler                    Mongo
+Browser                     Next route handler                  PostgreSQL
   |  POST /api/auth/register    |                                 |
   |---------------------------->|                                 |
   |                             | trim + lowercase email          |
   |                             | AUTH_ROLES check on role        |
-  |                             | findUserByEmail() ------------->|  409 if taken
   |                             | hashPassword() (bcrypt, 12)     |
-  |                             | User.create({ merchantCode }) -->|
+  |                             | INSERT INTO users (…) --------->|  id: gen_random_uuid()
+  |                             |                                 |  23505 on email -> null
   |                             | startSession()                  |
-  |                             |   issueRefreshToken() ---------->|  (hash only)
+  |                             |   issueRefreshToken() --------->|  (hash only)
   |                             |   signAccessToken()             |
   |<----------------------------|                                 |
   |  { accessToken, expiresIn, user }                             |
@@ -374,8 +414,8 @@ wrong password, so the endpoint cannot be used to enumerate which emails have pa
    normalises the email to lowercase.
 2. `findUserByEmail(profile.email)` — matches on email, not on `firebaseUid`, so a person who
    signed up with a password can later sign in with Google and land on the *same* account.
-3. Existing → `User.findByIdAndUpdate` to attach `firebaseUid` + `authProvider`. New →
-   `User.create`.
+3. Existing → `attachFirebaseIdentity()` (`user.repository.ts`) to set `firebaseUid` +
+   `authProvider`, role preserved. New → `createUser()`.
 4. `startSession` + `setRefreshCookie`, identical to the password paths.
 
 ### 5.4 Refresh — `POST /api/auth/refresh`
@@ -392,7 +432,7 @@ Browser                     Route handler                     refresh_tokens
   |                             |   invalid? -> 401 no_session      |
   |                             |   reused?  -> revoke ALL, 401      |
   |                             |   ok?      -> revoke old, mint new |
-  |                             | getSessionUser(result.userId)     |
+  |                             | getSessionUserById(result.userId) |
   |                             | signAccessToken()                 |
   |<----------------------------|                                 |
   |  { accessToken, user } + Set-Cookie: bb_refresh=<rotated>     |
@@ -444,13 +484,13 @@ The client clears its own half either way (`AuthContext.tsx:98-101`).
 ### 5.8 Device sessions
 
 `GET /api/auth/sessions` (`sessions/route.ts:11`) returns `listActiveSessions(user.id)` plus a
-`current: boolean` computed by hashing the presented cookie and matching `_id`
-(`sessions/route.ts:20-25`), so the UI can mark "this device".
+`current: boolean` computed by hashing the presented cookie and matching the row id
+(`sessions/route.ts:16-18`), so the UI can mark "this device".
 
 `DELETE /api/auth/sessions/[id]` (`sessions/[id]/route.ts:8`) calls
 `revokeSession(user.id, id)` — the `userId` comes from the caller's own token, so nobody can end
-another user's sessions, and a non-ObjectId id short-circuits to `false`
-(`refresh-tokens.ts:164`).
+another user's sessions, and a non-uuid id short-circuits to `false`
+(`refresh-tokens.ts`).
 
 ---
 
@@ -481,7 +521,7 @@ with `undefined`.
 
 | Variable | Where | Required |
 |---|---|---|
-| `MONGODB_URI` | `env/index.ts:15` | yes |
+| `DATABASE_URL` | `env/index.ts:15` | yes |
 | `JWT_SECRET` | `env/index.ts:18` | yes |
 | `UPSTASH_REDIS_REST_URL` / `..._TOKEN` | `env/index.ts:21`, `:24` | optional — caching disables itself |
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_BACKEND_URL` | `env/index.ts:33-34` | optional |
@@ -503,6 +543,7 @@ with `undefined`.
 | `src/server/auth/refresh-token-secret.test.ts` | token entropy/uniqueness, only the hash is stored, deterministic hashing for lookup |
 | `src/lib/session.test.ts` | cookie is not named `token`, `httpOnly`, `sameSite`, lifetimes, clearing via `maxAge: 0` |
 | `src/lib/device.test.ts` | browser/platform parsing, Edge-before-Chrome precedence, unknown-UA fallback |
+| `src/server/db/uuid.test.ts` | `isValidUuid` accepts real uuids and rejects Mongo ObjectIds, malformed values, and strings a looser check would pass through |
 | `src/features/auth/lib/validation.test.ts` | per-field rules for register vs login, whole-form collection |
 
 `npm run verify` runs `typecheck → lint → test → build`.
@@ -520,8 +561,17 @@ with `undefined`.
 4. **Do not mint a session outside `startSession`.** Login, register, and social all share it so
    they cannot drift.
 5. **Any new `401` route needs a thought about `NO_REFRESH_PATHS`** (`api-client.ts:11`).
-6. **Adding a role means editing two enums.** `AUTH_ROLES` (`validation.ts:7`) for what the
-   sign-up form offers, and the `role` enum in `user.model.ts:28` for what the DB accepts —
-   plus `ROLE_OPTIONS` (`roles.ts:9`) for the copy.
-7. **Revoking a session does not kill the access token.** It stops the next refresh. A live
+6. **Adding a role means editing two lists.** `AUTH_ROLES` (`validation.ts:7`) for what the
+   sign-up form offers, and the `role` `CHECK` constraint in `schema.ts` for what the DB accepts —
+   plus `ROLE_OPTIONS` (`roles.ts:9`) for the copy. It is a `CHECK` and not a Postgres `ENUM`
+   because `ALTER TYPE ... ADD VALUE` cannot run inside a transaction block.
+7. **User ids are `uuid`.** Anything that takes an id from a client — `revokeSession` in
+   particular — must pass `isValidUuid` first, or Postgres rejects the parameter with a cast
+   error instead of the route returning a clean 404. The same value is the join key the other
+   ByteBin services will need once their Mongo user schemas carry it; note that Mongo's `_id`
+   must stay an `ObjectId`, so it belongs in a separate plain field there, not in `_id`.
+8. **The schema is applied by the app on boot.** `connectDb` runs the idempotent DDL in
+   `schema.ts` inside a transaction on first query. That is convenient locally, but a real deploy
+   should own that migration explicitly so two instances cannot race to create it.
+9. **Revoking a session does not kill the access token.** It stops the next refresh. A live
    access token is valid for up to 15 minutes; that is the accepted trade-off for stateless JWTs.
