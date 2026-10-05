@@ -1,9 +1,7 @@
 import "server-only";
 
-import mongoose from "mongoose";
-
-import connectDb from "@/server/db/connect";
-import { RefreshToken, RefreshTokenDocument } from "@/server/db/models/refresh-token.model";
+import { query, queryOne, withTransaction } from "@/server/db/connect";
+import { isValidUuid } from "@/server/db/uuid";
 import { generateRefreshToken, hashRefreshToken } from "@/server/auth/refresh-token-secret";
 import { REFRESH_TOKEN_MAX_AGE } from "@/lib/session";
 
@@ -34,24 +32,54 @@ export type ActiveSession = {
   expiresAt: string;
 };
 
+type RefreshTokenRow = {
+  id: string;
+  user_id: string;
+  token_hash: string;
+  device_info: string;
+  user_agent: string;
+  expires_at: Date;
+  last_used_at: Date | null;
+  revoked_at: Date | null;
+  revoke_reason: string | null;
+  rotated_at: Date | null;
+  replaced_by_token_hash: string | null;
+  created_at: Date;
+};
+
 function expiry() {
   return new Date(Date.now() + REFRESH_TOKEN_MAX_AGE * 1000);
 }
 
+/**
+ * Postgres has no TTL index, so expired rows would pile up forever. Every issue sweeps the ones that
+ * have already lapsed — cheap, because `expires_at` is indexed and the delete touches almost nothing.
+ */
+async function pruneExpiredRefreshTokens(): Promise<void> {
+  try {
+    await query("DELETE FROM refresh_tokens WHERE expires_at < now()");
+  } catch (error) {
+    // Housekeeping must never be the reason a sign-in fails.
+    console.error("Failed to prune expired refresh tokens", error);
+  }
+}
+
 export async function issueRefreshToken(userId: string, context: SessionRequestContext): Promise<IssuedRefreshToken> {
-  await connectDb();
+  if (!isValidUuid(userId)) throw new Error("Cannot issue a refresh token for a non-uuid user id");
 
   const token = generateRefreshToken();
-  const record = (await RefreshToken.create({
-    userId,
-    tokenHash: hashRefreshToken(token),
-    deviceInfo: context.deviceInfo,
-    userAgent: context.userAgent,
-    expiresAt: expiry(),
-    lastUsedAt: new Date(),
-  })) as RefreshTokenDocument;
+  const row = await queryOne<RefreshTokenRow>(
+    `INSERT INTO refresh_tokens (user_id, token_hash, device_info, user_agent, expires_at, last_used_at)
+     VALUES ($1, $2, $3, $4, $5, now())
+     RETURNING id, expires_at`,
+    [userId, hashRefreshToken(token), context.deviceInfo, context.userAgent, expiry()],
+  );
 
-  return { token, sessionId: record._id.toString(), expiresAt: record.expiresAt };
+  if (!row) throw new Error("Failed to issue refresh token");
+
+  void pruneExpiredRefreshTokens();
+
+  return { token, sessionId: row.id, expiresAt: row.expires_at };
 }
 
 /**
@@ -60,52 +88,66 @@ export async function issueRefreshToken(userId: string, context: SessionRequestC
  * user, on the assumption the token was stolen and the attacker still has it.
  */
 export async function rotateRefreshToken(token: string, context: SessionRequestContext): Promise<RotateResult> {
-  await connectDb();
+  return withTransaction(async (client) => {
+    const found = await client.query<RefreshTokenRow>("SELECT * FROM refresh_tokens WHERE token_hash = $1", [
+      hashRefreshToken(token),
+    ]);
 
-  const record = (await RefreshToken.findOne({ tokenHash: hashRefreshToken(token) })) as RefreshTokenDocument | null;
+    const record = found.rows[0];
 
-  if (!record) return { outcome: "invalid" };
-  if (record.expiresAt.getTime() <= Date.now()) return { outcome: "invalid" };
+    if (!record) return { outcome: "invalid" };
+    if (record.expires_at.getTime() <= Date.now()) return { outcome: "invalid" };
 
-  if (record.revokedAt) {
-    const age = Date.now() - record.revokedAt.getTime();
-    const benign = Boolean(record.rotatedAt) && age <= REFRESH_REUSE_GRACE_MS;
+    if (record.revoked_at) {
+      const age = Date.now() - record.revoked_at.getTime();
+      const benign = Boolean(record.rotated_at) && age <= REFRESH_REUSE_GRACE_MS;
 
-    if (benign) return { outcome: "race" };
+      if (benign) return { outcome: "race" };
 
-    await revokeAllRefreshTokens(record.userId.toString(), "refresh-token-reuse");
-    return { outcome: "reused" };
-  }
+      await revokeAllRefreshTokens(record.user_id, "refresh-token-reuse", client);
+      return { outcome: "reused" };
+    }
 
-  const next = generateRefreshToken();
-  const nextHash = hashRefreshToken(next);
+    const next = generateRefreshToken();
+    const nextHash = hashRefreshToken(next);
 
-  // The `revokedAt: null` filter makes this the single-use lock: if a concurrent refresh already
-  // claimed this token, `modifiedCount` is 0 and no replacement is minted. Without the check, one
-  // presented token would hand out two live tokens.
-  const claim = await RefreshToken.updateOne(
-    { _id: record._id, revokedAt: null },
-    { $set: { revokedAt: new Date(), rotatedAt: new Date(), replacedByTokenHash: nextHash, revokeReason: "rotated" } },
-  );
+    // `revoked_at IS NULL` is the single-use lock, and it is enforced by Postgres holding a row lock
+    // for the rest of this transaction: if a concurrent refresh already claimed this token, this
+    // UPDATE matches nothing (`rowCount === 0`) and no replacement is minted. Without it, one
+    // presented token would hand out two live tokens.
+    const claim = await client.query(
+      `UPDATE refresh_tokens
+          SET revoked_at = now(), rotated_at = now(), replaced_by_token_hash = $2, revoke_reason = 'rotated', updated_at = now()
+        WHERE id = $1 AND revoked_at IS NULL`,
+      [record.id, nextHash],
+    );
 
-  if ((claim.modifiedCount ?? 0) === 0) return { outcome: "race" };
+    if (claim.rowCount === 0) return { outcome: "race" };
 
-  const replacement = (await RefreshToken.create({
-    userId: record.userId,
-    tokenHash: nextHash,
-    deviceInfo: context.deviceInfo || record.deviceInfo,
-    userAgent: context.userAgent || record.userAgent,
-    expiresAt: expiry(),
-    lastUsedAt: new Date(),
-  })) as RefreshTokenDocument;
+    const replacement = await client.query<{ id: string; expires_at: Date }>(
+      `INSERT INTO refresh_tokens (user_id, token_hash, device_info, user_agent, expires_at, last_used_at)
+       VALUES ($1, $2, $3, $4, $5, now())
+       RETURNING id, expires_at`,
+      [
+        record.user_id,
+        nextHash,
+        context.deviceInfo || record.device_info,
+        context.userAgent || record.user_agent,
+        expiry(),
+      ],
+    );
 
-  return {
-    outcome: "ok",
-    token: next,
-    sessionId: replacement._id.toString(),
-    expiresAt: replacement.expiresAt,
-    userId: record.userId.toString(),
-  };
+    const issued = replacement.rows[0];
+    if (!issued) throw new Error("Failed to rotate refresh token");
+
+    return {
+      outcome: "ok",
+      token: next,
+      sessionId: issued.id,
+      expiresAt: issued.expires_at,
+      userId: record.user_id,
+    };
+  });
 }
 
 /**
@@ -115,58 +157,82 @@ export async function rotateRefreshToken(token: string, context: SessionRequestC
 export async function findRefreshTokenUserId(token: string | undefined): Promise<string | null> {
   if (!token) return null;
 
-  await connectDb();
-  const record = (await RefreshToken.findOne({ tokenHash: hashRefreshToken(token) }).select("userId")) as
-    | RefreshTokenDocument
-    | null;
+  const row = await queryOne<{ user_id: string }>("SELECT user_id FROM refresh_tokens WHERE token_hash = $1", [
+    hashRefreshToken(token),
+  ]);
 
-  return record ? record.userId.toString() : null;
+  return row?.user_id ?? null;
 }
 
 export async function revokeRefreshToken(token: string | undefined, reason: string): Promise<void> {
   if (!token) return;
 
-  await connectDb();
-  await RefreshToken.updateOne({ tokenHash: hashRefreshToken(token), revokedAt: null }, { $set: { revokedAt: new Date(), revokeReason: reason } });
+  await query(
+    "UPDATE refresh_tokens SET revoked_at = now(), revoke_reason = $2, updated_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+    [hashRefreshToken(token), reason],
+  );
 }
 
-export async function revokeAllRefreshTokens(userId: string, reason: string): Promise<number> {
-  await connectDb();
-  const result = await RefreshToken.updateMany(
-    { userId, revokedAt: null },
-    { $set: { revokedAt: new Date(), revokeReason: reason } },
+export async function revokeAllRefreshTokens(
+  userId: string,
+  reason: string,
+  client?: { query: (text: string, values?: unknown[]) => Promise<{ rowCount: number | null }> },
+): Promise<number> {
+  if (!isValidUuid(userId)) return 0;
+
+  const runner = client ?? { query: async (text: string, values?: unknown[]) => await query(text, values) };
+  const result = await runner.query(
+    "UPDATE refresh_tokens SET revoked_at = now(), revoke_reason = $2, updated_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+    [userId, reason],
   );
-  return result.modifiedCount ?? 0;
+
+  return result.rowCount ?? 0;
 }
 
 export async function listActiveSessions(userId: string): Promise<ActiveSession[]> {
-  await connectDb();
+  if (!isValidUuid(userId)) return [];
 
-  const records = (await RefreshToken.find({
-    userId,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() },
-  })
-    .sort({ lastUsedAt: -1 })
-    .select("deviceInfo createdAt lastUsedAt expiresAt")
-    .lean()) as Array<RefreshTokenDocument & { createdAt: Date }>;
+  const result = await query<{
+    id: string;
+    device_info: string;
+    created_at: Date;
+    last_used_at: Date | null;
+    expires_at: Date;
+  }>(
+    `SELECT id, device_info, created_at, last_used_at, expires_at
+       FROM refresh_tokens
+      WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+      ORDER BY last_used_at DESC`,
+    [userId],
+  );
 
-  return records.map((record) => ({
-    id: record._id.toString(),
-    deviceInfo: record.deviceInfo,
-    createdAt: record.createdAt.toISOString(),
-    lastUsedAt: record.lastUsedAt ? record.lastUsedAt.toISOString() : null,
-    expiresAt: record.expiresAt.toISOString(),
+  return result.rows.map((row) => ({
+    id: row.id,
+    deviceInfo: row.device_info,
+    createdAt: row.created_at.toISOString(),
+    lastUsedAt: row.last_used_at ? row.last_used_at.toISOString() : null,
+    expiresAt: row.expires_at.toISOString(),
   }));
 }
 
 export async function revokeSession(userId: string, sessionId: string, reason = "revoked-by-user"): Promise<boolean> {
-  if (!mongoose.isValidObjectId(sessionId)) return false;
+  if (!isValidUuid(userId) || !isValidUuid(sessionId)) return false;
 
-  await connectDb();
-  const result = await RefreshToken.updateOne(
-    { _id: sessionId, userId, revokedAt: null },
-    { $set: { revokedAt: new Date(), revokeReason: reason } },
+  const result = await query(
+    "UPDATE refresh_tokens SET revoked_at = now(), revoke_reason = $3, updated_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+    [sessionId, userId, reason],
   );
-  return (result.modifiedCount ?? 0) > 0;
+
+  return (result.rowCount ?? 0) > 0;
+}
+
+/** The session row id for a presented cookie, so `/api/auth/sessions` can flag which one is current. */
+export async function findRefreshTokenSessionId(token: string | undefined): Promise<string | null> {
+  if (!token) return null;
+
+  const row = await queryOne<{ id: string }>("SELECT id FROM refresh_tokens WHERE token_hash = $1", [
+    hashRefreshToken(token),
+  ]);
+
+  return row?.id ?? null;
 }
