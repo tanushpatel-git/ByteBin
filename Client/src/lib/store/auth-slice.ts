@@ -73,7 +73,7 @@ export const signInWithIdTokenThunk = createAsyncThunk(
 
 export const signOutThunk = createAsyncThunk(
   "auth/signOut",
-  async (scope: "current" | "all" = "current"): Promise<void> => {
+  async (scope: "current" | "all"): Promise<void> => {
     try {
       await apiFetch("/api/auth/logout", { method: "POST", body: JSON.stringify({ scope }) });
     } finally {
@@ -110,3 +110,8 @@ export const authSlice = createSlice({
 export const { sessionSnapshotChanged } = authSlice.actions;
 
 export const authReducer = authSlice.reducer;
+
+export const selectAuthUser = (state: { auth: AuthState }) => state.auth.user;
+
+/** False until the bootstrap settles, so chrome can hold off claiming the visitor is a guest. */
+export const selectAuthReady = (state: { auth: AuthState }) => state.auth.ready;
