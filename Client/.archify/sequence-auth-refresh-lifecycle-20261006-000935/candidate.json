@@ -1,0 +1,243 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Refresh Token Lifecycle",
+    "subtitle": "Rotation, the single-use lock, and what a replay costs",
+    "output": ".archify/sequence-auth-refresh-lifecycle-20261006-000935/auth-refresh-lifecycle.html",
+    "locale": "en",
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "bb_refresh cookie"
+    },
+    {
+      "id": "route",
+      "type": "backend",
+      "label": "Refresh",
+      "sublabel": "POST /api"
+    },
+    {
+      "id": "rotate",
+      "type": "security",
+      "label": "Rotate",
+      "sublabel": "one txn"
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "refresh_tokens"
+    },
+    {
+      "id": "user",
+      "type": "backend",
+      "label": "Session User",
+      "sublabel": "lookup by id"
+    }
+  ],
+  "segments": [
+    {
+      "from": 145,
+      "to": 305,
+      "label": "Rotate"
+    },
+    {
+      "from": 320,
+      "to": 500,
+      "label": "Issue replacement"
+    },
+    {
+      "from": 515,
+      "to": 655,
+      "label": "Replay"
+    }
+  ],
+  "messages": [
+    {
+      "id": "present",
+      "from": "browser",
+      "to": "route",
+      "y": 175,
+      "label": "POST, cookie attached",
+      "variant": "emphasis"
+    },
+    {
+      "id": "rotate-call",
+      "from": "route",
+      "to": "rotate",
+      "y": 205,
+      "label": "rotateRefreshToken(raw)",
+      "variant": "default"
+    },
+    {
+      "id": "hash-lookup",
+      "from": "rotate",
+      "to": "postgres",
+      "y": 235,
+      "label": "SELECT by sha256 hash",
+      "variant": "default"
+    },
+    {
+      "id": "hash-row",
+      "from": "postgres",
+      "to": "rotate",
+      "y": 263,
+      "label": "row, or none",
+      "variant": "return"
+    },
+    {
+      "id": "claim",
+      "from": "rotate",
+      "to": "postgres",
+      "y": 318,
+      "label": "UPDATE ... WHERE revoked_at IS NULL",
+      "variant": "security",
+      "note": "Row lock is held for the rest of the transaction"
+    },
+    {
+      "id": "claim-result",
+      "from": "postgres",
+      "to": "rotate",
+      "y": 346,
+      "label": "rowCount 1, or 0",
+      "variant": "return"
+    },
+    {
+      "id": "insert-replacement",
+      "from": "rotate",
+      "to": "postgres",
+      "y": 376,
+      "label": "INSERT replacement hash",
+      "variant": "default"
+    },
+    {
+      "id": "rotate-ok",
+      "from": "rotate",
+      "to": "route",
+      "y": 406,
+      "label": "ok: token, userId",
+      "variant": "return"
+    },
+    {
+      "id": "resolve-owner",
+      "from": "route",
+      "to": "user",
+      "y": 436,
+      "label": "getSessionUserById(userId)",
+      "variant": "security",
+      "note": "No token to verify: the access token that triggered this refresh has expired"
+    },
+    {
+      "id": "owner-row",
+      "from": "user",
+      "to": "route",
+      "y": 464,
+      "label": "user row",
+      "variant": "return"
+    },
+    {
+      "id": "new-access",
+      "from": "route",
+      "to": "browser",
+      "y": 496,
+      "label": "200 + new access token",
+      "variant": "return"
+    },
+    {
+      "id": "set-cookie",
+      "from": "route",
+      "to": "browser",
+      "y": 526,
+      "label": "Set-Cookie bb_refresh",
+      "variant": "security",
+      "note": "Old token is already revoked; the browser replaces it"
+    },
+    {
+      "id": "replay",
+      "from": "browser",
+      "to": "route",
+      "y": 568,
+      "label": "POST again with the old token",
+      "variant": "emphasis",
+      "note": "Row is revoked, so this never reaches the claiming UPDATE"
+    },
+    {
+      "id": "kill-all",
+      "from": "route",
+      "to": "postgres",
+      "y": 598,
+      "label": "revoke every session for that user",
+      "variant": "security",
+      "note": "Assumed theft, so the attacker's live token dies too"
+    },
+    {
+      "id": "reused",
+      "from": "route",
+      "to": "browser",
+      "y": 636,
+      "label": "401 token_reused",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "route",
+      "from": 165,
+      "to": 645,
+      "type": "backend"
+    },
+    {
+      "participant": "rotate",
+      "from": 201,
+      "to": 412,
+      "type": "security"
+    },
+    {
+      "participant": "postgres",
+      "from": 231,
+      "to": 382,
+      "type": "database"
+    },
+    {
+      "participant": "user",
+      "from": 432,
+      "to": 470,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Single use",
+      "items": [
+        "The claiming UPDATE filters on revoked_at IS NULL, and Postgres holds that row lock until the transaction ends",
+        "Two concurrent refreshes cannot both win, so one presented token can never hand out two live tokens",
+        "The replacement INSERT runs in the same transaction, so a crash cannot leave a session with no successor"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Replay is theft",
+      "items": [
+        "Within 10 s of the rotation a replay is treated as a benign duplicate submit and returns 409 refresh_retry",
+        "Outside that window every session for that user is revoked, because a stolen token means the attacker still holds it",
+        "The client retries refresh_retry once, then signs out rather than looping"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Postgres specifics",
+      "items": [
+        "There is no TTL index, so pruneExpiredRefreshTokens sweeps lapsed rows on the write path instead",
+        "Expiry and owner both come from the rotation result, so the owner is resolved by id rather than by verifying a token",
+        "Replacing an already-rotated token means the hash lookup hits a revoked row, which is exactly what makes the replay detectable"
+      ]
+    }
+  ]
+}
