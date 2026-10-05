@@ -12,8 +12,8 @@ function readOptional(name: string) {
  * Server-only secrets. Importing this module from a client component throws at runtime.
  */
 export const serverEnv = {
-  get MONGODB_URI() {
-    return read("MONGODB_URI");
+  get DATABASE_URL() {
+    return read("DATABASE_URL");
   },
   get JWT_SECRET() {
     return read("JWT_SECRET");
