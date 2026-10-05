@@ -45,6 +45,7 @@ __agent__/
 # Patterns are prefixed with **/ so they match .archify dirs in any subproject, not just the repo root.
 **/.archify/*/*.html
 **/.archify/*/visual-check/
-**/.archify/*/review/
+# review-2, review-3, ... are review rounds, so match the numbered dirs too, not just review/
+**/.archify/*/review*/
 **/.archify/*/*.json
 !**/.archify/*/candidate.json
