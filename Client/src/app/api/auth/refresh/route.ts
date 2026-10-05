@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { signAccessToken, ACCESS_TOKEN_MAX_AGE } from "@/server/auth/access-token";
 import { rotateRefreshToken } from "@/server/auth/refresh-tokens";
 import { clearRefreshCookie, setRefreshCookie } from "@/server/auth/session";
-import { getSessionUser } from "@/server/auth/get-session-user";
+import { getSessionUserById } from "@/server/auth/get-session-user";
 import { describeRequest, readRefreshCookie, serverError, sessionPayload } from "@/server/auth/request";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
       return clearRefreshCookie(response);
     }
 
-    const user = await getSessionUser(result.userId);
+    const user = await getSessionUserById(result.userId);
 
     if (!user) {
       const response = NextResponse.json({ success: false, message: "Account no longer exists.", code: "no_session" }, { status: 401 });

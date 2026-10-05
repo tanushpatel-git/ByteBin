@@ -1,6 +1,7 @@
 import "server-only";
 
-import { UserDocument } from "./models/user.model";
+import { queryOne } from "@/server/db/connect";
+import { isValidUuid } from "@/server/db/uuid";
 
 export type SessionUser = {
   id: string;
@@ -11,13 +12,108 @@ export type SessionUser = {
   merchantCode: string;
 };
 
-export function toSessionUser(user: UserDocument): SessionUser {
+/** A row of `users`, snake_case as Postgres stores it. The Mongo era's `_id` is now `id`. */
+export type UserRow = {
+  id: string;
+  name: string;
+  email: string;
+  password: string;
+  navy_code: string;
+  role: string;
+  merchant_code: string;
+  firebase_uid: string;
+  auth_provider: string;
+  created_at: Date;
+  updated_at: Date;
+};
+
+/** Everything needed to insert a user. `role` falls back to the column default, `guest`. */
+export type NewUser = {
+  name: string;
+  email: string;
+  password?: string;
+  role?: string;
+  merchantCode: string;
+  firebaseUid?: string;
+  authProvider?: string;
+};
+
+const USER_COLUMNS = "id, name, email, password, navy_code, role, merchant_code, firebase_uid, auth_provider";
+
+/** Postgres raises this from a unique index. It is the only constraint error these paths expect. */
+const UNIQUE_VIOLATION = "23505";
+
+export function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: string }).code === UNIQUE_VIOLATION;
+}
+
+export function toSessionUser(user: UserRow): SessionUser {
   return {
-    id: user._id.toString(),
+    id: user.id,
     name: user.name,
     email: user.email,
     role: user.role,
-    navyCode: user.navyCode ?? "",
-    merchantCode: user.merchantCode,
+    navyCode: user.navy_code,
+    merchantCode: user.merchant_code,
   };
+}
+
+export async function findUserByEmail(email: string): Promise<UserRow | null> {
+  return queryOne<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE email = $1`, [email]);
+}
+
+export async function findUserById(id: string): Promise<UserRow | null> {
+  if (!isValidUuid(id)) return null;
+
+  return queryOne<UserRow>(`SELECT ${USER_COLUMNS} FROM users WHERE id = $1`, [id]);
+}
+
+/**
+ * Inserts a user, or returns null when the email is already taken. The unique index *is* the check:
+ * a prior `findUserByEmail` would leave a window where two concurrent sign-ups both pass it and the
+ * loser's insert fails with a constraint error the route would report as a 500.
+ */
+export async function createUser(user: NewUser): Promise<UserRow | null> {
+  try {
+    return await queryOne<UserRow>(
+      `INSERT INTO users (name, email, password, role, merchant_code, firebase_uid, auth_provider)
+       VALUES ($1, $2, COALESCE($3, ''), COALESCE($4, 'guest'), $5, COALESCE($6, ''), COALESCE($7, 'password'))
+       RETURNING ${USER_COLUMNS}`,
+      [
+        user.name,
+        user.email,
+        user.password ?? null,
+        user.role ?? null,
+        user.merchantCode,
+        user.firebaseUid ?? null,
+        user.authProvider ?? null,
+      ],
+    );
+  } catch (error) {
+    if (isUniqueViolation(error)) return null;
+    throw error;
+  }
+}
+
+/**
+ * Links a Firebase identity onto an account that already exists under the same email, so someone
+ * who signed up with a password can later use Google. `role` is only written when one is supplied:
+ * a plain sign-in must never quietly rewrite the role a person picked at registration.
+ */
+export async function attachFirebaseIdentity(
+  userId: string,
+  identity: { firebaseUid: string; authProvider: string; role?: string },
+): Promise<UserRow | null> {
+  if (!isValidUuid(userId)) return null;
+
+  return queryOne<UserRow>(
+    `UPDATE users
+        SET firebase_uid = $2,
+            auth_provider = $3,
+            role = COALESCE($4, role),
+            updated_at = now()
+      WHERE id = $1
+      RETURNING ${USER_COLUMNS}`,
+    [userId, identity.firebaseUid, identity.authProvider, identity.role ?? null],
+  );
 }
