@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ByteBin Auth on PostgreSQL",
+    "output": ".archify/architecture-auth-postgres-20261006-000935/auth-postgres.html",
+    "locale": "en",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "cookie jar, fetch",
+      "pos": [60, 330],
+      "size": [160, 66]
+    },
+    {
+      "id": "apiclient",
+      "type": "frontend",
+      "label": "apiFetch",
+      "sublabel": "bearer, 401 replay",
+      "tag": "authSlice",
+      "pos": [350, 330],
+      "size": [160, 66]
+    },
+    {
+      "id": "routes",
+      "type": "backend",
+      "label": "Auth Routes",
+      "sublabel": "/api/auth/*",
+      "tag": "route handlers",
+      "pos": [640, 330],
+      "size": [160, 66]
+    },
+    {
+      "id": "session",
+      "type": "security",
+      "label": "Session Service",
+      "sublabel": "bcrypt, JWT, cookie",
+      "tag": "httpOnly",
+      "pos": [930, 330],
+      "size": [160, 66]
+    },
+    {
+      "id": "firebase",
+      "type": "external",
+      "label": "Firebase Auth",
+      "sublabel": "Google, GitHub",
+      "pos": [640, 90],
+      "size": [160, 66]
+    },
+    {
+      "id": "tokenstore",
+      "type": "frontend",
+      "label": "Token Store",
+      "sublabel": "module memory",
+      "tag": "never localStorage",
+      "pos": [60, 600],
+      "size": [160, 66]
+    },
+    {
+      "id": "resolveuser",
+      "type": "backend",
+      "label": "Session User Lookup",
+      "sublabel": "bearer or id to user",
+      "pos": [640, 600],
+      "size": [160, 66]
+    },
+    {
+      "id": "rotation",
+      "type": "security",
+      "label": "Refresh Rotation",
+      "sublabel": "single use, reuse detect",
+      "pos": [930, 600],
+      "size": [160, 66]
+    },
+    {
+      "id": "migrate",
+      "type": "backend",
+      "label": "Schema Bootstrap",
+      "sublabel": "idempotent DDL",
+      "pos": [350, 870],
+      "size": [160, 66]
+    },
+    {
+      "id": "pool",
+      "type": "backend",
+      "label": "Postgres Pool",
+      "sublabel": "pg Pool, max 10",
+      "tag": "server-only",
+      "pos": [640, 870],
+      "size": [160, 66]
+    },
+    {
+      "id": "userrepo",
+      "type": "backend",
+      "label": "User Repository",
+      "sublabel": "bound parameters only",
+      "pos": [930, 870],
+      "size": [160, 66]
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Upstash Redis",
+      "sublabel": "session cache, 1h",
+      "tag": "optional",
+      "pos": [350, 600],
+      "size": [160, 66]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "bytebin :5432",
+      "tag": "id: uuid",
+      "pos": [640, 1140],
+      "size": [160, 66]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Browser and client app — untrusted JavaScript",
+      "wraps": ["browser", "apiclient", "tokenstore"]
+    },
+    {
+      "kind": "security-group",
+      "label": "Next.js server — holds JWT_SECRET and DATABASE_URL",
+      "wraps": ["routes", "session", "rotation", "resolveuser", "pool", "migrate", "userrepo"]
+    },
+    {
+      "kind": "region",
+      "label": "Persistence — Redis is optional, Postgres is not",
+      "wraps": ["postgres", "redis"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser-apiclient",
+      "from": "browser",
+      "to": "apiclient",
+      "label": "fetch + cookie",
+      "variant": "dashed"
+    },
+    {
+      "id": "apiclient-store",
+      "from": "apiclient",
+      "to": "tokenstore",
+      "label": "set snapshot",
+      "variant": "default",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "apiclient-routes",
+      "from": "apiclient",
+      "to": "routes",
+      "label": "POST + Bearer",
+      "variant": "emphasis"
+    },
+    {
+      "id": "routes-session",
+      "from": "routes",
+      "to": "session",
+      "label": "comparePassword",
+      "variant": "security"
+    },
+    {
+      "id": "routes-resolveuser",
+      "from": "routes",
+      "to": "resolveuser",
+      "label": "resolve bearer or id",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "routes-firebase",
+      "from": "routes",
+      "to": "firebase",
+      "label": "verify JWKS",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "session-rotation",
+      "from": "session",
+      "to": "rotation",
+      "label": "issue or rotate",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "resolveuser-redis",
+      "from": "resolveuser",
+      "to": "redis",
+      "label": "read-through 1h",
+      "variant": "dashed"
+    },
+    {
+      "id": "resolveuser-pool",
+      "from": "resolveuser",
+      "to": "pool",
+      "label": "user row on miss",
+      "variant": "default",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "rotation-pool",
+      "from": "rotation",
+      "to": "pool",
+      "label": "revoke + insert, one txn",
+      "variant": "default",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "pool-migrate",
+      "from": "pool",
+      "to": "migrate",
+      "label": "migrate once",
+      "variant": "dashed"
+    },
+    {
+      "id": "pool-userrepo",
+      "from": "pool",
+      "to": "userrepo",
+      "label": "queries, txns",
+      "variant": "default"
+    },
+    {
+      "id": "pool-postgres",
+      "from": "pool",
+      "to": "postgres",
+      "label": "parameterised SQL",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "top"
+    },
+    {
+      "id": "session-browser",
+      "from": "session",
+      "to": "browser",
+      "label": "Set-Cookie bb_refresh",
+      "variant": "security",
+      "fromSide": "top",
+      "toSide": "top",
+      "via": [
+        [1010, 40],
+        [140, 40]
+      ],
+      "labelSegment": 1
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Two tokens, two homes",
+      "items": [
+        "Access token: 15 min, lives in Token Store memory only, sent as Authorization: Bearer, never written to localStorage",
+        "Refresh token: 7 days, httpOnly cookie bb_refresh, never readable by JavaScript",
+        "Cookie is named bb_refresh, not token, because the API gateway used to forward cookies.token to every downstream service",
+        "Postgres stores only the sha256 digest, so a database leak cannot be replayed against the API"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "What the migration changed",
+      "items": [
+        "Mongoose models are gone; users and refresh_tokens are explicit DDL replayed idempotently on first connect",
+        "User ids are uuid from gen_random_uuid(), so nothing derives identity from a string parse any more",
+        "One account per email is now a database guarantee: the insert lets the unique index settle the race and returns 409 instead of a 500",
+        "Role is a CHECK constraint rather than an ENUM, so adding one is an ALTER TABLE instead of an untransactional type change",
+        "Old Mongo accounts were not migrated, and the other ByteBin services still read Mongo"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Rotation is single use",
+      "items": [
+        "Every refresh revokes the presented token and mints a replacement",
+        "The lock is an UPDATE filtered on revoked_at IS NULL inside a transaction, so Postgres row locking makes a double win impossible",
+        "Client side, one in-flight refresh is shared so parallel 401s cannot race each other",
+        "Postgres has no TTL index, so pruneExpiredRefreshTokens sweeps lapsed rows on the write path instead"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Replay means theft",
+      "items": [
+        "An already rotated token within 10 s is a benign race and returns 409 refresh_retry",
+        "Outside that window every session for that user is revoked, on the assumption the token was stolen",
+        "The client retries refresh_retry exactly once, then signs out"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Where the real boundary is",
+      "items": [
+        "A 401 from any Auth Route triggers exactly one refresh and one replay of the original request",
+        "proxy.ts only checks that the cookie exists, so it cannot verify a signature at the edge",
+        "Every Auth Route re-checks the bearer token itself, so the route layer is the actual security boundary",
+        "Refresh resolves its owner by id, not by verifying a token, because the access token that triggered it has already expired",
+        "The pool is cached on global so dev reloads reuse sockets, and a failed migration is retried rather than cached for the process lifetime"
+      ]
+    }
+  ]
+}
