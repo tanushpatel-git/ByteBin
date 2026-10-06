@@ -3,7 +3,7 @@ import { createUser, findUserByEmail, toSessionUser } from "@/server/db/user.rep
 import { hashPassword, setRefreshCookie } from "@/server/auth/session";
 import { startSession } from "@/server/auth/start-session";
 import { serverError, sessionPayload } from "@/server/auth/request";
-import { emailMayBeRegistered } from "@/server/auth/email-bloom";
+import { emailMayBeRegistered, recordRegisteredEmail } from "@/server/auth/email-bloom";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
 
@@ -45,6 +45,8 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json(EMAIL_TAKEN, { status: 409 });
     }
+
+    await recordRegisteredEmail(normalizedEmail);
 
     const session = await startSession(toSessionUser(user), req);
 
