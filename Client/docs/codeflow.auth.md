@@ -9,7 +9,7 @@ Both are standalone HTML — open them in a browser, no build step or server nee
 
 | Diagram | Shows |
 |---|---|
-| [Auth architecture on PostgreSQL](../.archify/architecture-auth-postgres-20261006-000935/auth-postgres.html) | Component map: browser, apiFetch, auth routes, session service, rotation, the `pg` pool, Redis, Firebase, and which boundary holds which secret |
+| [Auth architecture on PostgreSQL](../.archify/architecture-auth-postgres-20261006-194054/auth-postgres.html) | Component map: browser, apiFetch, auth routes, session service, rotation, the `pg` pool, Redis, the email Bloom filter, Firebase, and which boundary holds which secret |
 | [Refresh token lifecycle](../.archify/sequence-auth-refresh-lifecycle-20261006-000935/auth-refresh-lifecycle.html) | One refresh call end to end, then the same old token replayed — rotation, the single-use lock, and the theft response |
 
 ## Reading guide
@@ -25,7 +25,8 @@ If you are new to this file, read in this order:
 
 Next.js 16 App Router (route handlers + edge `proxy.ts`), PostgreSQL via the `pg` driver,
 `jsonwebtoken` for access tokens, `bcryptjs` for passwords, Upstash Redis as a read-through
-cache, Firebase Auth for Google/GitHub.
+session cache plus a Bloom filter for duplicate-email pre-checks, Firebase Auth for
+Google/GitHub.
 
 ---
 
@@ -63,20 +64,20 @@ Every route is a Next.js route handler under `src/app/api`.
 | Method | Route | File | Handler |
 |---|---|---|---|
 | `POST` | `/api/auth/register` | `src/app/api/auth/register/route.ts` | `POST` — `route.ts:12` |
-| `POST` | `/api/auth/login` | `src/app/api/auth/login/route.ts` | `POST` — `route.ts:8` |
+| `POST` | `/api/auth/login` | `src/app/api/auth/login/route.ts` | `POST` — `route.ts:7` |
 | `POST` | `/api/auth/refresh` | `src/app/api/auth/refresh/route.ts` | `POST` — `route.ts:14` |
 | `POST` | `/api/auth/logout` | `src/app/api/auth/logout/route.ts` | `POST` — `route.ts:12` |
 | `GET` | `/api/auth/me` | `src/app/api/auth/me/route.ts` | `GET` — `route.ts:10` |
-| `GET` | `/api/auth/sessions` | `src/app/api/auth/sessions/route.ts` | `GET` — `route.ts:11` |
+| `GET` | `/api/auth/sessions` | `src/app/api/auth/sessions/route.ts` | `GET` — `route.ts:8` |
 | `DELETE` | `/api/auth/sessions/[id]` | `src/app/api/auth/sessions/[id]/route.ts` | `DELETE` — `route.ts:8` |
-| `POST` | `/api/firebase/session` | `src/app/api/firebase/session/route.ts` | `POST` — `route.ts:13` |
+| `POST` | `/api/firebase/session` | `src/app/api/firebase/session/route.ts` | `POST` — `route.ts:10` |
 
 Pages:
 
 | Route | File | Notes |
 |---|---|---|
-| `/login` | `src/app/login/page.tsx:9` | renders `<AuthView mode="login" />` |
-| `/register` | `src/app/register/page.tsx:9` | renders `<AuthView mode="register" />` |
+| `/login` | `src/app/login/page.tsx:11` | renders `<AuthView mode="login" />` |
+| `/register` | `src/app/register/page.tsx:11` | renders `<AuthView mode="register" />` |
 | `/dashboard`, `/workspace` | — | listed as protected in `src/proxy.ts:5` |
 
 All of the above are same-origin. The browser talks to `/api/...` on the Next server, and the
@@ -87,8 +88,9 @@ secret ever reaches the browser.
 
 ## 3. Server-side building blocks
 
-Everything in `src/server/auth/` starts with `import "server-only"`. If a client component ever
-imports one of these, the build/runtime throws instead of silently shipping a secret.
+These all live in `src/server/auth/`, and the modules that touch a secret open with
+`import "server-only"`. If a client component ever imports one of these, the build throws instead
+of silently shipping a secret.
 
 ### `src/server/auth/session.ts` — password hashing + cookie writing
 
@@ -130,65 +132,71 @@ brute-force, and the digest stays indexable for lookups.
 
 | Function | Line | What it does |
 |---|---|---|
-| `issueRefreshToken(userId, context)` | `refresh-tokens.ts:41` | creates a `RefreshToken` row; returns the **raw** token |
-| `rotateRefreshToken(token, context)` | `refresh-tokens.ts:62` | single-use rotation; returns a `RotateResult` |
-| `findRefreshTokenUserId(token)` | `refresh-tokens.ts:115` | reads owner without rotating |
-| `revokeRefreshToken(token, reason)` | `refresh-tokens.ts:126` | revokes one |
-| `revokeAllRefreshTokens(userId, reason)` | `refresh-tokens.ts:133` | revokes every live session |
-| `listActiveSessions(userId)` | `refresh-tokens.ts:142` | live sessions for the "your devices" UI |
-| `revokeSession(userId, sessionId)` | `refresh-tokens.ts:163` | revokes one device, scoped to the owner |
-| `REFRESH_REUSE_GRACE_MS = 10_000` | `refresh-tokens.ts:15` | benign-replay window |
+| `issueRefreshToken(userId, context)` | `refresh-tokens.ts:67` | creates a `RefreshToken` row; returns the **raw** token |
+| `rotateRefreshToken(token, context)` | `refresh-tokens.ts:90` | single-use rotation; returns a `RotateResult` |
+| `findRefreshTokenUserId(token)` | `refresh-tokens.ts:157` | reads owner without rotating |
+| `revokeRefreshToken(token, reason)` | `refresh-tokens.ts:167` | revokes one |
+| `revokeAllRefreshTokens(userId, reason)` | `refresh-tokens.ts:176` | revokes every live session |
+| `listActiveSessions(userId)` | `refresh-tokens.ts:192` | live sessions for the "your devices" UI |
+| `revokeSession(userId, sessionId)` | `refresh-tokens.ts:218` | revokes one device, scoped to the owner |
+| `REFRESH_REUSE_GRACE_MS = 10_000` | `refresh-tokens.ts:13` | benign-replay window |
 
-`RotateResult` is a discriminated union (`refresh-tokens.ts:21-27`) and every caller branches on
+`RotateResult` is a discriminated union (`refresh-tokens.ts:19-25`) and every caller branches on
 it — this is the heart of the design:
 
 - **`ok`** — the token was live. It has been revoked, and a replacement was minted.
 - **`race`** — the token was already rotated, but within 10 s. Treated as noise, not an attack.
 - **`reused`** — an already-rotated token came back *after* the grace window. Assumed theft:
-  `revokeAllRefreshTokens(record.userId, "refresh-token-reuse")` kills every session, because if
-  the token was stolen the attacker still has it (`refresh-tokens.ts:70-78`).
+  `revokeAllRefreshTokens(record.user_id, "refresh-token-reuse")` kills every session, because if
+  the token was stolen the attacker still has it (`refresh-tokens.ts:102-109`).
 - **`invalid`** — unknown hash, or `expiresAt` in the past.
 
 The single-use lock is the `revokedAt IS NULL` predicate on the claiming `UPDATE`. It runs in one
 transaction alongside the replacement `INSERT` (`refresh-tokens.ts`):
 
 ```ts
-return withTransaction(async (client) => {
-  const claim = await client.query(
-    `UPDATE refresh_tokens
-        SET revoked_at = now(), rotated_at = now(),
-            replaced_by_token_hash = $2, revoke_reason = 'rotated'
-      WHERE id = $1 AND revoked_at IS NULL`,
-    [record.id, nextHash],
-  );
-  if (claim.rowCount === 0) return { outcome: "race" };
-  await client.query(
-    `INSERT INTO refresh_tokens (user_id, token_hash, device_info, user_agent, expires_at, last_used_at)
-     VALUES ($1, $2, $3, $4, $5, now())
-     RETURNING id, expires_at`,
-    [record.user_id, nextHash, context.deviceInfo || record.device_info,
-     context.userAgent || record.user_agent, expiry()],
-  );
-});
+const claim = await client.query(
+  `UPDATE refresh_tokens
+      SET revoked_at = now(), rotated_at = now(),
+          replaced_by_token_hash = $2, revoke_reason = 'rotated', updated_at = now()
+    WHERE id = $1 AND revoked_at IS NULL`,
+  [record.id, nextHash],
+);
+if (claim.rowCount === 0) return { outcome: "race" };
+
+const replacement = await client.query<{ id: string; expires_at: Date }>(
+  `INSERT INTO refresh_tokens (user_id, token_hash, device_info, user_agent, expires_at, last_used_at)
+   VALUES ($1, $2, $3, $4, $5, now())
+   RETURNING id, expires_at`,
+  [
+    record.user_id,
+    nextHash,
+    context.deviceInfo || record.device_info,
+    context.userAgent || record.user_agent,
+    expiry(),
+  ],
+);
 ```
 
-If a concurrent refresh already claimed the row, `rowCount` is `0` and no replacement is
-minted. Without this, one presented token would hand out two live tokens.
+Both statements sit inside `withTransaction(async (client) => { … })`, and Postgres holds a row
+lock on the claimed row for the rest of the transaction. If a concurrent refresh already claimed
+the token, the `UPDATE` matches nothing, `rowCount` is `0`, and no replacement is minted. Without
+this, one presented token would hand out two live tokens.
 
 ### `src/server/auth/get-session-user.ts` — bearer token → user
 
-`getSessionUser(token)` — `get-session-user.ts:26`
+`getSessionUser(token)` — `get-session-user.ts:32`
 
 1. no token → `null`
 2. `verifyAccessToken(token)` — a throw (expired/tampered) becomes `null`
-3. Redis read-through on `user:${userId}` (`SESSION_CACHE_TTL = 3600`, `get-session-user.ts:10`)
+3. Redis read-through on `user:${userId}` (`SESSION_CACHE_TTL = 3600`, `get-session-user.ts:8`)
 4. miss → `findUserById(userId)` → `toSessionUser` → cache
 
 Because it hits the DB on a miss, a deleted account or a changed role stops being honoured
 almost immediately instead of living for the full 15-minute token life. It is wrapped in React's
 `cache()` so a single render/request only ever does this once.
 
-`getSessionUserById(userId)` — `get-session-user.ts:45` — is the same lookup minus step 2, for the
+`getSessionUserById(userId)` — `get-session-user.ts:50` — is the same lookup minus step 2, for the
 refresh path. That path already holds the id from the rotated token row and has no access token to
 verify (the one it would verify is exactly the expired one that triggered the refresh), so calling
 `getSessionUser` with a bare uuid threw and every refresh 401'd. Both share one cached loader, so
@@ -222,15 +230,45 @@ cookie — never put in a response body (`start-session.ts:13-14`).
 | `describeRequest(request)` | `request.ts:42` | `{ userAgent, deviceInfo: describeDevice(userAgent) }` |
 | `sessionPayload(user, accessToken, expiresIn)` | `request.ts:51` | the shared success body |
 
+### `src/server/auth/email-bloom.ts` — duplicate-email pre-check (register only)
+
+| Function | Line | What it does |
+|---|---|---|
+| `EMAIL_BLOOM` | `email-bloom.ts:11` | `{ key: "bloom:emails", capacity: 1_000_000, errorRate: 0.01 }` — ~1.2 MB of bits, 7 probes |
+| `emailMayBeRegistered(email)` | `email-bloom.ts:25` | one pipelined `GETBIT` per probe; `false` means "definitely new" |
+| `recordRegisteredEmail(email)` | `email-bloom.ts:44` | one pipelined `SETBIT` per probe, after the insert succeeds |
+
+Register asks the filter **before** it touches Postgres:
+
+- **all seven bits set** → the email may exist → fall back to `findUserByEmail`. A row means
+  `409`, returned **before** `hashPassword`, so a duplicate sign-up never pays the bcrypt cost.
+  (A false positive costs exactly one query.)
+- **any bit clear** → the email has never been registered → skip the `SELECT` and go straight to
+  bcrypt + `INSERT`. That is the case the filter exists for: every genuinely new sign-up stops
+  paying for a lookup it could not possibly find.
+- **Redis unset or the call throws** → `emailMayBeRegistered` returns `true` (`email-bloom.ts:27`,
+  `:36`) and the route does the lookup anyway.
+
+Failing open is deliberate (`email-bloom.ts:17-24`): a wrong `false` would silently skip the
+existence check, while a wrong `true` merely costs one query. The bit is only set after
+`createUser` returns a row, and the unique index on `users.email` still settles the race the
+filter cannot see — the filter is a cheap pre-check, never the authority.
+
+Probes come from `src/server/cache/bloom.ts`: `bloomSizing` (`bloom.ts:24`) derives the optimal
+bit count and probe count from capacity + error rate, and `bloomProbes` (`bloom.ts:41`) derives
+the probe sequence with Kirsch–Mitzenmacher double hashing off one SHA-256 digest, so every
+process computes the same bit positions for the same email.
+
 ### Supporting server files
 
 | File | Symbol | Line |
 |---|---|---|
-| `src/server/db/connect.ts` | `connectDb()` (Pool, memoised on `global`), `query`, `queryOne`, `withTransaction` | `connect.ts:78` |
-| `src/server/db/schema.ts` | `SCHEMA_STATEMENTS` — idempotent DDL for `users` and `refresh_tokens`, replayed on boot | `schema.ts:16` |
-| `src/server/db/user.repository.ts` | `findUserByEmail`, `findUserById`, `createUser`, `attachFirebaseIdentity`, `toSessionUser` (maps `id`/`navy_code`/`merchant_code` onto `SessionUser`) | `user.repository.ts:60` |
-| `src/server/db/uuid.ts` | `isValidUuid()` — guards id parameters before they reach a `uuid` column | `uuid.ts:9` |
-| `src/server/cache/redis.ts` | `cacheGet` / `cacheSet` — no-ops if Redis is unset | `redis.ts:20`, `:32` |
+| `src/server/db/connect.ts` | `connectDb()` (Pool, memoised on `global`), `query`, `queryOne`, `withTransaction` | `connect.ts:56` |
+| `src/server/db/schema.ts` | `SCHEMA_STATEMENTS` — idempotent DDL for `users` and `refresh_tokens`, replayed on boot | `schema.ts:15` |
+| `src/server/db/user.repository.ts` | `findUserByEmail`, `findUserById`, `createUser`, `attachFirebaseIdentity`, `toSessionUser` (maps `id`/`navy_code`/`merchant_code` onto `SessionUser`) | `user.repository.ts:50` |
+| `src/server/db/uuid.ts` | `isValidUuid()` — guards id parameters before they reach a `uuid` column | `uuid.ts:11` |
+| `src/server/cache/redis.ts` | `getRedisClient()` — raw Upstash client, `null` if unconfigured; `cacheGet` / `cacheSet` — no-ops if Redis is unset | `redis.ts:21`, `:25`, `:37` |
+| `src/server/cache/bloom.ts` | `bloomSizing`, `bloomProbes` — probe math shared by the email filter | `bloom.ts:24`, `:41` |
 | `src/lib/device.ts` | `describeDevice(ua)` → `"Chrome 120 on macOS"` | `device.ts:38` |
 | `src/lib/env/index.ts` | `serverEnv` (throws if a secret is missing), `publicEnv`, `isFirebaseClientConfigured` | `env/index.ts:14`, `:32`, `:45` |
 
@@ -284,53 +322,74 @@ Three non-obvious behaviours:
 Offline is treated as *not* an auth failure — `performRefresh`'s `catch` returns the token it
 already had rather than logging the user out (`api-client.ts:91-94`).
 
-### `src/features/auth/context/AuthContext.tsx` — the React surface
+### `src/lib/store/auth-slice.ts` — the React surface (Redux Toolkit)
+
+There is no `AuthContext` any more. Auth state lives in the Redux store, and the token
+deliberately does not.
 
 | Symbol | Line |
 |---|---|
-| `AuthProvider` | `AuthContext.tsx:27` — mounted once in `src/app/layout.tsx:26` |
-| `useAuth()` | `AuthContext.tsx:120` — throws if used outside the provider |
-| `signIn(credentials)` | `AuthContext.tsx:53` → `POST /api/auth/login` |
-| `signUp(registration)` | `AuthContext.tsx:67` → `POST /api/auth/register` |
-| `signInWithIdToken(idToken, role?)` | `AuthContext.tsx:81` → `POST /api/firebase/session` |
-| `signOut(scope?)` | `AuthContext.tsx:95` → `POST /api/auth/logout` |
-| `status` | `AuthContext.tsx:46` — `"loading"` → `"authenticated"` \| `"anonymous"` |
-| `adopt(user, accessToken)` | `AuthContext.tsx:48` — writes to the store and returns an `AuthResult` |
+| `bootstrapSessionThunk` | `auth-slice.ts:30` → `bootstrapSession()` on app mount |
+| `signInThunk({ email, password })` | `auth-slice.ts:32` → `POST /api/auth/login` |
+| `signUpThunk(registration)` | `auth-slice.ts:46` → `POST /api/auth/register` |
+| `signInWithIdTokenThunk({ idToken, role? })` | `auth-slice.ts:60` → `POST /api/firebase/session` |
+| `signOutThunk(scope)` | `auth-slice.ts:74` → `POST /api/auth/logout` |
+| `adopt(user, accessToken)` | `auth-slice.ts:25` — writes the snapshot, returns an `AuthResult` |
+| `sessionSnapshotChanged` | `auth-slice.ts:94` — mirrors token-store writes into Redux |
+| `selectAuthUser` / `selectAuthReady` | `auth-slice.ts:114` / `auth-slice.ts:117` |
 
-Two `useEffect`s do the wiring (`AuthContext.tsx:32-44`): one subscribes to the store so React
-re-renders on change, one kicks off `bootstrapSession()` and sets `ready` when it settles.
-`status` stays `"loading"` until then, which is what keeps protected UI from flashing.
+The slice state is just `{ user, ready }` (`auth-slice.ts:18-21`). The access token is
+deliberately absent (`auth-slice.ts:13-17`): it lives in the module-scoped `auth-store`, so it
+never reaches devtools or any serialised state. Redux mirrors the store purely so React
+re-renders; the backend re-checks the token on every request regardless.
 
-`signOut` clears the store in a `finally` (`AuthContext.tsx:98-101`) — the access token is
+`signOutThunk` clears the snapshot in a `finally` (`auth-slice.ts:79-82`) — the access token is
 dropped even if the network call failed, because the cookie is cleared server-side regardless.
+
+### `src/lib/store/provider.tsx` — where the wiring lives
+
+`StoreProvider` (mounted once in `src/app/layout.tsx:26`) owns the single store instance and the
+two effects that used to sit in `AuthContext`:
+
+- `provider.tsx:18-24` — `subscribeToAuth` → `sessionSnapshotChanged`, so React re-renders when
+  `apiFetch` rewrites or drops the token.
+- `provider.tsx:26-33` — dispatches `bootstrapSessionThunk()` exactly once, guarded by a ref so
+  StrictMode's double-invoke cannot exchange the refresh cookie twice.
+
+`ready` stays `false` until bootstrap settles (`auth-slice.ts:100-106`), which is what keeps
+protected UI from flashing a guest state. Client components read the store through
+`useAppDispatch` / `useAppSelector` (`src/lib/store/hooks.ts:8-9`), and sign-out UI goes through
+`useSignOut` (`src/features/auth/hooks/useSignOut.ts:7`), which just dispatches `signOutThunk`
+and exposes a `pending` flag.
 
 ### `src/features/auth/hooks/useAuthForm.ts` — form state
 
-`useAuthForm(mode)` — `useAuthForm.ts:10`. One hook serves both pages; `mode === "register"`
+`useAuthForm(mode)` — `useAuthForm.ts:11`. One hook serves both pages; `mode === "register"`
 decides whether name/role exist and which rules apply.
 
 | Function | Line | Notes |
 |---|---|---|
-| `validateField(field, nextValue?)` | `useAuthForm.ts:19` | live per-field validation |
-| `setValue(field, value)` | `useAuthForm.ts:36` | re-validates only *after* first submit |
-| `handleBlur(field)` | `useAuthForm.ts:44` | re-validates on blur, post-submit |
-| `validate()` | `useAuthForm.ts:51` | whole-form pass |
-| `submit()` | `useAuthForm.ts:57` | validate → `auth.signUp`/`auth.signIn` → surface `formError` |
+| `validateField(field, nextValue?)` | `useAuthForm.ts:20` | live per-field validation |
+| `setValue(field, value)` | `useAuthForm.ts:37` | re-validates only *after* first submit |
+| `handleBlur(field)` | `useAuthForm.ts:45` | re-validates on blur, post-submit |
+| `validate()` | `useAuthForm.ts:52` | whole-form pass |
+| `submit()` | `useAuthForm.ts:58` | validate → `dispatch(signUpThunk / signInThunk)` → surface `formError` |
 
-The `submitted` flag (`useAuthForm.ts:15`) is what stops the form from shouting at someone while
+The `submitted` flag (`useAuthForm.ts:16`) is what stops the form from shouting at someone while
 they are still typing their email address for the first time.
 
 ### `src/features/auth/hooks/useSocialAuth.ts` — Google / GitHub
 
-`useSocialAuth(mode, role)` — `useSocialAuth.ts:10`, with `signIn(providerKey)` at
-`useSocialAuth.ts:15`:
+`useSocialAuth(mode, role)` — `useSocialAuth.ts:11`, with `signIn(providerKey)` at
+`useSocialAuth.ts:16`:
 
 1. `getFirebaseAuth()` — `src/lib/firebase/client.ts:7`
 2. `signInWithPopup(firebaseAuth, provider)`
 3. `getIdToken(credential.user, true)` — `true` forces a fresh token
 4. map any Firebase error code through `SOCIAL_ERRORS` into human copy
-5. `auth.signInWithIdToken(idToken, mode === "register" ? role : undefined)` — the role is only
-   sent on register, so signing in with Google can never rewrite an existing account's role
+5. `dispatch(signInWithIdTokenThunk({ idToken, ...(mode === "register" ? { role } : {}) }))` —
+   the role is only sent on register, so signing in with Google can never rewrite an existing
+   account's role
 
 ### Validation and copy
 
@@ -345,8 +404,8 @@ they are still typing their email address for the first time.
 | | `SOCIAL_ERRORS` (Firebase codes → copy) | `messages.ts:17` |
 | | `SOCIAL_PROVIDERS` | `messages.ts:11` |
 
-`validation.ts` is imported by the *server* routes too (`register/route.ts:9`,
-`firebase/session/route.ts:10`) to re-check the role against `AUTH_ROLES`. The client-side check
+`validation.ts` is imported by the *server* routes too (`register/route.ts:7`,
+`firebase/session/route.ts:7`) to re-check the role against `AUTH_ROLES`. The client-side check
 is UX only; the server never trusts it.
 
 ### UI components (`src/features/auth/components/`)
@@ -375,38 +434,47 @@ crafted `?redirect=//evil.com` cannot turn the post-login navigation into an ope
 `src/app/api/auth/register/route.ts:12`
 
 ```
-Browser                     Next route handler                  PostgreSQL
-  |  POST /api/auth/register    |                                 |
+Browser                   Next route handler                  Redis / PostgreSQL
+  |  POST /api/auth/register   |                                 |
   |---------------------------->|                                 |
   |                             | trim + lowercase email          |
   |                             | AUTH_ROLES check on role        |
+  |                             | emailMayBeRegistered() -------> Redis: 7 GETBITs
+  |                             |   all set -> maybe: SELECT ---->| 409 if it exists
+  |                             |   any clear -> definitely new   |
   |                             | hashPassword() (bcrypt, 12)     |
-  |                             | INSERT INTO users (…) --------->|  id: gen_random_uuid()
-  |                             |                                 |  23505 on email -> null
+  |                             | INSERT INTO users (…) --------->| uuid, 23505 -> null
+  |                             | recordRegisteredEmail() ------> Redis: 7 SETBITs
   |                             | startSession()                  |
-  |                             |   issueRefreshToken() --------->|  (hash only)
+  |                             |   issueRefreshToken() --------->| (hash only)
   |                             |   signAccessToken()             |
   |<----------------------------|                                 |
   |  { accessToken, expiresIn, user }                             |
   |  Set-Cookie: bb_refresh=<raw token>; HttpOnly                  |
 ```
 
-Then `setRefreshCookie(response, session.refreshToken)` (`route.ts:42`).
+The Bloom guard is the block at `route.ts:24-30`. A duplicate always lands in the "maybe" branch
+(the bits were set when the account was created, and a Bloom filter has no false negatives), so
+the `SELECT` that rejects it with `409` runs **before** `hashPassword` — a duplicate sign-up never
+pays the bcrypt cost. The other rejection, `createUser` returning `null` when the unique index
+settles a concurrent race (`route.ts:44-46`), happens after hashing; that is the one the filter
+cannot see. On success `recordRegisteredEmail` (`route.ts:48`) arms the filter for next time, and
+`setRefreshCookie(response, session.refreshToken)` (`route.ts:53`) attaches the cookie.
 
 ### 5.2 Login — `POST /api/auth/login`
 
-`src/app/api/auth/login/route.ts:8`
+`src/app/api/auth/login/route.ts:7`
 
 Normalises the email, `findUserByEmail`, `comparePassword`, `startSession`, same response shape
 as register.
 
-One subtlety at `login/route.ts:19`: `!user?.password || !(await comparePassword(...))` — a
+One subtlety at `login/route.ts:18`: `!user?.password || !(await comparePassword(...))` — a
 user with no password (social-only account) returns the same `401 Invalid credentials` as a
 wrong password, so the endpoint cannot be used to enumerate which emails have password accounts.
 
 ### 5.3 Social sign-in — `POST /api/firebase/session`
 
-`src/app/api/firebase/session/route.ts:13`
+`src/app/api/firebase/session/route.ts:10`
 
 1. `verifyFirebaseIdToken(idToken)` — `src/lib/firebase/verify.ts:21`. Verifies against Google's
    live JWKS (`jose`'s `createRemoteJWKSet`), pins `audience` to the project ID and `issuer` to
@@ -452,7 +520,7 @@ user object: `bootstrapSession` refreshes first, *then* asks the backend
 
 ### 5.6 Page reload — `bootstrapSession`
 
-`src/lib/http/api-client.ts:101`, triggered from `AuthContext.tsx:34-44`
+`src/lib/http/api-client.ts:101`, triggered from `src/lib/store/provider.tsx:26-33`
 
 ```
 Module variable wiped by the reload
@@ -461,7 +529,7 @@ bootstrapSession()
         ↓  refreshAccessToken()  → POST /api/auth/refresh (cookie is still there)
         ↓  apiFetch("/api/auth/me")
         ↓
-setAuthSnapshot({ accessToken, user })  → AuthContext re-renders as "authenticated"
+setAuthSnapshot({ accessToken, user })  → sessionSnapshotChanged → React re-renders as "authenticated"
 ```
 
 If there is no cookie, `performRefresh` returns `null`, `setAuthSnapshot(null)` runs, and the app
@@ -479,11 +547,11 @@ lands on `anonymous`.
 (`logout/route.ts:21-22`) — "log out everywhere" has to work on a session whose access token has
 already expired.
 
-The client clears its own half either way (`AuthContext.tsx:98-101`).
+The client clears its own half either way (`auth-slice.ts:79-82`).
 
 ### 5.8 Device sessions
 
-`GET /api/auth/sessions` (`sessions/route.ts:11`) returns `listActiveSessions(user.id)` plus a
+`GET /api/auth/sessions` (`sessions/route.ts:8`) returns `listActiveSessions(user.id)` plus a
 `current: boolean` computed by hashing the presented cookie and matching the row id
 (`sessions/route.ts:16-18`), so the UI can mark "this device".
 
@@ -523,7 +591,7 @@ with `undefined`.
 |---|---|---|
 | `DATABASE_URL` | `env/index.ts:15` | yes |
 | `JWT_SECRET` | `env/index.ts:18` | yes |
-| `UPSTASH_REDIS_REST_URL` / `..._TOKEN` | `env/index.ts:21`, `:24` | optional — caching disables itself |
+| `UPSTASH_REDIS_REST_URL` / `..._TOKEN` | `env/index.ts:21`, `:24` | optional — caching disables itself and the register pre-check falls back to a lookup |
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_BACKEND_URL` | `env/index.ts:33-34` | optional |
 | `NEXT_PUBLIC_FIREBASE_*` (6 values) | `env/index.ts:36-41` | required for Google/GitHub sign-in |
 
@@ -541,6 +609,7 @@ with `undefined`.
 | `src/lib/http/api-client.test.ts` | `apiFetch` header behaviour, non-JSON bodies, network failure, 401→refresh→replay, single-flight, `NO_REFRESH_PATHS`, one-retry limit, `refresh_retry` retry + give-up, `bootstrapSession` |
 | `src/lib/auth/auth-store.test.ts` | starts empty, token stays in a module variable (not browser storage), subscribe/unsubscribe |
 | `src/server/auth/refresh-token-secret.test.ts` | token entropy/uniqueness, only the hash is stored, deterministic hashing for lookup |
+| `src/server/cache/bloom.test.ts` | sizing picks the optimal bit/probe counts and trades bits for error rate; probes are deterministic, in range, and distinct; a filter never reports an un-added member and keeps false positives near the configured rate |
 | `src/lib/session.test.ts` | cookie is not named `token`, `httpOnly`, `sameSite`, lifetimes, clearing via `maxAge: 0` |
 | `src/lib/device.test.ts` | browser/platform parsing, Edge-before-Chrome precedence, unknown-UA fallback |
 | `src/server/db/uuid.test.ts` | `isValidUuid` accepts real uuids and rejects Mongo ObjectIds, malformed values, and strings a looser check would pass through |
@@ -556,7 +625,7 @@ with `undefined`.
    the only legal use is `setRefreshCookie`. `refresh/route.ts:57` is the correct pattern.
 2. **Never read the access token from a cookie.** Only `readBearerToken` (`request.ts:11`). The
    whole point is that JS holds it and nothing else does.
-3. **Adding a field to `SessionUser` means touching two files.** `src/server/db/user.repository.ts:5`
+3. **Adding a field to `SessionUser` means touching two files.** `src/server/db/user.repository.ts:6`
    (server) and `src/features/auth/types.ts:20` (client mirror). They are duplicates on purpose.
 4. **Do not mint a session outside `startSession`.** Login, register, and social all share it so
    they cannot drift.
@@ -575,3 +644,13 @@ with `undefined`.
    should own that migration explicitly so two instances cannot race to create it.
 9. **Revoking a session does not kill the access token.** It stops the next refresh. A live
    access token is valid for up to 15 minutes; that is the accepted trade-off for stateless JWTs.
+10. **The email Bloom filter is a pre-check, never the authority.** `emailMayBeRegistered` fails
+    open — Redis down or unset means `true`, i.e. "ask Postgres" — and that direction is
+    deliberate: failing closed would let a misconfigured Redis block sign-ups outright. The
+    unique index on `users.email` is what actually guarantees one account per email; never drop
+    it on the argument that the filter already checks. Keep the ordering too: read the filter
+    before the lookup (`route.ts:27`) and write it only after the insert succeeds (`route.ts:48`) —
+    a bit set for an account that was never created costs that email one extra `SELECT` every
+    time it tries to sign up. `bloom:emails` has no TTL and is never cleared, so deleting an
+    account leaves it answering "maybe" forever; that is fine, because a maybe is only ever a
+    query, never an answer.
