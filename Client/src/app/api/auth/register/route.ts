@@ -7,6 +7,8 @@ import { emailMayBeRegistered } from "@/server/auth/email-bloom";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
 
+const EMAIL_TAKEN = { success: false, message: "An account with that email already exists." };
+
 export async function POST(req: NextRequest) {
   try {
     const { name, email, password, role }: { name?: string; email?: string; password?: string; role?: string } =
@@ -25,12 +27,7 @@ export async function POST(req: NextRequest) {
     // password hashing, so a duplicate sign-up never pays the bcrypt cost.
     if (await emailMayBeRegistered(normalizedEmail)) {
       const existing = await findUserByEmail(normalizedEmail);
-      if (existing) {
-        return NextResponse.json(
-          { success: false, message: "An account with that email already exists." },
-          { status: 409 },
-        );
-      }
+      if (existing) return NextResponse.json(EMAIL_TAKEN, { status: 409 });
     }
 
     const hashedPassword = await hashPassword(password);
@@ -46,7 +43,7 @@ export async function POST(req: NextRequest) {
     });
 
     if (!user) {
-      return NextResponse.json({ success: false, message: "An account with that email already exists." }, { status: 409 });
+      return NextResponse.json(EMAIL_TAKEN, { status: 409 });
     }
 
     const session = await startSession(toSessionUser(user), req);
