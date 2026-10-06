@@ -17,6 +17,11 @@ function getRedis() {
   return redis;
 }
 
+/** The raw Upstash client for callers that need commands beyond get/set — null when unconfigured. */
+export function getRedisClient() {
+  return getRedis();
+}
+
 export async function cacheGet<T>(key: string): Promise<T | null> {
   const client = getRedis();
   if (!client) return null;
