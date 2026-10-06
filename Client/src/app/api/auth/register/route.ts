@@ -11,8 +11,7 @@ const EMAIL_TAKEN = { success: false, message: "An account with that email alrea
 
 export async function POST(req: NextRequest) {
   try {
-    const { name, email, password, role }: { name?: string; email?: string; password?: string; role?: string } =
-      await req.json();
+    const { name, email, password, role }: { name?: string; email?: string; password?: string; role?: string } = await req.json();
 
     const trimmedName = name?.trim() ?? "";
     const normalizedEmail = email?.trim().toLowerCase() ?? "";
