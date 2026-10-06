@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createUser, toSessionUser } from "@/server/db/user.repository";
+import { createUser, findUserByEmail, toSessionUser } from "@/server/db/user.repository";
 import { hashPassword, setRefreshCookie } from "@/server/auth/session";
 import { startSession } from "@/server/auth/start-session";
 import { serverError, sessionPayload } from "@/server/auth/request";
+import { emailMayBeRegistered } from "@/server/auth/email-bloom";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
 
@@ -17,6 +18,19 @@ export async function POST(req: NextRequest) {
 
     if (!trimmedName || !normalizedEmail || !password) {
       return NextResponse.json({ success: false, message: "Name, email and password are required." }, { status: 400 });
+    }
+
+    // The bloom filter answers "this email has never been registered" without touching Postgres;
+    // only a maybe (or a missing Redis) falls back to the real lookup. Both rejections land before
+    // password hashing, so a duplicate sign-up never pays the bcrypt cost.
+    if (await emailMayBeRegistered(normalizedEmail)) {
+      const existing = await findUserByEmail(normalizedEmail);
+      if (existing) {
+        return NextResponse.json(
+          { success: false, message: "An account with that email already exists." },
+          { status: 409 },
+        );
+      }
     }
 
     const hashedPassword = await hashPassword(password);
