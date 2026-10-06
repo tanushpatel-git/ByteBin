@@ -36,3 +36,20 @@ export async function emailMayBeRegistered(email: string): Promise<boolean> {
     return true;
   }
 }
+
+/**
+ * Record an email that now has an account so the next sign-up attempt skips the lookup.
+ * Best-effort: a missed write only costs a future query, never a wrong answer.
+ */
+export async function recordRegisteredEmail(email: string): Promise<void> {
+  const client = getRedisClient();
+  if (!client) return;
+
+  try {
+    const pipeline = client.pipeline();
+    for (const index of probesFor(email)) pipeline.setbit(EMAIL_BLOOM.key, index, 1);
+    await pipeline.exec();
+  } catch {
+    // ignore — the unique index on `users.email` still settles every race
+  }
+}
