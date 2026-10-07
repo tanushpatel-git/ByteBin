@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createUser, findUserByEmail, toSessionUser } from "@/server/db/user.repository";
-import { hashPassword, setRefreshCookie } from "@/server/auth/session";
+import { clearRefreshCookie, hashPassword, setRefreshCookie } from "@/server/auth/session";
 import { startSession } from "@/server/auth/start-session";
-import { serverError, sessionPayload } from "@/server/auth/request";
+import { readRefreshCookie, serverError, sessionPayload } from "@/server/auth/request";
 import { emailMayBeRegistered, recordRegisteredEmail } from "@/server/auth/email-bloom";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
@@ -15,6 +15,15 @@ export async function POST(req: NextRequest) {
 
     const trimmedName = name?.trim() ?? "";
     const normalizedEmail = email?.trim().toLowerCase() ?? "";
+    const refreshToken = readRefreshCookie(req);
+    if (refreshToken) {
+      const response = NextResponse.json(
+        { success: false, message: "You are already signed in. Sign out first to create another account." },
+        { status: 409 },
+      );
+      return clearRefreshCookie(response);
+    }
+
     const requestedRole = AUTH_ROLES.includes(role as AuthRole) ? (role as AuthRole) : undefined;
 
     if (!trimmedName || !normalizedEmail || !password) {

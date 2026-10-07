@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { attachFirebaseIdentity, createUser, findUserByEmail, toSessionUser } from "@/server/db/user.repository";
-import { setRefreshCookie } from "@/server/auth/session";
+import { clearRefreshCookie, setRefreshCookie } from "@/server/auth/session";
 import { startSession } from "@/server/auth/start-session";
-import { sessionPayload } from "@/server/auth/request";
+import { readRefreshCookie, sessionPayload } from "@/server/auth/request";
 import { verifyFirebaseIdToken } from "@/lib/firebase/verify";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
@@ -10,6 +10,15 @@ import { nanoid } from "nanoid";
 export async function POST(req: NextRequest) {
   try {
     const { idToken, role }: { idToken?: string; role?: string } = await req.json();
+    const existingRefresh = readRefreshCookie(req);
+    if (existingRefresh) {
+      const response = NextResponse.json(
+        { success: false, message: "You are already signed in. Sign out first to switch accounts." },
+        { status: 409 },
+      );
+      return clearRefreshCookie(response);
+    }
+
     if (!idToken) return NextResponse.json({ success: false, message: "Missing Firebase ID token." }, { status: 400 });
 
     const requestedRole = AUTH_ROLES.includes(role as AuthRole) ? (role as AuthRole) : undefined;
