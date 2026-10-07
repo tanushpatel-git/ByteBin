@@ -1,12 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findUserByEmail, toSessionUser } from "@/server/db/user.repository";
-import { comparePassword, setRefreshCookie } from "@/server/auth/session";
+import { clearRefreshCookie, comparePassword, setRefreshCookie } from "@/server/auth/session";
 import { startSession } from "@/server/auth/start-session";
-import { serverError, sessionPayload } from "@/server/auth/request";
+import { readRefreshCookie, serverError, sessionPayload } from "@/server/auth/request";
 
 export async function POST(req: NextRequest) {
   try {
     const { email, password }: { email?: string; password?: string } = await req.json();
+    const refreshToken = readRefreshCookie(req);
+    if (refreshToken) {
+      const response = NextResponse.json(
+        { success: false, message: "You are already signed in. Sign out first to switch accounts." },
+        { status: 409 },
+      );
+      return clearRefreshCookie(response);
+    }
+
     const normalizedEmail = email?.trim().toLowerCase() ?? "";
 
     if (!normalizedEmail || !password) {
