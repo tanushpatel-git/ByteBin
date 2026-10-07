@@ -1,4 +1,4 @@
-import { getAccessToken, setAuthSnapshot } from "@/lib/auth/auth-store";
+import { getAccessToken, getAuthSnapshot, setAuthSnapshot } from "@/lib/auth/auth-store";
 import type { SessionUser } from "@/features/auth/types";
 
 export type ApiSuccess<T> = { success: true } & T;
@@ -94,24 +94,13 @@ async function performRefresh(attempt = 0): Promise<string | null> {
   }
 }
 
-/**
- * Re-establish the session after a page reload: swap the cookie for an access token, then ask the
- * backend who the user actually is instead of trusting anything cached in the browser.
- */
+/** Re-establish the session after a page reload from the user returned by the server refresh. */
 export async function bootstrapSession(): Promise<SessionUser | null> {
-  if (!(await refreshAccessToken())) return null;
-
-  const result = await apiFetch<{ user: SessionUser }>("/api/auth/me");
-
-  if (!result.success) {
-    setAuthSnapshot(null);
-    return null;
-  }
-
-  const accessToken = getAccessToken();
+  const accessToken = await refreshAccessToken();
   if (!accessToken) return null;
 
-  setAuthSnapshot({ accessToken, user: result.user });
-
-  return result.user;
+  // /api/auth/refresh already validates the cookie, reloads the account, and writes its user into
+  // this snapshot. Avoid a second network trip to /api/auth/me before the navbar can render.
+  const snapshot = getAuthSnapshot();
+  return snapshot?.accessToken === accessToken ? snapshot.user : null;
 }
