@@ -2,12 +2,11 @@
 
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
 import ScrollProgress from "@/components/layout/ScrollProgress";
-import { ArrowRight, Code2, LogOut, Menu, X } from "lucide-react";
+import { ArrowRight, Code2, LoaderCircle, LogOut, Menu, X } from "lucide-react";
 import { useAppSelector } from "@/lib/store/hooks";
 import { selectAuthReady, selectAuthUser } from "@/lib/store/auth-slice";
 import { useSignOut } from "@/features/auth/hooks";
 import { useMobileNav } from "../hooks/useMobileNav";
-import { useMounted } from "../hooks/useMounted";
 
 const links = [
   ["Home", "#home"],
@@ -19,14 +18,13 @@ export default function Header() {
   const { open: menuOpen, toggle, close } = useMobileNav();
   const user = useAppSelector(selectAuthUser);
   const ready = useAppSelector(selectAuthReady);
-  const mounted = useMounted();
   const { pending: signingOut, signOut } = useSignOut();
 
   const signedIn = Boolean(user);
 
-  // `mounted` keeps the first client render byte-identical to the prerendered HTML; `ready` then
-  // holds off claiming the visitor is a guest until the bootstrap has actually settled.
-  const showAuthControls = mounted && ready;
+  // The store begins unready on the server and during hydration. Once bootstrap finishes, this
+  // reflects the session the server validated through /api/auth/refresh.
+  const showAuthControls = ready || Boolean(user);
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md">
@@ -55,6 +53,12 @@ export default function Header() {
 
           {/* Held back until the session bootstrap settles, otherwise a returning user sees the
               guest CTAs flash before the store reports who they are. */}
+          {!showAuthControls && (
+            <span role="status" aria-live="polite" className="hidden items-center gap-2 py-2 text-[13px] text-[#77736a] lm-760:flex">
+              <LoaderCircle size={15} className="animate-spin" />
+              Checking session…
+            </span>
+          )}
           {showAuthControls &&
             (signedIn ? (
               <button
@@ -79,6 +83,12 @@ export default function Header() {
         </nav>
 
         <div className="flex items-center justify-self-end gap-3">
+          {!showAuthControls && (
+            <span role="status" aria-live="polite" className="inline-flex min-h-[48px] items-center gap-2 px-3 text-[13px] text-[#77736a] lm-760:hidden">
+              <LoaderCircle size={16} className="animate-spin" />
+              Checking session…
+            </span>
+          )}
           {showAuthControls &&
             (signedIn ? (
               <button
