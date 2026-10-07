@@ -514,9 +514,9 @@ All three failure responses also `clearRefreshCookie` so a dead session leaves n
 
 `src/app/api/auth/me/route.ts:10` → `resolveAccessTokenUser(req)` → `getSessionUser`.
 
-This is the source of truth after a reload. The client deliberately does **not** trust a cached
-user object: `bootstrapSession` refreshes first, *then* asks the backend
-(`api-client.ts:101-116`).
+This endpoint answers authenticated "who am I" requests. On a page reload, the client restores
+the session from `/api/auth/refresh`, whose server response already contains the validated user;
+the bootstrap uses that response directly instead of making a second request here.
 
 ### 5.6 Page reload — `bootstrapSession`
 
@@ -527,7 +527,7 @@ Module variable wiped by the reload
         ↓
 bootstrapSession()
         ↓  refreshAccessToken()  → POST /api/auth/refresh (cookie is still there)
-        ↓  apiFetch("/api/auth/me")
+        ↓  read validated user from auth-store snapshot
         ↓
 setAuthSnapshot({ accessToken, user })  → sessionSnapshotChanged → React re-renders as "authenticated"
 ```
