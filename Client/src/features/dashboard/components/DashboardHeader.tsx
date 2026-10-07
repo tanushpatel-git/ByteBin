@@ -1,0 +1,8 @@
+import Image from "next/image";
+import { Bell, BellOff, ChevronDown, Code2, Settings } from "lucide-react";
+import { TransitionLink as Link } from "@/components/providers/PageTransition";
+import styles from "./Dashboard.module.css";
+
+export function DashboardHeader({ name, avatarData, notificationsEnabled, onNotificationsClick, onSettingsClick }: { name: string; avatarData: string; notificationsEnabled: boolean; onNotificationsClick: () => void; onSettingsClick: () => void }) {
+  return <header className={styles.topbar}><Link href="/" className={styles.brand}><span className={styles.brandMark}><Code2 size={21} /></span><span>ByteBin</span></Link><nav className={styles.topNav}><Link href="/">Home</Link><Link href="/workspace">Workspace</Link><Link href="/workspace">AI tools</Link><span className={styles.navDivider} /><button className={styles.mobileSettings} aria-label="Open settings" onClick={onSettingsClick}><Settings size={19} /></button><button className={`${styles.notificationButton} ${notificationsEnabled ? "" : styles.notificationDisabled}`} aria-label={notificationsEnabled ? "Notifications are on" : "Notifications are off"} onClick={onNotificationsClick}>{notificationsEnabled ? <Bell size={21} /> : <BellOff size={21} />}{notificationsEnabled && <i className={styles.notificationIndicator} />}</button><button className={styles.profile}><span className={styles.avatar}>{avatarData ? <Image src={avatarData} alt="" width={26} height={26} unoptimized /> : name.charAt(0).toUpperCase()}</span><span>{name.split(" ")[0]}</span><ChevronDown size={16} /></button></nav></header>;
+}

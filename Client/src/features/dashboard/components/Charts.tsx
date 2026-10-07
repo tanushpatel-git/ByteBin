@@ -1,0 +1,18 @@
+import { useState } from "react";
+import { BarChart3, LineChart } from "lucide-react";
+import type { Metric } from "../data";
+import styles from "./Dashboard.module.css";
+
+const modelNames = ["Random Forest", "XGBoost", "Logistic Reg.", "SVM", "KNN", "Gradient Boosting"];
+const values: Record<Metric, number[]> = {
+  Accuracy: [.80, .81, .73, .79, .77, .78], Precision: [.78, .80, .71, .76, .74, .77], Recall: [.77, .76, .72, .74, .69, .75], "F1 Score": [.79, .79, .72, .77, .73, .76],
+};
+
+export function PerformancePanel({ metric }: { metric: Metric }) {
+  const [chart, setChart] = useState<"bar" | "line">("bar");
+  return <article className={`${styles.panel} ${styles.performance}`}><div className={styles.panelHeading}><h2>Model Performance Comparison</h2><div className={styles.chartActions}><div className={styles.metricPills}>{["Accuracy", "Precision", "Recall", "F1 Score"].map((item) => <span className={item === metric ? styles.activePill : ""} key={item}>{item}</span>)}</div><button className={chart === "bar" ? styles.activeChart : ""} onClick={() => setChart("bar")} aria-label="Bar chart"><BarChart3 size={15} /></button><button className={chart === "line" ? styles.activeChart : ""} onClick={() => setChart("line")} aria-label="Line chart"><LineChart size={15} /></button></div></div><div className={styles.barChart}><div className={styles.yLabels}><span>1.00</span><span>0.75</span><span>0.50</span><span>0.25</span><span>0.00</span></div><div className={styles.plot}><div className={styles.gridLines}><i /><i /><i /><i /><i /></div><div className={styles.barGroups}>{modelNames.map((name, i) => <div className={styles.barGroup} key={name}><div className={styles.bars}>{chart === "bar" ? <><i style={{ height: `${values[metric][i] * 100}%` }} /><i className={styles.oliveBar} style={{ height: `${Math.min(values[metric][i] * 100 + 7, 98)}%` }} /><i className={styles.darkBar} style={{ height: `${Math.min(values[metric][i] * 100 + 10, 99)}%` }} /></> : <span className={styles.linePoint} style={{ bottom: `${values[metric][i] * 100}%` }} />}</div><small>{name}</small></div>)}</div></div></div><div className={styles.legend}><span><i />No Scaling</span><span><i />MinMaxScaler</span><span><i />StandardScaler</span></div></article>;
+}
+
+export function RadarPanel() {
+  return <article className={`${styles.panel} ${styles.radarPanel}`}><h2>Model Performance Radar</h2><div className={styles.radarContent}><svg viewBox="0 0 200 190" role="img" aria-label="Radar comparison of model metrics"><g className={styles.radarGrid}><polygon points="100,26 167,76 142,154 58,154 33,76" /><polygon points="100,45 151,83 132,142 68,142 49,83" /><polygon points="100,64 134,89 122,130 78,130 66,89" /><polygon points="100,83 117,95 112,118 88,118 83,95" /><path d="M100 26v128M33 76l109 78M167 76 58 154" /></g><polygon className={styles.radarOne} points="100,37 153,80 132,142 67,141 43,78" /><polygon className={styles.radarTwo} points="100,43 145,82 135,140 65,145 49,80" /><g className={styles.radarDots}><circle cx="100" cy="37" r="3" /><circle cx="153" cy="80" r="3" /><circle cx="132" cy="142" r="3" /><circle cx="67" cy="141" r="3" /><circle cx="43" cy="78" r="3" /></g></svg><span className={styles.radarTop}>Accuracy</span><span className={styles.radarRight}>Precision</span><span className={styles.radarBottom}>Recall</span><span className={styles.radarLeft}>F1 Score</span><div className={styles.radarLegend}><span><i />Random Forest<br />(StandardScaler)</span><span><i />XGBoost<br />(MinMaxScaler)</span><span><i />Logistic Regression<br />(StandardScaler)</span></div></div></article>;
+}
