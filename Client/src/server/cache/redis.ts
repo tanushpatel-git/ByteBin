@@ -34,6 +34,17 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
   }
 }
 
+export async function cacheDelete(key: string): Promise<void> {
+  const client = getRedis();
+  if (!client) return;
+
+  try {
+    await client.del(key);
+  } catch {
+    // cache writes are best-effort
+  }
+}
+
 export async function cacheSet(key: string, value: unknown, ttl = 3600): Promise<void> {
   const client = getRedis();
   if (!client) return;
