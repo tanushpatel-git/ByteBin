@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.13.0",
-    "@upstash/redis": "^1.38.0",
+    "@upstash/redis": "^1.39.0",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",
     "firebase": "^12.19.0",
