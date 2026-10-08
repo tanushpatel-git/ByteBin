@@ -2,10 +2,25 @@
 
 import { useRef, useState } from "react";
 import NextImage from "next/image";
-import { Bell, Camera, Check, LoaderCircle, ShieldAlert, Trash2, UserRound } from "lucide-react";
+import { Bell, Camera, Check, LoaderCircle, LogOut, ShieldAlert, Trash2, UserRound } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { AuthRole, SessionUser } from "@/features/auth/types";
 import { AUTH_ROLES } from "@/features/auth/lib/validation";
-import styles from "./SettingsPanel.module.css";
+import { useDeleteAccount, useSignOut, useUpdateRole } from "@/features/auth/hooks";
+const styles = {
+settingsPage:"mx-auto max-w-[1060px] px-0 pb-8 pt-2 text-[#252721] max-[600px]:pt-1", heading:"mb-5 [&>p]:mb-[5px] [&>p]:text-[10px] [&>p]:font-semibold [&>p]:tracking-[.55px] [&>p]:text-[#77796f] [&>h1]:text-[clamp(27px,3vw,36px)] [&>h1]:font-medium [&>h1]:leading-[1.15] [&>h1]:tracking-[-1.3px] [&>span]:mt-[7px] [&>span]:block [&>span]:text-xs [&>span]:text-[#74776d]", headingLabel:"mb-[5px] text-[10px] font-semibold tracking-[.55px] text-[#77796f]", headingTitle:"text-[clamp(27px,3vw,36px)] font-medium leading-[1.15] tracking-[-1.3px]", headingDescription:"mt-[7px] block text-xs text-[#74776d]",
+card:"mt-[13px] rounded-[10px] border border-[#deded1] bg-white/25 p-5 max-[600px]:p-[15px]", cardHeading:"mb-[19px] flex items-center gap-3 [&_h2]:text-sm [&_h2]:font-semibold [&_p]:mt-1 [&_p]:text-[10px] [&_p]:text-[#77796f]", icon:"grid size-10 shrink-0 place-items-center rounded-full bg-[#efeee3] text-[#292b24]",
+profileRow:"flex max-w-[620px] items-center gap-[13px] border-b border-[#e8e7dc] pb-[17px] max-[600px]:flex-wrap [&>button]:max-[600px]:ml-[75px]", avatar:"grid size-[62px] shrink-0 place-items-center overflow-hidden rounded-full border border-[#deded1] bg-[#efeee3] text-2xl text-[#30332b] [&_img]:size-full [&_img]:object-cover", avatarImage:"size-full object-cover", profileDetails:"grid min-w-0 flex-1 gap-1 max-[600px]:min-w-[calc(100%-80px)] [&_strong]:text-xs [&_strong]:font-semibold [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-[10px] [&_span]:text-[#77796f] [&_small]:overflow-hidden [&_small]:text-ellipsis [&_small]:whitespace-nowrap [&_small]:text-[10px] [&_small]:text-[#77796f]", profileName:"text-xs font-semibold", profileMeta:"overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-[#77796f]", fileInput:"hidden",
+secondaryButton:"inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#d6d5c9] bg-transparent px-3 text-[10px] text-[#393b34] hover:bg-[#f0efe5] disabled:cursor-wait disabled:opacity-55", field:"mt-[17px] grid max-w-[390px] gap-[7px] [&>span]:text-[11px] [&>span]:font-semibold [&>select]:h-[38px] [&>select]:rounded-[7px] [&>select]:border [&>select]:border-[#deded1] [&>select]:bg-[#fbfaf3] [&>select]:px-[10px] [&>select]:text-[11px] [&>select]:text-[#383a33] [&>small]:text-[9px] [&>small]:text-[#7e8077]", fieldLabel:"text-[11px] font-semibold", select:"h-[38px] rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-[10px] text-[11px] text-[#383a33]", helperText:"text-[9px] text-[#7e8077]",
+saveRow:"mt-[17px] flex max-w-[620px] justify-end max-[600px]:mt-[14px]", primaryButton:"inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#252721] bg-[#252721] px-3 text-[10px] text-white hover:bg-[#3b3d35] disabled:cursor-wait disabled:opacity-55", sessionRow:"flex max-w-[620px] justify-start",
+preferenceRow:"flex items-center justify-between gap-4 border-t border-[#e8e7dc] pb-[5px] pt-3", preferenceCopy:"grid gap-[5px]", preferenceTitle:"text-[11px] font-semibold", preferenceDescription:"text-[10px] text-[#77796f]", switch:"relative h-6 w-[43px] shrink-0 cursor-pointer rounded-[14px] bg-[#d5d4ca] p-[3px] transition-colors duration-[180ms] [&>i]:block [&>i]:size-[18px] [&>i]:rounded-full [&>i]:bg-white [&>i]:shadow-[0_1px_3px_#0002] [&>i]:transition-transform [&>i]:duration-[180ms]", switchOn:"bg-[#788064] [&>i]:translate-x-[19px]", switchKnob:"block size-[18px] rounded-full bg-white shadow-[0_1px_3px_#0002] transition-transform duration-[180ms]", switchKnobOn:"translate-x-[19px]", helper:"mt-2.5 text-[9px] text-[#77796f]",
+dangerCard:"border-[#e4d8d2] [&>div:first-child]:mb-[14px]", dangerIcon:"bg-[#f3e8e3] text-[#8d4437]", dangerHeading:"mb-[14px]", deleteButton:"inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#b66a58] bg-transparent px-3 text-[10px] text-[#873f32] hover:bg-[#f8efeb] disabled:cursor-wait disabled:opacity-55",
+confirmBox:"grid max-w-[370px] gap-[9px] rounded-lg border border-[#e4d8d2] bg-[#fcf7f4] p-[14px] max-[600px]:max-w-none [&>strong]:text-[11px] [&>strong]:text-[#71372c] [&>span]:text-[10px] [&>span]:text-[#77736a] [&>input]:h-[35px] [&>input]:rounded-md [&>input]:border [&>input]:border-[#deded1] [&>input]:bg-[#fffefa] [&>input]:px-[9px] [&>input]:text-[11px] [&>input]:text-[#30322c] [&>div]:mt-0.5 [&>div]:flex [&>div]:justify-end [&>div]:gap-2", confirmTitle:"text-[11px] text-[#71372c]", confirmDescription:"text-[10px] text-[#77736a]", confirmInput:"h-[35px] rounded-md border border-[#deded1] bg-[#fffefa] px-[9px] text-[11px] text-[#30322c]", confirmActions:"mt-0.5 flex justify-end gap-2", message:"mt-3 text-[11px] text-[#5e7258]",
+roleScreen:"fixed inset-0 z-[1000] isolate grid grid-rows-[auto_1fr_auto] overflow-hidden bg-[#FFFEFA] p-[clamp(22px,4vw,52px)] text-[#10131b] max-[520px]:p-5", roleGlow:"pointer-events-none absolute left-1/2 top-1/2 -z-10 aspect-square w-[min(76vw,760px)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(217,255,132,.25),rgba(217,255,132,0)_68%)]", transitionBrand:"flex items-center gap-2.5 text-[17px] font-medium tracking-[-.5px] [&>small]:ml-auto [&>small]:text-[9px] [&>small]:font-semibold [&>small]:tracking-[1.4px] [&>small]:text-[#7c7e73]", brandMark:"grid size-[31px] place-items-center rounded-[7px] border border-[#c9cbbd] text-xs tracking-[-1px]", brandMeta:"ml-auto text-[9px] font-semibold tracking-[1.4px] text-[#7c7e73]",
+roleStage:"w-full max-w-[660px] justify-self-center self-center py-[clamp(24px,5vw,58px)] text-center [&>h1]:mt-[17px] [&>h1]:text-[clamp(30px,5vw,52px)] [&>h1]:font-medium [&>h1]:leading-[1.08] [&>h1]:tracking-[-2px] max-[520px]:[&>h1]:tracking-[-1.2px]", roleEyebrow:"inline-flex items-center gap-2 text-[10px] font-semibold tracking-[1.6px] text-[#77796f] [&>span]:size-1.5 [&>span]:rounded-full [&>span]:bg-[#8c9673] [&>span]:shadow-[0_0_0_4px_#8c96731c]", roleEyebrowDot:"size-1.5 rounded-full bg-[#8c9673] shadow-[0_0_0_4px_#8c96731c]", roleTitle:"mt-[17px] text-[clamp(30px,5vw,52px)] font-medium leading-[1.08] tracking-[-2px] max-[520px]:tracking-[-1.2px]", roleDescription:"mt-[13px] text-[clamp(12px,1.4vw,15px)] text-[#73766d]",
+roleJourney:"mx-auto mt-[clamp(30px,5vw,52px)] grid grid-cols-[minmax(130px,1fr)_minmax(90px,.7fr)_minmax(130px,1fr)] items-center gap-[clamp(12px,2.5vw,25px)] max-[520px]:max-w-[350px] max-[520px]:grid-cols-1 max-[520px]:gap-3", roleTile:"grid min-h-28 content-center justify-items-start gap-3 rounded-xl border border-[#e1e1d7] bg-white/75 p-[18px] text-left shadow-[0_14px_44px_#10131b08] max-[520px]:min-h-[82px]", roleTileSelected:"border-[#cbd0b9] bg-gradient-to-br from-[#fffefa] to-[#f1f3e8] shadow-[0_18px_50px_#66744b12]", roleTileLabel:"text-[9px] font-semibold tracking-[1.1px] text-[#87897e]", roleTileName:"flex items-center gap-[9px] text-[17px] font-medium [&_svg]:text-[#778064]",
+roleJourneyTrack:"relative flex h-7 items-center overflow-hidden max-[520px]:mx-auto max-[520px]:h-7 max-[520px]:w-[70px] max-[520px]:rotate-90", journeyTrackLine:"h-px w-full bg-[repeating-linear-gradient(90deg,#bfc2b4_0_5px,transparent_5px_10px)]", journeyRunner:"absolute left-0 grid size-[27px] place-items-center rounded-full border border-[#d4d7c8] bg-[#fffefa] text-[15px] text-[#657052] shadow-[0_3px_10px_#10131b10]", roleLoading:"mx-auto mt-[35px] h-[3px] w-[min(380px,76%)] overflow-hidden rounded bg-[#e9e9df] [&>span]:block [&>span]:h-full [&>span]:w-full [&>span]:origin-left [&>span]:rounded [&>span]:bg-[#899271]", roleLoadingFill:"block h-full w-full origin-left rounded bg-[#899271]", roleStatusLine:"mt-[14px] flex items-center justify-center gap-[7px] text-[11px] text-[#77796f]", statusPulse:"size-1.5 animate-pulse rounded-full bg-[#8a9670] motion-reduce:animate-none", loadingDots:"min-w-3 animate-pulse text-left motion-reduce:animate-none", transitionFooter:"flex items-center justify-between gap-3 text-[9px] text-[#929388] max-[520px]:text-[8px] [&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2 [&>span:first-child]:tracking-[1px] [&_i]:size-[3px] [&_i]:rounded-full [&_i]:bg-[#a4a693]", footerBrand:"flex items-center gap-2 tracking-[1px]", footerDot:"size-[3px] rounded-full bg-[#a4a693]", spin:"animate-spin",
+};
 
 const roleNames: Record<AuthRole, string> = { guest: "Guest", student: "Student", developer: "Developer" };
 
@@ -45,18 +60,15 @@ export function SettingsPanel({
   onNotificationsChange: (enabled: boolean) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
+  const reduceMotion = useReducedMotion();
   const initialRole = AUTH_ROLES.includes(user?.role as AuthRole) ? user!.role as AuthRole : "guest";
-  const [role, setRole] = useState<AuthRole>(() => {
-    if (typeof window !== "undefined") {
-      const preview = window.localStorage.getItem("bytebin:role-preview");
-      if (AUTH_ROLES.includes(preview as AuthRole)) return preview as AuthRole;
-    }
-    return initialRole;
-  });
-  const [saving, setSaving] = useState(false);
+  const [role, setRole] = useState<AuthRole>(initialRole);
+  const { pending: saving, updateRole: saveRole } = useUpdateRole();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmText, setConfirmText] = useState("");
   const [message, setMessage] = useState("");
+  const { pending: deleting, deleteAccount: runDeleteAccount } = useDeleteAccount();
+  const { pending: signingOut, signOut } = useSignOut();
 
   async function chooseImage(file?: File) {
     if (!file) return;
@@ -72,26 +84,69 @@ export function SettingsPanel({
     }
   }
 
-  function saveChanges() {
-    setSaving(true);
-    window.localStorage.setItem("bytebin:role-preview", role);
-    window.setTimeout(() => {
-      setSaving(false);
-      setMessage("Role selection saved as a local preview. It has not changed your account.");
-    }, 180);
+  async function saveChanges() {
+    const result = await saveRole(role);
+
+    if (!result.success) {
+      setMessage(result.message);
+      return;
+    }
+
+    setMessage(`Role updated to ${roleNames[role]}.`);
   }
 
-  function deleteAccount() {
-    if (confirmText !== "DELETE") return;
-    setConfirmDelete(false);
-    setConfirmText("");
-    setMessage("Account deletion is shown as a UI preview only. Your account has not been deleted.");
+  async function deleteAccount() {
+    if (confirmText !== "DELETE" || deleting) return;
+
+    const result = await runDeleteAccount();
+
+    if (!result.success) {
+      setMessage(result.message);
+      return;
+    }
+
+    // The account row, its sessions and the refresh cookie are all gone server-side; leave the
+    // dashboard instead of rendering a signed-out shell for an account that no longer exists.
+    window.location.assign("/");
   }
 
-  const currentRole = roleNames[role];
+  const currentRole = roleNames[initialRole];
 
-  return (
-    <section className={styles.settingsPage}>
+ return (
+    <AnimatePresence mode="wait" initial={false}>
+      {saving ? (
+        <motion.div
+          key="role-transition"
+          className={styles.roleScreen}
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 1.025 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
+          transition={{ duration: reduceMotion ? 0.01 : 0.32, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <motion.div className={styles.roleGlow} aria-hidden="true" animate={reduceMotion ? undefined : { scale: [1, 1.08, 1], opacity: [0.4, 0.7, 0.4] }} transition={reduceMotion ? undefined : { duration: 4, repeat: Infinity, ease: "easeInOut" }} />
+          <header className={styles.transitionBrand}><span className={styles.brandMark} aria-hidden="true">&lt;/&gt;</span><span>ByteBin</span><small>ACCOUNT UPDATE</small></header>
+          <div className={styles.roleStage}>
+            <motion.div className={styles.roleEyebrow} initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduceMotion ? 0 : 0.08 }}>PROFILE CHANGE <span /></motion.div>
+            <motion.h1 initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduceMotion ? 0 : 0.14 }}>Your next role is taking shape.</motion.h1>
+            <motion.p className={styles.roleDescription} initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduceMotion ? 0 : 0.2 }}>We’re applying your new role to your ByteBin account.</motion.p>
+            <motion.div className={styles.roleJourney} initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduceMotion ? 0 : 0.24, duration: 0.35 }}>
+              <div className={styles.roleTile}><span className={styles.roleTileLabel}>CURRENT ROLE</span><span className={styles.roleTileName}><UserRound size={19} />{currentRole}</span></div>
+              <div className={styles.roleJourneyTrack} aria-hidden="true">
+                <span className={styles.journeyTrackLine} />
+                <motion.span className={styles.journeyRunner} animate={reduceMotion ? undefined : { x: ["-10%", "110%"] }} transition={reduceMotion ? undefined : { duration: 1.35, repeat: Infinity, ease: "easeInOut" }}><span>↗</span></motion.span>
+              </div>
+              <div className={`${styles.roleTile} ${styles.roleTileSelected}`}><span className={styles.roleTileLabel}>NEW ROLE</span><span className={styles.roleTileName}><UserRound size={19} />{roleNames[role]}</span></div>
+            </motion.div>
+            <div className={styles.roleLoading} aria-hidden="true"><motion.span initial={reduceMotion ? false : { scaleX: 0 }} animate={reduceMotion ? { scaleX: 0.45 } : { scaleX: [0.08, 0.72, 0.38, 0.94] }} transition={reduceMotion ? { duration: 0.01 } : { duration: 2.2, repeat: Infinity, ease: "easeInOut" }} /></div>
+            <motion.div className={styles.roleStatusLine} initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduceMotion ? 0 : 0.3 }}><span className={styles.statusPulse} />Saving your role change<span className={styles.loadingDots}>…</span></motion.div>
+          </div>
+          <footer className={styles.transitionFooter}><span>BYTEBIN <i /> ACCOUNT SETTINGS</span><span>Usually just a moment</span></footer>
+        </motion.div>
+      ) : (
+    <motion.section key="settings" className={styles.settingsPage} initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }} transition={{ duration: reduceMotion ? 0.01 : 0.26, ease: [0.22, 1, 0.36, 1] }}>
       <header className={styles.heading}>
         <p>YOUR ACCOUNT</p>
         <h1>Settings</h1>
@@ -107,7 +162,7 @@ export function SettingsPanel({
           <button className={styles.secondaryButton} type="button" onClick={() => fileInput.current?.click()}><Camera size={15} />Change photo</button>
         </div>
         <label className={styles.field}><span>Your role</span><select value={role} onChange={(event) => setRole(event.target.value as AuthRole)}>{AUTH_ROLES.map((item) => <option key={item} value={item}>{roleNames[item]}</option>)}</select><small>Choose the role that best describes how you use ByteBin.</small></label>
-        <div className={styles.saveRow}><button className={styles.primaryButton} type="button" disabled={saving} onClick={saveChanges}>{saving ? <LoaderCircle className={styles.spin} size={15} /> : <Check size={15} />}{saving ? "Saving…" : "Save role preview"}</button></div>
+        <div className={styles.saveRow}><button className={styles.primaryButton} type="button" disabled={saving} onClick={() => void saveChanges()}>{saving ? <LoaderCircle className={styles.spin} size={15} /> : <Check size={15} />}{saving ? "Saving…" : "Save role"}</button></div>
       </section>
 
       <section className={styles.card}>
@@ -116,12 +171,19 @@ export function SettingsPanel({
         {!notificationsEnabled && <p className={styles.helper}>Turning this off hides the indicator beside the dashboard bell.</p>}
       </section>
 
+      <section className={styles.card}>
+        <div className={styles.cardHeading}><span className={styles.icon}><LogOut size={19} /></span><div><h2>Session</h2><p>Sign out of ByteBin on this device.</p></div></div>
+        <div className={styles.sessionRow}><button className={styles.secondaryButton} type="button" disabled={signingOut} onClick={() => void signOut()}>{signingOut ? <LoaderCircle className={styles.spin} size={15} /> : <LogOut size={15} />}{signingOut ? "Signing out…" : "Log out"}</button></div>
+      </section>
+
       <section className={`${styles.card} ${styles.dangerCard}`}>
         <div className={styles.cardHeading}><span className={`${styles.icon} ${styles.dangerIcon}`}><ShieldAlert size={19} /></span><div><h2>Delete account</h2><p>Permanently remove your ByteBin account and sign-in sessions.</p></div></div>
-        {!confirmDelete ? <button className={styles.deleteButton} type="button" onClick={() => setConfirmDelete(true)}><Trash2 size={15} />Delete my account</button> : <div className={styles.confirmBox}><strong>Account deletion preview</strong><span>Type DELETE to confirm the UI action. This preview will not delete your account.</span><input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} aria-label="Type DELETE to confirm" placeholder="DELETE" /><div><button type="button" className={styles.secondaryButton} onClick={() => { setConfirmDelete(false); setConfirmText(""); }}>Cancel</button><button type="button" className={styles.deleteButton} disabled={confirmText !== "DELETE"} onClick={deleteAccount}>Confirm</button></div></div>}
+        {!confirmDelete ? <button className={styles.deleteButton} type="button" onClick={() => setConfirmDelete(true)}><Trash2 size={15} />Delete my account</button> : <div className={styles.confirmBox}><strong>This cannot be undone</strong><span>Your account, profile and every signed-in device will be permanently removed. Type DELETE to confirm.</span><input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} aria-label="Type DELETE to confirm" placeholder="DELETE" /><div><button type="button" className={styles.secondaryButton} disabled={deleting} onClick={() => { setConfirmDelete(false); setConfirmText(""); }}>Cancel</button><button type="button" className={styles.deleteButton} disabled={confirmText !== "DELETE" || deleting} onClick={() => void deleteAccount()}>{deleting ? <LoaderCircle className={styles.spin} size={15} /> : <Trash2 size={15} />}{deleting ? "Deleting…" : "Confirm"}</button></div></div>}
       </section>
 
       {message && <p className={styles.message} role="status">{message}</p>}
-    </section>
-  );
+    </motion.section>
+      )}
+    </AnimatePresence>
+ );
 }
