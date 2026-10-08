@@ -83,6 +83,34 @@ export const signOutThunk = createAsyncThunk(
   },
 );
 
+export const deleteAccountThunk = createAsyncThunk(
+  "auth/deleteAccount",
+  async (): Promise<{ success: true } | { success: false; message: string }> => {
+    const result = await apiFetch("/api/auth/account", { method: "DELETE" });
+
+    if (!result.success) return { success: false, message: result.message };
+
+    // The row is gone and the cookie was cleared with it, so the local snapshot must go too.
+    setAuthSnapshot(null);
+    return { success: true };
+  },
+);
+
+export const updateRoleThunk = createAsyncThunk(
+  "auth/updateRole",
+  async (role: AuthRole): Promise<AuthResult> => {
+    const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/auth/account", {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    });
+
+    if (!result.success) return { success: false, message: result.message };
+
+    // adopt() swaps in the newly-signed access token so downstream services read the new role too.
+    return adopt(result.user, result.accessToken);
+  },
+);
+
 export const authSlice = createSlice({
   name: "auth",
   initialState,
