@@ -40,6 +40,9 @@ export type NewUser = {
 
 const USER_COLUMNS = "id, name, email, password, navy_code, role, merchant_code, firebase_uid, auth_provider";
 
+/** Roles a signed-in visitor may pick from the dashboard. Mirror of `AUTH_ROLES` on the client. */
+const USER_ROLES = new Set(["guest", "student", "developer"]);
+
 /** Postgres raises this from a unique index. It is the only constraint error these paths expect. */
 const UNIQUE_VIOLATION = "23505";
 
@@ -93,6 +96,37 @@ export async function createUser(user: NewUser): Promise<UserRow | null> {
     if (isUniqueViolation(error)) return null;
     throw error;
   }
+}
+
+/**
+ * Permanently removes an account. `refresh_tokens.user_id` is `ON DELETE CASCADE`, so every
+ * session row dies with the user and there is nothing left to revoke afterwards. Returns the
+ * deleted id, or null when the id is malformed or the account no longer exists.
+ */
+export async function deleteUser(id: string): Promise<string | null> {
+  if (!isValidUuid(id)) return null;
+
+  const row = await queryOne<{ id: string }>(`DELETE FROM users WHERE id = $1 RETURNING id`, [id]);
+  return row?.id ?? null;
+}
+
+/**
+ * Updates the caller's role, returning the refreshed row or null when the id is malformed, the role
+ * is not one the site offers, or there is no such account. The `updated_at` bounce keeps the row
+ * honest even when the role is written to the same value.
+ */
+export async function updateUserRole(id: string, role: string): Promise<UserRow | null> {
+  if (!isValidUuid(id)) return null;
+  if (!USER_ROLES.has(role)) return null;
+
+  return queryOne<UserRow>(
+    `UPDATE users
+        SET role = $2,
+            updated_at = now()
+      WHERE id = $1
+      RETURNING ${USER_COLUMNS}`,
+    [id, role],
+  );
 }
 
 /**
