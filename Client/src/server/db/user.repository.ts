@@ -10,6 +10,8 @@ export type SessionUser = {
   role: string;
   navyCode: string;
   merchantCode: string;
+  /** False for accounts created through Google/GitHub only, so settings can offer to set a password. */
+  hasPassword: boolean;
 };
 
 /** A row of `users`, snake_case as Postgres stores it. The Mongo era's `_id` is now `id`. */
@@ -58,6 +60,7 @@ export function toSessionUser(user: UserRow): SessionUser {
     role: user.role,
     navyCode: user.navy_code,
     merchantCode: user.merchant_code,
+    hasPassword: Boolean(user.password),
   };
 }
 
