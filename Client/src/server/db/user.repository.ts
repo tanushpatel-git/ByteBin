@@ -133,6 +133,24 @@ export async function updateUserRole(id: string, role: string): Promise<UserRow 
 }
 
 /**
+ * Writes a new password hash for the caller, returning the refreshed row or null when the id is
+ * malformed or the account no longer exists. Used both to change an existing password and to add
+ * one to a Google/GitHub-only account.
+ */
+export async function updateUserPassword(id: string, passwordHash: string): Promise<UserRow | null> {
+  if (!isValidUuid(id)) return null;
+
+  return queryOne<UserRow>(
+    `UPDATE users
+        SET password = $2,
+            updated_at = now()
+      WHERE id = $1
+      RETURNING ${USER_COLUMNS}`,
+    [id, passwordHash],
+  );
+}
+
+/**
  * Links a Firebase identity onto an account that already exists under the same email, so someone
  * who signed up with a password can later use Google. `role` is only written when one is supplied:
  * a plain sign-in must never quietly rewrite the role a person picked at registration.
