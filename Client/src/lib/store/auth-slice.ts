@@ -111,6 +111,24 @@ export const updateRoleThunk = createAsyncThunk(
   },
 );
 
+export const updatePasswordThunk = createAsyncThunk(
+  "auth/updatePassword",
+  async (
+    { currentPassword, newPassword }: { currentPassword?: string; newPassword: string },
+  ): Promise<AuthResult> => {
+    const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/auth/password", {
+      method: "PATCH",
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+
+    if (!result.success) return { success: false, message: result.message };
+
+    // The server flips `hasPassword` to true and re-caches the projection; adopt() mirrors both the
+    // refreshed user and the freshly-signed access token so the settings card updates immediately.
+    return adopt(result.user, result.accessToken);
+  },
+);
+
 export const authSlice = createSlice({
   name: "auth",
   initialState,
