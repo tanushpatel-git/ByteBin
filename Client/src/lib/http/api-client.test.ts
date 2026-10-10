@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, bootstrapSession } from "./api-client";
 import { getAccessToken, setAuthSnapshot } from "../auth/auth-store";
 
-const USER = { id: "u1", name: "Tanu", email: "t@example.com", role: "admin", navyCode: "", merchantCode: "abc" };
+const USER = { id: "u1", name: "Tanu", email: "t@example.com", role: "admin", navyCode: "", merchantCode: "abc", hasPassword: true };
 
 function mockResponse(payload: unknown, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload } as unknown as Response;
