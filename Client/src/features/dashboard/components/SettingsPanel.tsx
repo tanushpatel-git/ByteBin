@@ -2,17 +2,19 @@
 
 import { useRef, useState } from "react";
 import NextImage from "next/image";
-import { Bell, Camera, Check, LoaderCircle, LogOut, ShieldAlert, Trash2, UserRound } from "lucide-react";
+import { Bell, Camera, Check, KeyRound, LoaderCircle, LogOut, ShieldAlert, Trash2, UserRound } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import type { AuthRole, SessionUser } from "@/features/auth/types";
-import { AUTH_ROLES } from "@/features/auth/lib/validation";
-import { useDeleteAccount, useSignOut, useUpdateRole } from "@/features/auth/hooks";
+import { AUTH_PATTERNS, AUTH_ROLES } from "@/features/auth/lib/validation";
+import { useDeleteAccount, useSignOut, useUpdatePassword, useUpdateRole } from "@/features/auth/hooks";
 const styles = {
 settingsPage:"mx-auto max-w-[1060px] px-0 pb-8 pt-2 text-[#252721] max-[600px]:pt-1", heading:"mb-5 [&>p]:mb-[5px] [&>p]:text-[10px] [&>p]:font-semibold [&>p]:tracking-[.55px] [&>p]:text-[#77796f] [&>h1]:text-[clamp(27px,3vw,36px)] [&>h1]:font-medium [&>h1]:leading-[1.15] [&>h1]:tracking-[-1.3px] [&>span]:mt-[7px] [&>span]:block [&>span]:text-xs [&>span]:text-[#74776d]", headingLabel:"mb-[5px] text-[10px] font-semibold tracking-[.55px] text-[#77796f]", headingTitle:"text-[clamp(27px,3vw,36px)] font-medium leading-[1.15] tracking-[-1.3px]", headingDescription:"mt-[7px] block text-xs text-[#74776d]",
 card:"mt-[13px] rounded-[10px] border border-[#deded1] bg-white/25 p-5 max-[600px]:p-[15px]", cardHeading:"mb-[19px] flex items-center gap-3 [&_h2]:text-sm [&_h2]:font-semibold [&_p]:mt-1 [&_p]:text-[10px] [&_p]:text-[#77796f]", icon:"grid size-10 shrink-0 place-items-center rounded-full bg-[#efeee3] text-[#292b24]",
 profileRow:"flex max-w-[620px] items-center gap-[13px] border-b border-[#e8e7dc] pb-[17px] max-[600px]:flex-wrap [&>button]:max-[600px]:ml-[75px]", avatar:"grid size-[62px] shrink-0 place-items-center overflow-hidden rounded-full border border-[#deded1] bg-[#efeee3] text-2xl text-[#30332b] [&_img]:size-full [&_img]:object-cover", avatarImage:"size-full object-cover", profileDetails:"grid min-w-0 flex-1 gap-1 max-[600px]:min-w-[calc(100%-80px)] [&_strong]:text-xs [&_strong]:font-semibold [&_span]:overflow-hidden [&_span]:text-ellipsis [&_span]:whitespace-nowrap [&_span]:text-[10px] [&_span]:text-[#77796f] [&_small]:overflow-hidden [&_small]:text-ellipsis [&_small]:whitespace-nowrap [&_small]:text-[10px] [&_small]:text-[#77796f]", profileName:"text-xs font-semibold", profileMeta:"overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-[#77796f]", fileInput:"hidden",
-secondaryButton:"inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#d6d5c9] bg-transparent px-3 text-[10px] text-[#393b34] hover:bg-[#f0efe5] disabled:cursor-wait disabled:opacity-55", field:"mt-[17px] grid max-w-[390px] gap-[7px] [&>span]:text-[11px] [&>span]:font-semibold [&>select]:h-[38px] [&>select]:rounded-[7px] [&>select]:border [&>select]:border-[#deded1] [&>select]:bg-[#fbfaf3] [&>select]:px-[10px] [&>select]:text-[11px] [&>select]:text-[#383a33] [&>small]:text-[9px] [&>small]:text-[#7e8077]", fieldLabel:"text-[11px] font-semibold", select:"h-[38px] rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-[10px] text-[11px] text-[#383a33]", helperText:"text-[9px] text-[#7e8077]",
-saveRow:"mt-[17px] flex max-w-[620px] justify-end max-[600px]:mt-[14px]", primaryButton:"inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#252721] bg-[#252721] px-3 text-[10px] text-white hover:bg-[#3b3d35] disabled:cursor-wait disabled:opacity-55", sessionRow:"flex max-w-[620px] justify-start",
+  secondaryButton:"inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#d6d5c9] bg-transparent px-3 text-[10px] text-[#393b34] hover:bg-[#f0efe5] disabled:cursor-wait disabled:opacity-55", field:"mt-[17px] grid max-w-[390px] gap-[7px] [&>span]:text-[11px] [&>span]:font-semibold [&>select]:h-[38px] [&>select]:rounded-[7px] [&>select]:border [&>select]:border-[#deded1] [&>select]:bg-[#fbfaf3] [&>select]:px-[10px] [&>select]:text-[11px] [&>select]:text-[#383a33] [&>small]:text-[9px] [&>small]:text-[#7e8077]", fieldLabel:"text-[11px] font-semibold", select:"h-[38px] rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-[10px] text-[11px] text-[#383a33]", helperText:"text-[9px] text-[#7e8077]",
+  passwordWrap:"grid max-w-[420px] gap-[13px]", passwordField:"grid gap-[7px] [&>span]:text-[11px] [&>span]:font-semibold [&>small]:text-[9px] [&>small]:text-[#7e8077]", passwordInput:"h-[38px] w-full rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-[10px] text-[11px] text-[#383a33] outline-none transition-colors focus:border-[#a4ab8d]", passwordNote:"mb-[15px] max-w-[520px] rounded-[7px] border border-[#e1e1d7] bg-[#f6f6ec] px-3 py-2 text-[10px] leading-[1.5] text-[#6e7166]",
+  saveRow:"mt-[17px] flex max-w-[620px] justify-end max-[600px]:mt-[14px]", primaryButton:"inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#252721] bg-[#252721] px-3 text-[10px] text-white hover:bg-[#3b3d35] disabled:cursor-wait disabled:opacity-55", sessionRow:"flex max-w-[620px] justify-start",
+  passwordSuccess:"mt-3 text-[11px] text-[#5e7258]", passwordError:"mt-3 text-[11px] text-[#8d4437]",
 preferenceRow:"flex items-center justify-between gap-4 border-t border-[#e8e7dc] pb-[5px] pt-3", preferenceCopy:"grid gap-[5px]", preferenceTitle:"text-[11px] font-semibold", preferenceDescription:"text-[10px] text-[#77796f]", switch:"relative h-6 w-[43px] shrink-0 cursor-pointer rounded-[14px] bg-[#d5d4ca] p-[3px] transition-colors duration-[180ms] [&>i]:block [&>i]:size-[18px] [&>i]:rounded-full [&>i]:bg-white [&>i]:shadow-[0_1px_3px_#0002] [&>i]:transition-transform [&>i]:duration-[180ms]", switchOn:"bg-[#788064] [&>i]:translate-x-[19px]", switchKnob:"block size-[18px] rounded-full bg-white shadow-[0_1px_3px_#0002] transition-transform duration-[180ms]", switchKnobOn:"translate-x-[19px]", helper:"mt-2.5 text-[9px] text-[#77796f]",
 dangerCard:"border-[#e4d8d2] [&>div:first-child]:mb-[14px]", dangerIcon:"bg-[#f3e8e3] text-[#8d4437]", dangerHeading:"mb-[14px]", deleteButton:"inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#b66a58] bg-transparent px-3 text-[10px] text-[#873f32] hover:bg-[#f8efeb] disabled:cursor-wait disabled:opacity-55",
 confirmBox:"grid max-w-[370px] gap-[9px] rounded-lg border border-[#e4d8d2] bg-[#fcf7f4] p-[14px] max-[600px]:max-w-none [&>strong]:text-[11px] [&>strong]:text-[#71372c] [&>span]:text-[10px] [&>span]:text-[#77736a] [&>input]:h-[35px] [&>input]:rounded-md [&>input]:border [&>input]:border-[#deded1] [&>input]:bg-[#fffefa] [&>input]:px-[9px] [&>input]:text-[11px] [&>input]:text-[#30322c] [&>div]:mt-0.5 [&>div]:flex [&>div]:justify-end [&>div]:gap-2", confirmTitle:"text-[11px] text-[#71372c]", confirmDescription:"text-[10px] text-[#77736a]", confirmInput:"h-[35px] rounded-md border border-[#deded1] bg-[#fffefa] px-[9px] text-[11px] text-[#30322c]", confirmActions:"mt-0.5 flex justify-end gap-2", message:"mt-3 text-[11px] text-[#5e7258]",
@@ -69,6 +71,13 @@ export function SettingsPanel({
   const [message, setMessage] = useState("");
   const { pending: deleting, deleteAccount: runDeleteAccount } = useDeleteAccount();
   const { pending: signingOut, signOut } = useSignOut();
+  const { pending: savingPassword, updatePassword } = useUpdatePassword();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordMessage, setPasswordMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  // Google/GitHub accounts carry an empty password, so the card offers to set one instead of change.
+  const hasPassword = Boolean(user?.hasPassword);
 
   async function chooseImage(file?: File) {
     if (!file) return;
@@ -93,6 +102,45 @@ export function SettingsPanel({
     }
 
     setMessage(`Role updated to ${roleNames[role]}.`);
+  }
+
+  async function savePassword() {
+    if (savingPassword) return;
+
+    if (hasPassword && !currentPassword) {
+      setPasswordMessage({ text: "Enter your current password.", ok: false });
+      return;
+    }
+
+    if (!AUTH_PATTERNS.password.test(newPassword)) {
+      setPasswordMessage({ text: "Use at least 8 characters with at least one letter and one number.", ok: false });
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordMessage({ text: "The two passwords don’t match.", ok: false });
+      return;
+    }
+
+    if (hasPassword && currentPassword === newPassword) {
+      setPasswordMessage({ text: "Choose a new password that differs from your current one.", ok: false });
+      return;
+    }
+
+    const result = await updatePassword({ currentPassword: hasPassword ? currentPassword : undefined, newPassword });
+
+    if (!result.success) {
+      setPasswordMessage({ text: result.message, ok: false });
+      return;
+    }
+
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setPasswordMessage({
+      text: hasPassword ? "Password updated. Use it the next time you sign in." : "Password set. You can now sign in with your email and password.",
+      ok: true,
+    });
   }
 
   async function deleteAccount() {
@@ -163,6 +211,18 @@ export function SettingsPanel({
         </div>
         <label className={styles.field}><span>Your role</span><select value={role} onChange={(event) => setRole(event.target.value as AuthRole)}>{AUTH_ROLES.map((item) => <option key={item} value={item}>{roleNames[item]}</option>)}</select><small>Choose the role that best describes how you use ByteBin.</small></label>
         <div className={styles.saveRow}><button className={styles.primaryButton} type="button" disabled={saving} onClick={() => void saveChanges()}>{saving ? <LoaderCircle className={styles.spin} size={15} /> : <Check size={15} />}{saving ? "Saving…" : "Save role"}</button></div>
+      </section>
+
+      <section className={styles.card}>
+        <div className={styles.cardHeading}><span className={styles.icon}><KeyRound size={19} /></span><div><h2>{hasPassword ? "Change password" : "Set a password"}</h2><p>{hasPassword ? "Update the password you use to sign in." : "You signed in with Google or GitHub — add a password to sign in with your email too."}</p></div></div>
+        {!hasPassword && <p className={styles.passwordNote}>Your account doesn’t have a ByteBin password yet because it was created with Google or GitHub. Set one below and you’ll be able to sign in either way.</p>}
+        <div className={styles.passwordWrap}>
+          {hasPassword && <label className={styles.passwordField}><span>Current password</span><input className={styles.passwordInput} type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="Enter your current password" /></label>}
+          <label className={styles.passwordField}><span>{hasPassword ? "New password" : "Password"}</span><input className={styles.passwordInput} type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 8 characters" /><small>Must include at least one letter and one number.</small></label>
+          <label className={styles.passwordField}><span>Confirm password</span><input className={styles.passwordInput} type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="Re-enter the password" /></label>
+        </div>
+        <div className={styles.saveRow}><button className={styles.primaryButton} type="button" disabled={savingPassword} onClick={() => void savePassword()}>{savingPassword ? <LoaderCircle className={styles.spin} size={15} /> : <KeyRound size={15} />}{savingPassword ? "Saving…" : hasPassword ? "Update password" : "Set password"}</button></div>
+        {passwordMessage && <p className={passwordMessage.ok ? styles.passwordSuccess : styles.passwordError} role="status">{passwordMessage.text}</p>}
       </section>
 
       <section className={styles.card}>
