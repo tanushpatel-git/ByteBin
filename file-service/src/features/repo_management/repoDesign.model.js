@@ -1,6 +1,4 @@
 const mongoose = require("mongoose")
-require("../../model/user.model")
-
 
 const fileModel = new mongoose.Schema({
     files: {
@@ -31,9 +29,14 @@ const FileModel = mongoose.model('File', fileModel)
 
 const RepoDesignModel = new mongoose.Schema({
     ownerId: {
-        type: mongoose.Schema.Types.ObjectId,
+        // Postgres user id (UUID). Stored as a string; repos no longer reference a Mongo User.
+        type: String,
         required: true,
-        ref: 'User',
+    },
+    projectId: {
+        // Postgres projects.id (UUID). This is the shared key that links the repo to its project row.
+        type: String,
+        default: '',
     },
     name: {
         type: String,
