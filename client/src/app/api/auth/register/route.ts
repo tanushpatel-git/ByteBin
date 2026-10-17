@@ -5,12 +5,17 @@ import { startSession } from "@/server/auth/start-session";
 import { readRefreshCookie, serverError, sessionPayload } from "@/server/auth/request";
 import { emailMayBeRegistered, recordRegisteredEmail } from "@/server/auth/email-bloom";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
+import { clientIp, enforceRateLimit } from "@/server/auth/rate-limit";
 import { nanoid } from "nanoid";
 
 const EMAIL_TAKEN = { success: false, message: "An account with that email already exists." };
 
 export async function POST(req: NextRequest) {
   try {
+    // Screen the IP before parsing the body: mass sign-ups should cost nothing downstream.
+    const ipLimited = await enforceRateLimit("register", [{ dimension: "ip", value: clientIp(req) }]);
+    if (ipLimited) return ipLimited;
+
     const { name, email, password, role }: { name?: string; email?: string; password?: string; role?: string } = await req.json();
 
     const trimmedName = name?.trim() ?? "";
@@ -29,6 +34,11 @@ export async function POST(req: NextRequest) {
     if (!trimmedName || !normalizedEmail || !password) {
       return NextResponse.json({ success: false, message: "Name, email and password are required." }, { status: 400 });
     }
+
+    // Screen the address before the bloom check and bcrypt, so repeated sign-ups for one email are
+    // capped regardless of source IP.
+    const emailLimited = await enforceRateLimit("register", [{ dimension: "email", value: normalizedEmail }]);
+    if (emailLimited) return emailLimited;
 
     // The bloom filter answers "this email has never been registered" without touching Postgres;
     // only a maybe (or a missing Redis) falls back to the real lookup. Both rejections land before
