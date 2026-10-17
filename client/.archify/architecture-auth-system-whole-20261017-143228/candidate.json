@@ -1,0 +1,291 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ByteBin Auth System (Whole Flow)",
+    "output": "architecture-auth-system-whole-20261017-143228.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "Client (Next.js)",
+      "pos": [
+        30,
+        300
+      ],
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "login_route",
+      "type": "backend",
+      "label": "/api/auth/login",
+      "sublabel": "App Router",
+      "pos": [
+        260,
+        160
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "register_route",
+      "type": "backend",
+      "label": "/api/auth/register",
+      "sublabel": "App Router",
+      "pos": [
+        260,
+        240
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "firebase_route",
+      "type": "backend",
+      "label": "/api/firebase/session",
+      "sublabel": "App Router",
+      "pos": [
+        260,
+        320
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "refresh_route",
+      "type": "backend",
+      "label": "/api/auth/refresh",
+      "sublabel": "App Router",
+      "pos": [
+        260,
+        400
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "logout_route",
+      "type": "backend",
+      "label": "/api/auth/logout",
+      "sublabel": "App Router",
+      "pos": [
+        260,
+        480
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "auth_modules",
+      "type": "backend",
+      "label": "Server Auth Modules",
+      "sublabel": "auth core (RL, rotation, session, tokens)",
+      "pos": [
+        600,
+        300
+      ],
+      "size": [
+        170,
+        60
+      ]
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Redis (Upstash)",
+      "sublabel": "token buckets, cache (optional)",
+      "pos": [
+        860,
+        200
+      ],
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "users, refresh_tokens, projects",
+      "pos": [
+        860,
+        420
+      ],
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "firebase",
+      "type": "security",
+      "label": "Firebase Auth",
+      "sublabel": "ID token verify",
+      "pos": [
+        470,
+        520
+      ],
+      "size": [
+        120,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Next.js App (client/src)",
+      "wraps": [
+        "login_route",
+        "register_route",
+        "firebase_route",
+        "refresh_route",
+        "logout_route",
+        "auth_modules"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Data Stores",
+      "wraps": [
+        "redis",
+        "postgres"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser-to-login",
+      "from": "browser",
+      "to": "login_route",
+      "label": "POST /login (IP+email RL)"
+    },
+    {
+      "id": "browser-to-register",
+      "from": "browser",
+      "to": "register_route",
+      "label": "POST /register"
+    },
+    {
+      "id": "browser-to-firebase",
+      "from": "browser",
+      "to": "firebase_route",
+      "label": "POST /firebase/session"
+    },
+    {
+      "id": "browser-to-refresh",
+      "from": "browser",
+      "to": "refresh_route",
+      "label": "POST /refresh (cookie, RL)",
+      "variant": "emphasis"
+    },
+    {
+      "id": "browser-to-logout",
+      "from": "browser",
+      "to": "logout_route",
+      "label": "POST /logout"
+    },
+    {
+      "id": "login-modules",
+      "from": "login_route",
+      "to": "auth_modules",
+      "label": "→ auth"
+    },
+    {
+      "id": "register-modules",
+      "from": "register_route",
+      "to": "auth_modules",
+      "label": "→ auth"
+    },
+    {
+      "id": "firebase-modules",
+      "from": "firebase_route",
+      "to": "auth_modules",
+      "label": "→ auth"
+    },
+    {
+      "id": "refresh-modules",
+      "from": "refresh_route",
+      "to": "auth_modules",
+      "label": "rotate"
+    },
+    {
+      "id": "logout-modules",
+      "from": "logout_route",
+      "to": "auth_modules",
+      "label": "revoke"
+    },
+    {
+      "id": "modules-redis",
+      "from": "auth_modules",
+      "to": "redis",
+      "label": "buckets/cache",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "modules-pg",
+      "from": "auth_modules",
+      "to": "postgres",
+      "label": "tokens/users",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "firebase-verify",
+      "from": "firebase_route",
+      "to": "firebase",
+      "label": "verify ID token"
+    },
+    {
+      "id": "supersede",
+      "from": "auth_modules",
+      "to": "auth_modules",
+      "label": "supersede + lock",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Client",
+      "items": [
+        "Next.js app uses in-memory access token; refresh token in httpOnly SameSite=lax cookie",
+        "Single-flight refresh + one retry on refresh_retry; preserves session on rate_limited"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Auth Core",
+      "items": [
+        "Rate limits: login/register IP+email, refresh IP, firebase IP (token bucket, Redis+memory fallback)",
+        "Rotation: single-use claim, 10s grace for race, classify superseded/reused/invalid, revoke family on theft"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Storage/Security",
+      "items": [
+        "Opaque 384-bit refresh tokens stored as SHA-256; rotation mints new token",
+        "One active session per account via advisory lock + supersede; ID token verification via Firebase"
+      ]
+    }
+  ]
+}
