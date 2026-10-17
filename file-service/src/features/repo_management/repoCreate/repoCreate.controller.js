@@ -1,7 +1,7 @@
 const RepoDesign = require("../repoDesign.model")
 
 const createRepo = async (req, res) => {
-    const { userId, mainFileName, subFileName, main_description, sub_description } = req.body
+    const { userId, projectId, mainFileName, subFileName, main_description, sub_description } = req.body
 
     try {
         const baseUrl = `Bytebin/${mainFileName}`
@@ -16,6 +16,9 @@ const createRepo = async (req, res) => {
         const update = {
             $setOnInsert: {
                 ownerId: userId,
+                // Postgres projects.id. Set only when the repo is first created, so a sub file
+                // added later cannot re-link an existing repo to a different project.
+                projectId: projectId || '',
                 name: mainFileName,
                 titleCode,
                 main_url: mainFileName,
