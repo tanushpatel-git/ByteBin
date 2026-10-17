@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { Check, FolderGit2, LoaderCircle, Plus, Search, X } from "lucide-react";
+import { useState, type MouseEvent } from "react";
+import { Check, ChevronDown, Copy, FolderGit2, LoaderCircle, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useToast } from "@/lib/store/useToast";
-import { type LibraryRepo } from "../api/repo";
+import { type LibraryRepo, type LibrarySubFile } from "../api/repo";
 import { useCreateRepo } from "../hooks/useCreateRepo";
+import { useDeleteRepo } from "../hooks/useDeleteRepo";
 import { useLibrary } from "../hooks/useLibrary";
 
 type CreatedRepo = {
   message: string;
+  titleCode?: string;
   url?: string;
   projectId?: string;
   mainFileName: string;
@@ -28,12 +30,34 @@ const styles = {
   searchIcon: "pointer-events-none absolute left-[13px] top-1/2 -translate-y-1/2 text-[#8a8c83]",
   searchInput: "h-[40px] w-full rounded-lg border border-[#deded1] bg-white/25 pl-[38px] pr-3 text-xs text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#a4ab8d]",
   addButton: "inline-flex h-[40px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#252721] bg-[#252721] px-4 text-xs text-white hover:bg-[#3b3d35]",
+  refreshButton: "inline-flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#deded1] bg-white/25 text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e] disabled:cursor-not-allowed disabled:opacity-55",
   empty: "mt-6 rounded-[10px] border border-dashed border-[#deded1] bg-white/25 px-5 py-10 text-center [&>p]:text-xs [&>p]:text-[#77796f] [&>strong]:block [&>strong]:text-sm [&>strong]:font-semibold [&>strong]:text-[#3a3c35]",
   list: "mt-6 grid gap-2",
-  item: "flex items-center gap-3 rounded-[10px] border border-[#deded1] bg-white/30 px-[14px] py-3 transition-colors hover:border-[#c9cbb8] hover:bg-white/50",
+  item: "overflow-hidden rounded-[10px] border border-[#deded1] bg-white/30 transition-colors hover:border-[#c9cbb8] hover:bg-white/50",
+  itemHead: "flex items-center gap-2 px-[14px] py-3",
+  itemToggle: "flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left",
   itemIcon: "grid size-9 shrink-0 place-items-center rounded-md border border-[#deded2] bg-white/40 text-[#55584f]",
   itemBody: "grid min-w-0 flex-1 gap-1 [&>code]:truncate [&>code]:font-mono [&>code]:text-[10px] [&>code]:text-[#8a8c83] [&>strong]:truncate [&>strong]:text-xs [&>strong]:font-semibold [&>strong]:text-[#33352e]",
+  itemMeta: "flex shrink-0 items-center gap-2",
   itemTime: "shrink-0 text-[10px] text-[#8a8c83]",
+  chevron: "shrink-0 text-[#8a8c83] transition-transform duration-200",
+  chevronOpen: "rotate-180",
+  panel: "grid gap-3 border-t border-[#e8e7dc] bg-white/20 px-[14px] py-3.5",
+  sectionLabel: "text-[10px] font-semibold tracking-[.45px] text-[#77796f]",
+  emptyNote: "rounded-md border border-dashed border-[#deded1] bg-white/25 px-3 py-3 text-[11px] text-[#77796f] [&_code]:font-mono [&_code]:text-[10px] [&_code]:text-[#4a4d44]",
+  subCard: "grid gap-2 rounded-md border border-[#deded1] bg-white/25 p-3",
+  subHead: "flex flex-wrap items-center justify-between gap-2",
+  subName: "text-[11px] font-semibold text-[#33352e]",
+  subDesc: "text-[10px] text-[#8a8c83]",
+  subCode: "inline-flex items-center gap-1.5 [&_code]:font-mono [&_code]:text-[10px] [&_code]:text-[#8a8c83]",
+  subMeta: "flex shrink-0 items-center gap-1.5",
+  iconButton: "grid size-7 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#8a8c83] transition-colors hover:border-[#e2cbc4] hover:bg-[#f7ece9] hover:text-[#8d4437] disabled:cursor-not-allowed disabled:opacity-50",
+  addSubForm: "grid gap-2 rounded-md border border-dashed border-[#cfd0c2] bg-white/40 p-3",
+  addSubRow: "flex gap-2 max-[600px]:flex-col",
+  smallInput: "h-[34px] w-full rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-2.5 text-[11px] text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#a4ab8d]",
+  smallButton: "inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[7px] border border-[#252721] bg-[#252721] px-3 text-[11px] text-white hover:bg-[#3b3d35] disabled:cursor-not-allowed disabled:opacity-55",
+  ghostButton: "inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[7px] border border-[#d6d5c9] bg-transparent px-3 text-[11px] text-[#393b34] hover:bg-[#f0efe5] disabled:cursor-not-allowed disabled:opacity-55",
+  copyButton: "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#deded1] bg-white/50 px-[7px] py-[3px] text-[10px] font-medium text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e]",
   backdrop: "fixed inset-0 z-[100] grid place-items-center bg-[#171916]/45 p-4",
   modal: "w-full max-w-[560px] max-h-[calc(100vh-32px)] overflow-y-auto rounded-[12px] border border-[#deded1] bg-[#fbfaf3] p-6 shadow-[0_24px_70px_#0003]",
   modalHead: "mb-5 flex items-start justify-between gap-3 [&>div>strong]:block [&>div>strong]:text-base [&>div>strong]:font-semibold [&>div>span]:mt-1.5 [&>div>span]:block [&>div>span]:text-[11px] [&>div>span]:text-[#77796f]",
@@ -54,7 +78,7 @@ const styles = {
   resultCardHead: "mb-3 flex items-center gap-[9px] text-[#3b3d37] [&>strong]:text-xs [&>strong]:font-semibold",
   resultCardIcon: "grid size-7 shrink-0 place-items-center rounded-md border border-[#deded2] text-[#55584f]",
   resultRow: "flex items-baseline justify-between gap-3 border-t border-[#e8e7dc] py-[7px] first:border-t-0 first:pt-0 last:pb-0 [&>small]:text-[10px] [&>small]:text-[#8a8c83] [&>b]:text-right [&>b]:text-[11px] [&>b]:font-medium [&>b]:text-[#33352e]",
-  resultUrl: "mt-3 flex items-center gap-2 rounded-md border border-[#deded1] bg-[#fbfaf3] px-[10px] py-2 text-[11px] text-[#4a4d44] [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-[#2f312a]",
+  resultUrl: "flex items-center gap-2 rounded-md border border-[#deded1] bg-[#fbfaf3] px-[10px] py-2 text-[11px] text-[#4a4d44] [&>span]:shrink-0 [&>span]:text-[10px] [&>span]:text-[#8a8c83] [&_code]:min-w-0 [&_code]:flex-1 [&_code]:truncate [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-[#2f312a]",
 };
 
 function formatCreated(iso: string): string {
@@ -63,13 +87,79 @@ function formatCreated(iso: string): string {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+/**
+ * A code id can contain spaces (`Bytebin/my project`), which a shell would split into two arguments.
+ * Anything that gets pasted into a terminal — a command hint or the copied value — is quoted first,
+ * so `byte push` always receives the code id as a single argument.
+ */
+function shellCodeId(codeId: string): string {
+  return /[\s"\\]/.test(codeId) ? `"${codeId.replace(/(["\\])/g, "\\$1")}"` : codeId;
+}
+
+/** Copies to the clipboard, falling back to a hidden textarea where the async API is unavailable. */
+async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Fall through to the legacy path below.
+  }
+
+  try {
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+function CopyButton({ value, label, showLabel = false }: { value: string; label: string; showLabel?: boolean }) {
+  const [copied, setCopied] = useState(false);
+
+  function copy(event: MouseEvent) {
+    event.stopPropagation();
+    void copyText(value).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    });
+  }
+
+  return (
+    <button
+      type="button"
+      className={styles.copyButton}
+      title={`Copy ${label}`}
+      aria-label={`Copy ${label}`}
+      onClick={copy}
+    >
+      {copied ? <Check size={12} /> : <Copy size={12} />}
+      {showLabel ? <span>{copied ? "Copied" : "Copy"}</span> : null}
+    </button>
+  );
+}
+
 export function LibraryPanel() {
   const reduceMotion = useReducedMotion();
   const toast = useToast();
   const { pending, create } = useCreateRepo();
-  const { repos, loading, addRepo } = useLibrary();
+  const { pending: deleting, remove } = useDeleteRepo();
+  const { repos, loading, refreshing, refresh, addRepo, addSubToRepo, removeRepo, removeSubFromRepo } = useLibrary();
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [addingSubTo, setAddingSubTo] = useState<string | null>(null);
+  const [newSubName, setNewSubName] = useState("");
+  const [newSubDescription, setNewSubDescription] = useState("");
   const [mainFileName, setMainFileName] = useState("");
   const [mainDescription, setMainDescription] = useState("");
   const [subFileName, setSubFileName] = useState("");
@@ -128,14 +218,39 @@ export function LibraryPanel() {
     }
 
     toast.show(response.message || "Repo created successfully.", "success");
+
+    // A repo's code id is always the MAIN repo's (`Bytebin/<main>`). When this request also created a
+    // sub, the response carries the SUB's code id, so trusting it would both mislabel the repo and
+    // suffix the sub twice (`Bytebin/<main>/<sub>/<sub>`). Only a main-only create can trust it.
+    const codeId = input.subFileName
+      ? `Bytebin/${input.mainFileName}`
+      : response.titleCode ?? response.url ?? `Bytebin/${input.mainFileName}`;
+
     addRepo({
       id: response.projectId ?? `local-${Date.now()}`,
       name: input.mainFileName,
-      repoUrl: response.url ?? `Bytebin/${input.mainFileName}`,
+      codeId,
+      repoUrl: input.subFileName ? codeId : response.url ?? codeId,
+      hasCode: false,
+      subFiles: input.subFileName
+        ? [
+            {
+              id: `${response.projectId ?? codeId}:${input.subFileName}`,
+              name: input.subFileName,
+              path: input.subFileName,
+              description: input.sub_description ?? "",
+              codeId: `${codeId}/${input.subFileName}`,
+              hasCode: false,
+            },
+          ]
+        : [],
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     });
+
     setResult({
       message: response.message || "Repo created successfully.",
+      titleCode: response.titleCode,
       url: response.url,
       projectId: response.projectId,
       mainFileName: input.mainFileName,
@@ -145,11 +260,84 @@ export function LibraryPanel() {
     });
   }
 
+  function openAddSub(repoId: string) {
+    setAddingSubTo(repoId);
+    setNewSubName("");
+    setNewSubDescription("");
+  }
+
+  async function addSub(repo: LibraryRepo) {
+    if (pending) return;
+
+    const name = newSubName.trim();
+    if (!name) {
+      toast.show("Sub repo name is required.", "error");
+      return;
+    }
+
+    const response = await create({
+      mainFileName: repo.name,
+      subFileName: name,
+      sub_description: newSubDescription.trim() || undefined,
+    });
+
+    if (!response.success) {
+      toast.show(response.message, "error");
+      return;
+    }
+
+    const sub: LibrarySubFile = {
+      id: `${repo.id}:${name}`,
+      name,
+      path: name,
+      description: newSubDescription.trim(),
+      codeId: `${repo.codeId}/${name}`,
+      hasCode: false,
+    };
+
+    addSubToRepo(repo.id, sub);
+    setAddingSubTo(null);
+    setNewSubName("");
+    setNewSubDescription("");
+    toast.show(`Sub repo “${name}” added to ${repo.name}.`, "success");
+  }
+
+  async function removeMain(repo: LibraryRepo) {
+    if (deleting) return;
+    if (!window.confirm(`Delete “${repo.name}” and all of its sub repos? This cannot be undone.`)) return;
+
+    const response = await remove({ mainFileName: repo.name });
+    if (!response.success) {
+      toast.show(response.message, "error");
+      return;
+    }
+
+    removeRepo(repo.id);
+    if (expandedId === repo.id) setExpandedId(null);
+    toast.show(response.message || `Deleted “${repo.name}”.`, "success");
+  }
+
+  async function removeSub(repo: LibraryRepo, sub: LibrarySubFile) {
+    if (deleting) return;
+    if (!window.confirm(`Delete sub repo “${sub.name}”? This cannot be undone.`)) return;
+
+    const response = await remove({ mainFileName: repo.name, subFileName: sub.path });
+    if (!response.success) {
+      toast.show(response.message, "error");
+      return;
+    }
+
+    removeSubFromRepo(repo.id, sub.id);
+    toast.show(response.message || `Deleted sub repo “${sub.name}”.`, "success");
+  }
+
   const repoCount = repos?.length ?? null;
   const query = search.trim().toLowerCase();
   const filtered: LibraryRepo[] = (repos ?? []).filter(
-    (repo) => !query || repo.name.toLowerCase().includes(query) || repo.repoUrl.toLowerCase().includes(query),
+    (repo) => !query || repo.name.toLowerCase().includes(query) || repo.codeId.toLowerCase().includes(query),
   );
+
+  const resultCodeId = result ? result.titleCode ?? result.url ?? `Bytebin/${result.mainFileName}` : "";
 
   return (
     <section className={styles.libraryPage}>
@@ -172,6 +360,9 @@ export function LibraryPanel() {
           <Search className={styles.searchIcon} size={15} />
           <input className={styles.searchInput} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search library…" aria-label="Search library" />
         </div>
+        <button className={styles.refreshButton} type="button" onClick={() => void refresh()} disabled={loading || refreshing} title="Refresh library" aria-label="Refresh library">
+          <RefreshCw size={15} className={refreshing ? styles.spin : undefined} />
+        </button>
         <button className={styles.addButton} type="button" onClick={openModal}><Plus size={15} />New entry</button>
       </div>
 
@@ -181,16 +372,136 @@ export function LibraryPanel() {
         </div>
       ) : filtered.length > 0 ? (
         <ul className={styles.list}>
-          {filtered.map((repo) => (
-            <li key={repo.id} className={styles.item}>
-              <span className={styles.itemIcon}><FolderGit2 size={16} /></span>
-              <div className={styles.itemBody}>
-                <strong>{repo.name}</strong>
-                <code>{repo.repoUrl || `Bytebin/${repo.name}`}</code>
-              </div>
-              <time className={styles.itemTime} dateTime={repo.createdAt}>{formatCreated(repo.createdAt)}</time>
-            </li>
-          ))}
+          {filtered.map((repo) => {
+            const isOpen = expandedId === repo.id;
+
+            return (
+              <li key={repo.id} className={styles.item}>
+                <div className={styles.itemHead}>
+                  <button
+                    type="button"
+                    className={styles.itemToggle}
+                    onClick={() => setExpandedId(isOpen ? null : repo.id)}
+                    aria-expanded={isOpen}
+                  >
+                    <span className={styles.itemIcon}><FolderGit2 size={16} /></span>
+                    <div className={styles.itemBody}>
+                      <strong>{repo.name}</strong>
+                      <code>{shellCodeId(repo.codeId)}</code>
+                    </div>
+                    <ChevronDown size={15} className={`${styles.chevron}${isOpen ? ` ${styles.chevronOpen}` : ""}`} />
+                  </button>
+                  <div className={styles.itemMeta}>
+                    <CopyButton value={shellCodeId(repo.codeId)} label="code id" />
+                    <button
+                      type="button"
+                      className={styles.iconButton}
+                      title={`Delete repo ${repo.name}`}
+                      aria-label={`Delete repo ${repo.name}`}
+                      onClick={() => void removeMain(repo)}
+                      disabled={deleting}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                    <time className={styles.itemTime} dateTime={repo.createdAt}>{formatCreated(repo.createdAt)}</time>
+                  </div>
+                </div>
+
+                {isOpen && (
+                  <div className={styles.panel}>
+                    <span className={styles.sectionLabel}>MAIN · {repo.name}</span>
+                    <p className={styles.emptyNote}>
+                      {repo.hasCode ? "Has code pushed." : "No code pushed yet."} Run{" "}
+                      <code>byte push {shellCodeId(repo.codeId)}</code> from your project
+                      {repo.hasCode ? " to update" : " to add files"}.
+                    </p>
+
+                    <span className={styles.sectionLabel}>
+                      SUB REPOS{repo.subFiles.length > 0 ? ` · ${repo.subFiles.length}` : ""}
+                    </span>
+
+                    {repo.subFiles.length > 0 ? (
+                      repo.subFiles.map((sub) => (
+                        <div key={sub.id} className={styles.subCard}>
+                          <div className={styles.subHead}>
+                            <span className={styles.subName}>{sub.name}</span>
+                            <span className={styles.subMeta}>
+                              <span className={styles.subCode}>
+                                <code>{shellCodeId(sub.codeId)}</code>
+                                <CopyButton value={shellCodeId(sub.codeId)} label="sub code id" />
+                              </span>
+                              <button
+                                type="button"
+                                className={styles.iconButton}
+                                title={`Delete sub repo ${sub.name}`}
+                                aria-label={`Delete sub repo ${sub.name}`}
+                                onClick={() => void removeSub(repo, sub)}
+                                disabled={deleting}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </span>
+                          </div>
+                          {sub.description && <p className={styles.subDesc}>{sub.description}</p>}
+                          <p className={styles.emptyNote}>
+                            {sub.hasCode ? "Has code pushed." : "No code pushed yet."} Run{" "}
+                            <code>byte push {shellCodeId(sub.codeId)}</code>
+                            {sub.hasCode ? " to update" : " to add files"}.
+                          </p>
+                        </div>
+                      ))
+                    ) : (
+                      <p className={styles.emptyNote}>No sub repos yet.</p>
+                    )}
+
+                    {addingSubTo === repo.id ? (
+                      <div className={styles.addSubForm}>
+                        <label className={styles.field}>
+                          <span>Sub repo name</span>
+                          <input
+                            className={styles.smallInput}
+                            type="text"
+                            value={newSubName}
+                            onChange={(event) => setNewSubName(event.target.value)}
+                            placeholder="e.g. project1"
+                            autoFocus
+                          />
+                        </label>
+                        <label className={styles.field}>
+                          <span>Description <em className={styles.optional}>(optional)</em></span>
+                          <input
+                            className={styles.smallInput}
+                            type="text"
+                            value={newSubDescription}
+                            onChange={(event) => setNewSubDescription(event.target.value)}
+                            placeholder="What lives in this sub repo?"
+                          />
+                        </label>
+                        <div className={styles.addSubRow}>
+                          <button className={styles.smallButton} type="button" onClick={() => void addSub(repo)} disabled={pending}>
+                            {pending ? <LoaderCircle className={styles.spin} size={13} /> : <Plus size={13} />}
+                            {pending ? "Adding…" : "Add sub repo"}
+                          </button>
+                          <button className={styles.ghostButton} type="button" onClick={() => setAddingSubTo(null)} disabled={pending}>
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        className={styles.ghostButton}
+                        type="button"
+                        onClick={() => openAddSub(repo.id)}
+                        disabled={pending}
+                      >
+                        <Plus size={13} /> Add sub repo
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : query ? (
         <div className={styles.empty}>
@@ -209,7 +520,7 @@ export function LibraryPanel() {
           <motion.div className={styles.backdrop} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduceMotion ? 0.01 : 0.18 }} onClick={closeModal}>
             <motion.div className={styles.modal} role="dialog" aria-modal="true" aria-label={result ? "Repo created" : "Create repo"} initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }} transition={{ duration: reduceMotion ? 0.01 : 0.22, ease: [0.22, 1, 0.36, 1] }} onClick={(event) => event.stopPropagation()}>
               <div className={styles.modalHead}>
-                <div>{result ? <><strong>Repo created</strong><span>Here’s what the backend set up for you.</span></> : <><strong>New repo</strong><span>Name your repo and describe it. Add a sub file if you like.</span></>}</div>
+                <div>{result ? <><strong>Repo created</strong><span>Copy the code id and run <code>byte push</code> to send code.</span></> : <><strong>New repo</strong><span>Name your repo and describe it. Add a sub file if you like.</span></>}</div>
                 <button className={styles.closeButton} type="button" aria-label="Close" onClick={closeModal} disabled={pending}><X size={15} /></button>
               </div>
 
@@ -234,7 +545,7 @@ export function LibraryPanel() {
                     </div>
                   )}
 
-                  <div className={styles.resultUrl}><span>URL</span><code>{result.url || `Bytebin/${result.mainFileName}`}</code></div>
+                  <div className={styles.resultUrl}><span>Code id</span><code>{shellCodeId(resultCodeId)}</code><CopyButton value={shellCodeId(resultCodeId)} label="code id" showLabel /></div>
                   {result.projectId && <div className={styles.resultUrl}><span>Project</span><code>{result.projectId}</code></div>}
 
                   <div className={styles.actions}>

@@ -22,7 +22,17 @@ const swaggerDefinition = {
             name: "Code",
             description: "Endpoints for pushing and updating code through LLM-generated commits"
         }
-    ]
+    ],
+    components: {
+        securitySchemes: {
+            bearerAuth: {
+                type: "http",
+                scheme: "bearer",
+                bearerFormat: "JWT",
+                description: "Short-lived access token minted by the Next.js auth routes. Send as `Authorization: Bearer <token>`."
+            }
+        }
+    }
 }
 
 const options = {

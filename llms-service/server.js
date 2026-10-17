@@ -1,5 +1,7 @@
-const app = require("./src/app")
+// Load env before requiring app: modules such as src/lib/auth.middleware.js read
+// process.env.JWT_SECRET at require time, so a late config() would leave it undefined.
 require('dotenv').config({ quiet: true })
+const app = require("./src/app")
 const connectDb = require("./src/lib/mongoDb")
 
 connectDb()

@@ -49,6 +49,9 @@ const createRepo = async (req, res) => {
         return res.status(201).json({
             success: true,
             message: "Repo created successfully",
+            // `titleCode` is the code id the user copies into `byte push`; `url` is kept for callers
+            // that predate it and always holds the same value.
+            titleCode,
             url: titleCode
         })
     } catch (error) {

@@ -9,7 +9,7 @@ const { validateDeleteRepo } = require('./repoDelete.middleware')
  *   post:
  *     tags: [Repo Management]
  *     summary: Delete a repo or a sub file of a repo
- *     description: Deletes an entire repo by userId and mainFileName. If subFileName is provided, only that sub file is removed. If it is the last sub file, the whole repo is deleted.
+ *     description: Deletes an entire repo by userId and mainFileName. If subFileName is provided, only that sub file is removed; the main repo is left intact unless it has no code and no subs left.
  *     requestBody:
  *       required: true
  *       content:

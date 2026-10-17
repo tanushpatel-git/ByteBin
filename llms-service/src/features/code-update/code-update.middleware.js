@@ -1,15 +1,12 @@
-const mongoose = require('mongoose');
-
 const validateUpdate = (req, res, next) => {
   const { userId, id, files, cwd, mainFileName, commitMessage, prDescription } = req.body;
-  const ownerId = userId || id;
+
+  // Identity comes from the verified access token set by authMiddleware. The body userId/id is
+  // only a fallback for callers that predate token auth.
+  const ownerId = req.user?.userId || userId || id;
 
   if (!ownerId) {
     return res.status(400).json({ message: "User id is required" });
-  }
-
-  if (!mongoose.Types.ObjectId.isValid(ownerId)) {
-    return res.status(400).json({ message: "Invalid user id" });
   }
 
   const mainFile = mainFileName ?? (cwd ? cwd.split('/')[1] : '');

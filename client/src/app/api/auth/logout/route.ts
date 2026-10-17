@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { findRefreshTokenUserId, revokeAllRefreshTokens, revokeRefreshToken } from "@/server/auth/refresh-tokens";
+import { revokeAllCliTokens } from "@/server/auth/cli-tokens";
 import { clearRefreshCookie } from "@/server/auth/session";
 import { readRefreshCookie, serverError } from "@/server/auth/request";
 
@@ -19,9 +20,14 @@ export async function POST(req: NextRequest) {
 
     if (scope === "all") {
       // Resolve the owner from the refresh token, not the access token: "log out everywhere" has to
-      // work on a session whose access token has already expired.
+      // work on a session whose access token has already expired. CLI sessions live in their own
+      // table and are revoked alongside the web ones — everywhere should mean everywhere, and a
+      // CLI token must not outlive the account's own sign-out.
       const userId = await findRefreshTokenUserId(presented);
-      if (userId) await revokeAllRefreshTokens(userId, "logout-all");
+      if (userId) {
+        await revokeAllRefreshTokens(userId, "logout-all");
+        await revokeAllCliTokens(userId, "logout-all");
+      }
       return clearRefreshCookie(response);
     }
 
