@@ -19,23 +19,23 @@
       "sublabel": "React 19 SPA", "tag": "untrusted client",
       "pos": [40, 340], "size": [120, 64],
       "sources": [
-        { "path": "Client/src/app/layout.tsx", "line": 24, "end_line": 33, "label": "root layout" },
-        { "path": "Client/src/features/auth/context/AuthContext.tsx", "line": 27, "end_line": 45, "label": "AuthProvider" }
+        { "path": "client/src/app/layout.tsx", "line": 24, "end_line": 33, "label": "root layout" },
+        { "path": "client/src/features/auth/context/AuthContext.tsx", "line": 27, "end_line": 45, "label": "AuthProvider" }
       ]
     },
     {
       "id": "proxy", "type": "security", "label": "Edge Route Guard",
       "sublabel": "proxy.ts - cookie presence",
       "pos": [40, 150], "size": [150, 64],
-      "sources": [{ "path": "Client/src/proxy.ts", "line": 15, "end_line": 39, "label": "proxy()" }]
+      "sources": [{ "path": "client/src/proxy.ts", "line": 15, "end_line": 39, "label": "proxy()" }]
     },
     {
       "id": "client_app", "type": "frontend", "label": "Next.js Client",
       "sublabel": "App Router :3000",
       "pos": [270, 340], "size": [190, 72],
       "sources": [
-        { "path": "Client/package.json", "line": 34, "label": "next 16" },
-        { "path": "Client/src/app/api/health/route.ts", "line": 5, "end_line": 12, "label": "route handler" }
+        { "path": "client/package.json", "line": 34, "label": "next 16" },
+        { "path": "client/src/app/api/health/route.ts", "line": 5, "end_line": 12, "label": "route handler" }
       ]
     },
     {
@@ -79,9 +79,9 @@
       "sublabel": "login - refresh - me - sessions", "tag": "token authority",
       "pos": [270, 560], "size": [190, 70],
       "sources": [
-        { "path": "Client/src/app/api/auth/refresh/route.ts", "line": 14, "end_line": 61, "label": "POST refresh" },
-        { "path": "Client/src/app/api/auth/login/route.ts", "line": 7, "end_line": 27, "label": "POST login" },
-        { "path": "Client/src/app/api/auth/sessions/route.ts", "line": 14, "end_line": 28, "label": "GET sessions" }
+        { "path": "client/src/app/api/auth/refresh/route.ts", "line": 14, "end_line": 61, "label": "POST refresh" },
+        { "path": "client/src/app/api/auth/login/route.ts", "line": 7, "end_line": 27, "label": "POST login" },
+        { "path": "client/src/app/api/auth/sessions/route.ts", "line": 14, "end_line": 28, "label": "GET sessions" }
       ]
     },
     {
@@ -89,8 +89,8 @@
       "sublabel": "Google - GitHub ID token",
       "pos": [600, 560], "size": [170, 62],
       "sources": [
-        { "path": "Client/src/lib/firebase/verify.ts", "line": 21, "end_line": 43, "label": "verify ID token" },
-        { "path": "Client/src/app/api/firebase/session/route.ts", "line": 10, "end_line": 16, "label": "session route" }
+        { "path": "client/src/lib/firebase/verify.ts", "line": 21, "end_line": 43, "label": "verify ID token" },
+        { "path": "client/src/app/api/firebase/session/route.ts", "line": 10, "end_line": 16, "label": "session route" }
       ]
     },
     {
@@ -98,8 +98,8 @@
       "sublabel": "session cache - 1h TTL", "tag": "optional",
       "pos": [270, 780], "size": [190, 66],
       "sources": [
-        { "path": "Client/src/server/cache/redis.ts", "line": 6, "end_line": 41, "label": "cache client" },
-        { "path": "Client/src/server/auth/get-session-user.ts", "line": 28, "end_line": 37, "label": "read-through" }
+        { "path": "client/src/server/cache/redis.ts", "line": 6, "end_line": 41, "label": "cache client" },
+        { "path": "client/src/server/auth/get-session-user.ts", "line": 28, "end_line": 37, "label": "read-through" }
       ]
     },
     {
@@ -107,8 +107,8 @@
       "sublabel": "users - refresh_tokens - blogs",
       "pos": [870, 780], "size": [180, 66],
       "sources": [
-        { "path": "Client/src/server/db/models/refresh-token.model.ts", "line": 13, "end_line": 53, "label": "refresh_tokens" },
-        { "path": "Client/src/server/db/models/user.model.ts", "line": 5, "end_line": 46, "label": "users" },
+        { "path": "client/src/server/db/models/refresh-token.model.ts", "line": 13, "end_line": 53, "label": "refresh_tokens" },
+        { "path": "client/src/server/db/models/user.model.ts", "line": 5, "end_line": 46, "label": "users" },
         { "path": "blog-service/src/features/code-push/blog.model.js", "line": 1, "end_line": 43, "label": "blogs" }
       ]
     }
