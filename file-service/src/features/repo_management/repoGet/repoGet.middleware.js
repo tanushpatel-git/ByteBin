@@ -1,4 +1,4 @@
-const mongoose = require("mongoose")
+const { isValidUserId } = require("../../../lib/validateId")
 
 const validateGetRepoByCommits = (req, res, next) => {
     const { userId } = req.params
@@ -11,7 +11,7 @@ const validateGetRepoByCommits = (req, res, next) => {
         })
     }
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
+    if (!isValidUserId(userId)) {
         return res.status(400).json({
             success: false,
             message: "Invalid user id"
@@ -38,7 +38,7 @@ const validateGetAllRepos = (req, res, next) => {
         })
     }
 
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
+    if (!isValidUserId(userId)) {
         return res.status(400).json({
             success: false,
             message: "Invalid user id"
