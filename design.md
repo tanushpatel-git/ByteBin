@@ -22,7 +22,7 @@ This guide defines the current ByteBin homepage visual system and interaction pa
 | Violet | `#9650F3` | AI details and pricing emphasis |
 | Preview navy | `#0D111D` | Code editor preview |
 
-Tokens and page-level styling are expressed as Tailwind utilities directly in the component markup. Global resets, the base reset, and the responsive breakpoint variants live in `Client/src/app/globals.css`.
+Tokens and page-level styling are expressed as Tailwind utilities directly in the component markup. Global resets, the base reset, and the responsive breakpoint variants live in `client/src/app/globals.css`.
 
 ## Typography
 
@@ -33,7 +33,7 @@ Tokens and page-level styling are expressed as Tailwind utilities directly in th
 
 ## Page structure
 
-The homepage is composed from focused section components in `Client/src/components/organisms/Landing/`, assembled by `Client/src/components/templates/HomeTemplate/HomeTemplate.tsx`:
+The homepage is composed from focused section components in `client/src/components/organisms/Landing/`, assembled by `client/src/components/templates/HomeTemplate/HomeTemplate.tsx`:
 
 1. Sticky navigation with brand lockup and a “Sign up free” call to action
 2. Spacious two-column hero with left-aligned “Build anything / Learn anytime” copy, a framed “Get started” action, and an intentionally empty right side reserved for a future user-provided image
@@ -64,8 +64,8 @@ Write for developers in a direct, encouraging voice. Describe repository explora
 
 ## Implementation map
 
-- Homepage composition: `Client/src/components/templates/HomeTemplate/HomeTemplate.tsx`
-- Homepage sections: `Client/src/components/organisms/Landing/`
-- Global reset, breakpoint variants: `Client/src/app/globals.css`
-- Lenis setup: `Client/src/components/providers/SmoothScroll/SmoothScroll.tsx`
-- Metadata, fonts, and global style imports: `Client/src/app/layout.tsx`
+- Homepage composition: `client/src/components/templates/HomeTemplate/HomeTemplate.tsx`
+- Homepage sections: `client/src/components/organisms/Landing/`
+- Global reset, breakpoint variants: `client/src/app/globals.css`
+- Lenis setup: `client/src/components/providers/SmoothScroll/SmoothScroll.tsx`
+- Metadata, fonts, and global style imports: `client/src/app/layout.tsx`
