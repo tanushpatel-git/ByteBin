@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { PoolClient } from "pg";
 import { query, queryOne, withTransaction } from "@/server/db/connect";
 import { isValidUuid } from "@/server/db/uuid";
 import { generateRefreshToken, hashRefreshToken } from "@/server/auth/refresh-token-secret";
@@ -12,6 +13,12 @@ import { REFRESH_TOKEN_MAX_AGE } from "@/lib/session";
  */
 export const REFRESH_REUSE_GRACE_MS = 10_000;
 
+/**
+ * Why a token was retired when a *newer* session replaced it. Kept distinct from `"rotated"` so a
+ * superseded token is never mistaken for a stolen-and-replayed one.
+ */
+export const SUPERSEDE_REASON = "superseded";
+
 export type SessionRequestContext = { deviceInfo: string; userAgent: string };
 
 export type IssuedRefreshToken = { token: string; sessionId: string; expiresAt: Date };
@@ -22,6 +29,8 @@ export type RotateResult =
   | { outcome: "race" }
   /** A rotated/revoked token came back later than the grace window: assume theft, session is dead. */
   | { outcome: "reused" }
+  /** A newer session on another device retired this one: only this (older) caller is logged out. */
+  | { outcome: "superseded" }
   | { outcome: "invalid" };
 
 export type ActiveSession = {
@@ -51,6 +60,40 @@ function expiry() {
   return new Date(Date.now() + REFRESH_TOKEN_MAX_AGE * 1000);
 }
 
+/** The subset of a row needed to judge a replay; kept small so the decision stays trivially testable. */
+type RevokedRecord = Pick<RefreshTokenRow, "revoked_at" | "rotated_at" | "revoke_reason">;
+
+/**
+ * A presented token that is already revoked can mean three very different things, so the branch
+ * lives in one pure place instead of inside the SQL transaction:
+ *
+ * - `race`       — rotated moments ago; the client double-fired. Let it retry with the newest cookie.
+ * - `superseded` — a newer session on another device retired it; this caller fails alone, without
+ *                  touching the live session.
+ * - `reused`     — a revoked token returned after the grace window; assume theft and kill every
+ *                  session for the account.
+ */
+export function classifyRevokedReplay(record: RevokedRecord, now = Date.now()): "race" | "superseded" | "reused" {
+  if (record.revoke_reason === SUPERSEDE_REASON) return "superseded";
+  if (!record.revoked_at) return "reused";
+
+  const benign = Boolean(record.rotated_at) && now - record.revoked_at.getTime() <= REFRESH_REUSE_GRACE_MS;
+  return benign ? "race" : "reused";
+}
+
+/**
+ * Serialises every refresh/issue for one account inside a transaction. This is what makes "one live
+ * session per account" hold under concurrency, and it removes the deadlock that revoking a user's
+ * other tokens would otherwise create when two rotations run at once. A transaction-scoped advisory
+ * lock releases itself on COMMIT/ROLLBACK, so a crashed request cannot wedge the account.
+ */
+async function withAccountLock<T>(userId: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
+  return withTransaction(async (client) => {
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1::text))", [userId]);
+    return work(client);
+  });
+}
+
 /**
  * Postgres has no TTL index, so expired rows would pile up forever. Every issue sweeps the ones that
  * have already lapsed — cheap, because `expires_at` is indexed and the delete touches almost nothing.
@@ -68,12 +111,21 @@ export async function issueRefreshToken(userId: string, context: SessionRequestC
   if (!isValidUuid(userId)) throw new Error("Cannot issue a refresh token for a non-uuid user id");
 
   const token = generateRefreshToken();
-  const row = await queryOne<RefreshTokenRow>(
-    `INSERT INTO refresh_tokens (user_id, token_hash, device_info, user_agent, expires_at, last_used_at)
-     VALUES ($1, $2, $3, $4, $5, now())
-     RETURNING id, expires_at`,
-    [userId, hashRefreshToken(token), context.deviceInfo, context.userAgent, expiry()],
-  );
+
+  const row = await withAccountLock(userId, async (client) => {
+    // Signing in elsewhere ends the previous device's session: one live session per account. Doing it
+    // under the account lock stops two simultaneous sign-ins from each leaving a token behind.
+    await revokeAllRefreshTokens(userId, SUPERSEDE_REASON, client);
+
+    const inserted = await client.query<RefreshTokenRow>(
+      `INSERT INTO refresh_tokens (user_id, token_hash, device_info, user_agent, expires_at, last_used_at)
+       VALUES ($1, $2, $3, $4, $5, now())
+       RETURNING id, expires_at`,
+      [userId, hashRefreshToken(token), context.deviceInfo, context.userAgent, expiry()],
+    );
+
+    return inserted.rows[0] ?? null;
+  });
 
   if (!row) throw new Error("Failed to issue refresh token");
 
@@ -86,12 +138,20 @@ export async function issueRefreshToken(userId: string, context: SessionRequestC
  * Single-use rotation: the presented token is revoked and a fresh one is issued in its place.
  * Presenting an already-rotated token outside the grace window revokes every session for that
  * user, on the assumption the token was stolen and the attacker still has it.
+ *
+ * Every rotation also retires the account's other live tokens, so exactly one session is active.
  */
 export async function rotateRefreshToken(token: string, context: SessionRequestContext): Promise<RotateResult> {
-  return withTransaction(async (client) => {
-    const found = await client.query<RefreshTokenRow>("SELECT * FROM refresh_tokens WHERE token_hash = $1", [
-      hashRefreshToken(token),
-    ]);
+  const tokenHash = hashRefreshToken(token);
+
+  // Resolve the owner unlocked, so we know which account to serialise on. No row, nothing to rotate.
+  const owner = await queryOne<{ user_id: string }>("SELECT user_id FROM refresh_tokens WHERE token_hash = $1", [tokenHash]);
+  if (!owner) return { outcome: "invalid" };
+
+  return withAccountLock(owner.user_id, async (client) => {
+    // Re-read under the lock: another rotation for this account may have committed between the lookup
+    // above and acquiring the lock, and this read is the one that decides.
+    const found = await client.query<RefreshTokenRow>("SELECT * FROM refresh_tokens WHERE token_hash = $1", [tokenHash]);
 
     const record = found.rows[0];
 
@@ -99,21 +159,23 @@ export async function rotateRefreshToken(token: string, context: SessionRequestC
     if (record.expires_at.getTime() <= Date.now()) return { outcome: "invalid" };
 
     if (record.revoked_at) {
-      const age = Date.now() - record.revoked_at.getTime();
-      const benign = Boolean(record.rotated_at) && age <= REFRESH_REUSE_GRACE_MS;
+      const replay = classifyRevokedReplay(record);
 
-      if (benign) return { outcome: "race" };
+      if (replay === "superseded") return { outcome: "superseded" };
 
-      await revokeAllRefreshTokens(record.user_id, "refresh-token-reuse", client);
-      return { outcome: "reused" };
+      if (replay === "reused") {
+        await revokeAllRefreshTokens(record.user_id, "refresh-token-reuse", client);
+        return { outcome: "reused" };
+      }
+
+      return { outcome: "race" };
     }
 
     const next = generateRefreshToken();
     const nextHash = hashRefreshToken(next);
 
-    // `revoked_at IS NULL` is the single-use lock, and it is enforced by Postgres holding a row lock
-    // for the rest of this transaction: if a concurrent refresh already claimed this token, this
-    // UPDATE matches nothing (`rowCount === 0`) and no replacement is minted. Without it, one
+    // `revoked_at IS NULL` is the single-use lock: if a concurrent refresh already claimed this token
+    // this UPDATE matches nothing (`rowCount === 0`) and no replacement is minted. Without it, one
     // presented token would hand out two live tokens.
     const claim = await client.query(
       `UPDATE refresh_tokens
@@ -123,6 +185,10 @@ export async function rotateRefreshToken(token: string, context: SessionRequestC
     );
 
     if (claim.rowCount === 0) return { outcome: "race" };
+
+    // One live session per account: retire every other token before the replacement is inserted, so
+    // exactly one survives and the new row is not caught by its own sweep.
+    await revokeAllRefreshTokens(record.user_id, SUPERSEDE_REASON, client);
 
     const replacement = await client.query<{ id: string; expires_at: Date }>(
       `INSERT INTO refresh_tokens (user_id, token_hash, device_info, user_agent, expires_at, last_used_at)
