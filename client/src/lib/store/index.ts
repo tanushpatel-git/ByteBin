@@ -1,11 +1,14 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { authReducer } from "./auth-slice";
+import { toastReducer } from "./toast-slice";
 import { pageTransitionReducer, navigateRegistered } from "./page-transition-slice";
+import { listenerMiddleware } from "./listeners";
 
 export function makeStore() {
   return configureStore({
     reducer: {
       auth: authReducer,
+      toast: toastReducer,
       pageTransition: pageTransitionReducer,
     },
     middleware: (getDefaultMiddleware) =>
@@ -17,7 +20,7 @@ export function makeStore() {
           ignoredActions: [navigateRegistered.type],
           ignoredPaths: ["pageTransition.navigate"],
         },
-      }),
+      }).prepend(listenerMiddleware.middleware),
   });
 }
 
