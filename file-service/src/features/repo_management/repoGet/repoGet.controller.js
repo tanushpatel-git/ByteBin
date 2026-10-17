@@ -1,4 +1,3 @@
-const mongoose = require("mongoose")
 const RepoDesign = require("../repoDesign.model")
 
 const getRepoByCommits = async (req, res) => {
@@ -125,7 +124,7 @@ const getAllRepos = async (req, res) => {
         }
 
         const [result] = await RepoDesign.aggregate([
-            { $match: { ownerId: new mongoose.Types.ObjectId(userId) } },
+            { $match: { ownerId: userId } },
             {
                 $facet: {
                     data: [
