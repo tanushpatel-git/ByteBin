@@ -180,21 +180,34 @@ describe("apiFetch token refresh", () => {
     expect(result.success).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
+
+  it("keeps the session when a refresh is rate limited", async () => {
+    setAuthSnapshot({ accessToken: "stale", user: USER });
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(mockResponse({ success: false }, 401))
+      .mockResolvedValueOnce(mockResponse({ success: false, message: "Too many attempts.", code: "rate_limited" }, 429))
+      .mockResolvedValueOnce(mockResponse({ success: false, message: "Not authenticated" }, 401));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await apiFetch("/api/blogs");
+
+    expect(result.success).toBe(false);
+    expect(getAccessToken()).toBe("stale");
+  });
 });
 
 describe("bootstrapSession", () => {
-  it("refreshes first and then asks the backend who the user is", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(mockResponse({ success: true, accessToken: "fresh", user: USER }))
-      .mockResolvedValueOnce(mockResponse({ success: true, user: USER }));
+  it("refreshes first and answers from the snapshot that refresh returned", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(mockResponse({ success: true, accessToken: "fresh", user: USER }));
     vi.stubGlobal("fetch", fetchMock);
 
     const user = await bootstrapSession();
 
+    // The refresh payload already carries the user, so bootstrapping must not spend a second trip.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/auth/refresh");
-    expect(fetchMock.mock.calls[1][0]).toBe("/api/auth/me");
-    expect(headersOf(fetchMock.mock.calls[1]).get("Authorization")).toBe("Bearer fresh");
     expect(user?.id).toBe("u1");
   });
 
