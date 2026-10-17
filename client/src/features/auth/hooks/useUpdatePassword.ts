@@ -1,27 +1,48 @@
 "use client";
 
-import { useState } from "react";
-import { useAppDispatch } from "@/lib/store/hooks";
-import { updatePasswordThunk } from "@/lib/store/auth-slice";
+import { useCallback, useMemo } from "react";
+import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
+import {
+  passwordUpdateReset,
+  selectPasswordMessage,
+  selectPasswordStatus,
+  updatePasswordThunk,
+} from "@/lib/store/auth-slice";
 
+export type PasswordUpdateResult = { success: true } | { success: false; message: string };
+
+/**
+ * Reads the password-change status from the store rather than local state. The store outlives the
+ * settings screen, so a request started before a route change is still reported as pending —
+ * and its eventual outcome as changed — when the panel mounts again. `useMemo` keeps the derived
+ * shape stable so consumers only re-render when the status actually moves.
+ */
 export function useUpdatePassword() {
-  const [pending, setPending] = useState(false);
   const dispatch = useAppDispatch();
+  const status = useAppSelector(selectPasswordStatus);
+  const message = useAppSelector(selectPasswordMessage);
 
-  async function updatePassword(
-    input: { currentPassword?: string; newPassword: string },
-  ): Promise<{ success: true } | { success: false; message: string }> {
-    if (pending) return { success: false, message: "Password is already being saved." };
+  const updatePassword = useCallback(
+    async (input: { currentPassword?: string; newPassword: string }): Promise<PasswordUpdateResult> => {
+      if (status === "pending") return { success: false, message: "Password is already being saved." };
 
-    setPending(true);
-
-    try {
       const result = await dispatch(updatePasswordThunk(input)).unwrap();
       return result.success ? { success: true } : { success: false, message: result.message };
-    } finally {
-      setPending(false);
-    }
-  }
+    },
+    [dispatch, status],
+  );
 
-  return { pending, updatePassword };
+  const reset = useCallback(() => dispatch(passwordUpdateReset()), [dispatch]);
+
+  return useMemo(
+    () => ({
+      status,
+      pending: status === "pending",
+      changed: status === "success",
+      error: status === "error" ? message : null,
+      updatePassword,
+      reset,
+    }),
+    [status, message, updatePassword, reset],
+  );
 }
