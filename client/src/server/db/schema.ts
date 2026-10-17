@@ -62,4 +62,21 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS refresh_tokens_user_id_idx ON refresh_tokens (user_id)`,
   // Serves both the "is this token still live" lookup and the expiry sweep.
   `CREATE INDEX IF NOT EXISTS refresh_tokens_expires_at_idx ON refresh_tokens (expires_at)`,
+
+  /**
+   * One row per repo a user creates. Postgres owns the identity (`id`), which the file service stores
+   * alongside the Mongo repo document as `projectId`. That shared key is what ties a repo back to its
+   * owning account across the two stores, and `repo_url` records the Mongo-side location so Postgres
+   * can resolve a project without a second query.
+   */
+  `CREATE TABLE IF NOT EXISTS projects (
+     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     user_id        uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     name           text        NOT NULL,
+     repo_url       text        NOT NULL DEFAULT '',
+     created_at     timestamptz NOT NULL DEFAULT now(),
+     updated_at     timestamptz NOT NULL DEFAULT now()
+   )`,
+
+  `CREATE INDEX IF NOT EXISTS projects_user_id_idx ON projects (user_id)`,
 ];
