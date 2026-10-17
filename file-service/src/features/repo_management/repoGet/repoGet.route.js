@@ -16,8 +16,8 @@ const { validateGetRepoByCommits, validateGetAllRepos } = require('./repoGet.mid
  *         required: true
  *         schema:
  *           type: string
- *         description: MongoDB ObjectId of the repo owner
- *         example: 507f1f77bcf86cd799439011
+ *         description: UUID of the repo owner (Postgres users.id)
+ *         example: 507f1f77-bcf8-46cd-8799-4390111e9d3a
  *     requestBody:
  *       required: true
  *       content:
@@ -87,8 +87,8 @@ router.put("/getRepoByCommits/:userId", validateGetRepoByCommits, getRepoByCommi
  *         required: true
  *         schema:
  *           type: string
- *         description: MongoDB ObjectId of the repo owner
- *         example: 507f1f77bcf86cd799439011
+ *         description: UUID of the repo owner (Postgres users.id)
+ *         example: 507f1f77-bcf8-46cd-8799-4390111e9d3a
  *       - in: query
  *         name: page
  *         schema:
