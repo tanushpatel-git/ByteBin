@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
 import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
 import { serverEnv } from "@/lib/env";
 import { SCHEMA_STATEMENTS } from "@/server/db/schema";
@@ -7,6 +8,8 @@ import { SCHEMA_STATEMENTS } from "@/server/db/schema";
 interface PoolCache {
   pool: Pool | null;
   migrated: Promise<void> | null;
+  /** Digest of the statements that last ran successfully, so an edit to the schema is noticed. */
+  schemaDigest: string | null;
 }
 
 declare global {
@@ -18,7 +21,7 @@ declare global {
  * open a fresh set of sockets until Postgres refuses them, so the same instance is reused and only
  * the migration promise is reset.
  */
-const cached: PoolCache = global.pgCache ?? { pool: null, migrated: null };
+const cached: PoolCache = global.pgCache ?? { pool: null, migrated: null, schemaDigest: null };
 
 if (!global.pgCache) {
   global.pgCache = cached;
@@ -34,13 +37,15 @@ function createPool(): Pool {
   });
 }
 
-async function migrate(pool: Pool): Promise<void> {
+async function migrate(pool: Pool, digest: string): Promise<void> {
   const client = await pool.connect();
 
   try {
     await client.query("BEGIN");
     for (const statement of SCHEMA_STATEMENTS) await client.query(statement);
     await client.query("COMMIT");
+    // Only recorded after a clean commit, so a failed run is retried on the next call.
+    cached.schemaDigest = digest;
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -52,6 +57,10 @@ async function migrate(pool: Pool): Promise<void> {
 /**
  * Returns a ready pool, creating and migrating it on first use. Safe to await on every call — the
  * pool and the migration are each memoised, and concurrent callers share the same promise.
+ *
+ * Because `SCHEMA_STATEMENTS` can grow while the process is alive (dev hot reload keeps the pool
+ * around), the statements are fingerprinted: adding one re-runs the migration instead of leaving the
+ * new table missing until someone restarts the server.
  */
 export async function connectDb(): Promise<Pool> {
   if (!cached.pool) {
@@ -59,8 +68,10 @@ export async function connectDb(): Promise<Pool> {
     cached.pool.on("error", (error) => console.error("Unexpected Postgres pool error", error));
   }
 
-  if (!cached.migrated) {
-    cached.migrated = migrate(cached.pool).catch((error) => {
+  const digest = createHash("sha256").update(SCHEMA_STATEMENTS.join("\n")).digest("hex");
+
+  if (cached.schemaDigest !== digest) {
+    cached.migrated = migrate(cached.pool, digest).catch((error) => {
       // Let the next request retry rather than caching a failed migration for the process lifetime.
       cached.migrated = null;
       throw error;
