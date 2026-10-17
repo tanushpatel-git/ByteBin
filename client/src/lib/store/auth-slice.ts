@@ -15,12 +15,30 @@ export type AuthResult = { success: true; user: SessionUser } | { success: false
  * and never enters Redux, so it stays out of devtools and out of any serialised state. The slice
  * mirrors the user for rendering only — the backend re-checks the token on every request.
  */
+/**
+ * Password updates can outlive the screen that started them: the user may change route while the
+ * request is still in flight. Keeping the status in Redux (which sits above the router) means a
+ * remounted settings panel can still render "Saving…" and, once the request lands, "Password
+ * changed" — instead of falling back to a fresh idle button that lies about the work in progress.
+ */
+export type PasswordUpdateStatus = "idle" | "pending" | "success" | "error";
+
+type PasswordUpdateState = {
+  status: PasswordUpdateStatus;
+  message: string | null;
+};
+
 type AuthState = {
   user: SessionUser | null;
   ready: boolean;
+  password: PasswordUpdateState;
 };
 
-const initialState: AuthState = { user: null, ready: false };
+const initialState: AuthState = {
+  user: null,
+  ready: false,
+  password: { status: "idle", message: null },
+};
 
 function adopt(user: SessionUser, accessToken: string): AuthResult {
   setAuthSnapshot({ accessToken, user });
@@ -140,6 +158,12 @@ export const authSlice = createSlice({
     sessionSnapshotChanged(state, action: PayloadAction<AuthSnapshot>) {
       state.user = action.payload?.user ?? null;
     },
+    /** Called when the user starts editing again, so a past result stops being announced. */
+    passwordUpdateReset(state) {
+      if (state.password.status !== "idle") {
+        state.password = { status: "idle", message: null };
+      }
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -149,11 +173,27 @@ export const authSlice = createSlice({
       })
       .addCase(bootstrapSessionThunk.rejected, (state) => {
         state.ready = true;
+      })
+      // The thunk is owned by the store, not the component, so these transitions land even after
+      // the settings panel has unmounted.
+      .addCase(updatePasswordThunk.pending, (state) => {
+        state.password = { status: "pending", message: null };
+      })
+      .addCase(updatePasswordThunk.fulfilled, (state, action) => {
+        state.password = action.payload.success
+          ? { status: "success", message: null }
+          : { status: "error", message: action.payload.message };
+      })
+      .addCase(updatePasswordThunk.rejected, (state) => {
+        state.password = {
+          status: "error",
+          message: "We couldn’t update your password. Check your connection and try again.",
+        };
       });
   },
 });
 
-export const { sessionSnapshotChanged } = authSlice.actions;
+export const { sessionSnapshotChanged, passwordUpdateReset } = authSlice.actions;
 
 export const authReducer = authSlice.reducer;
 
@@ -161,3 +201,7 @@ export const selectAuthUser = (state: { auth: AuthState }) => state.auth.user;
 
 /** False until the bootstrap settles, so chrome can hold off claiming the visitor is a guest. */
 export const selectAuthReady = (state: { auth: AuthState }) => state.auth.ready;
+
+export const selectPasswordStatus = (state: { auth: AuthState }) => state.auth.password.status;
+
+export const selectPasswordMessage = (state: { auth: AuthState }) => state.auth.password.message;
