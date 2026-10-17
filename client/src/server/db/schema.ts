@@ -64,19 +64,60 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS refresh_tokens_expires_at_idx ON refresh_tokens (expires_at)`,
 
   /**
+   * One row per `byte login`. Unlike `refresh_tokens`, a CLI token is never rotated: the same token
+   * stays valid for as long as it keeps being used, with `expires_at` sliding forward seven days on
+   * every refresh. Rotation is exactly what broke the CLI's cookie flow — a missed or raced
+   * Set-Cookie left the stored copy invalid, reuse-detection revoked the account, and signing in on
+   * the web superseded the CLI outright. A separate table gives CLI sessions their own lifecycle:
+   * they survive web logins, cannot be replayed-and-detected, and are pruned by
+   * `pruneExpiredCliTokens()` on issue.
+   */
+  `CREATE TABLE IF NOT EXISTS cli_tokens (
+     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     user_id       uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     token_hash    text        NOT NULL,
+     device_info   text        NOT NULL DEFAULT 'Unknown device',
+     user_agent    text        NOT NULL DEFAULT '',
+     expires_at    timestamptz NOT NULL,
+     last_used_at  timestamptz,
+     revoked_at    timestamptz,
+     revoke_reason text,
+     created_at    timestamptz NOT NULL DEFAULT now(),
+     updated_at    timestamptz NOT NULL DEFAULT now()
+   )`,
+
+  `CREATE UNIQUE INDEX IF NOT EXISTS cli_tokens_token_hash_key ON cli_tokens (token_hash)`,
+  `CREATE INDEX IF NOT EXISTS cli_tokens_user_id_idx ON cli_tokens (user_id)`,
+  `CREATE INDEX IF NOT EXISTS cli_tokens_expires_at_idx ON cli_tokens (expires_at)`,
+
+  /**
    * One row per repo a user creates. Postgres owns the identity (`id`), which the file service stores
    * alongside the Mongo repo document as `projectId`. That shared key is what ties a repo back to its
-   * owning account across the two stores, and `repo_url` records the Mongo-side location so Postgres
-   * can resolve a project without a second query.
+   * owning account across the two stores. `repo_url` records the Mongo-side location and `title_code`
+   * the shareable code id (e.g. `Bytebin/project-alpha/src`) the user copies into `byte push`, so
+   * Postgres can resolve a project without a second query.
+   *
+   * `sub_repo` mirrors the sub repo names held in the Mongo document's `collections_files`, so the
+   * project row is a faithful index of what the main repo currently contains: `NULL` (or empty) when
+   * there are none, `{Sliding Window, Sub Array}` when there are. It is kept in step by the create and
+   * delete routes and self-healed from Mongo on list, so a sub removed out-of-band still disappears
+   * here. The sub code ids themselves are derived (`Bytebin/<main>/<sub>`), never stored.
    */
   `CREATE TABLE IF NOT EXISTS projects (
      id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
      user_id        uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
      name           text        NOT NULL,
      repo_url       text        NOT NULL DEFAULT '',
+     title_code     text        NOT NULL DEFAULT '',
+     sub_repo       text[],
      created_at     timestamptz NOT NULL DEFAULT now(),
      updated_at     timestamptz NOT NULL DEFAULT now()
    )`,
+
+  // `CREATE TABLE IF NOT EXISTS` above skips databases that already have `projects`, so these columns
+  // are also added directly — idempotent, and what lets an existing deployment pick them up.
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS title_code text NOT NULL DEFAULT ''`,
+  `ALTER TABLE projects ADD COLUMN IF NOT EXISTS sub_repo text[]`,
 
   `CREATE INDEX IF NOT EXISTS projects_user_id_idx ON projects (user_id)`,
 ];

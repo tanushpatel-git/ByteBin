@@ -5,43 +5,30 @@ const deleteRepo = async (req, res) => {
         const { userId, mainFileName, subFileName } = req.body
 
         if (subFileName) {
-            const subFilter = {
-                ownerId: userId,
-                main_url: mainFileName,
-                'collections_files.sub_url': subFileName,
-            }
-
-            const result = await RepoDesign.bulkWrite([
+            // Only ever pull the one sub, and never drop the document here. The main repo still
+            // exists as far as the user is concerned, even when it has no pushed code and this was
+            // its last sub — the document lives until the main repo itself is deleted. Deleting a
+            // sub must leave the main repo (and its code id) intact.
+            const updated = await RepoDesign.findOneAndUpdate(
                 {
-                    deleteOne: {
-                        filter: { ...subFilter, collections_files: { $size: 1 } }
-                    }
+                    ownerId: userId,
+                    main_url: mainFileName,
+                    'collections_files.sub_url': subFileName,
                 },
-                {
-                    updateOne: {
-                        filter: subFilter,
-                        update: { $pull: { collections_files: { sub_url: subFileName } } }
-                    }
-                }
-            ])
+                { $pull: { collections_files: { sub_url: subFileName } } },
+                { new: true }
+            )
 
-            if (result.deletedCount === 1) {
-                return res.status(200).json({
-                    success: true,
-                    message: `Repo '${mainFileName}' deleted successfully`
+            if (!updated) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Repo or sub file not found"
                 })
             }
 
-            if (result.modifiedCount === 1) {
-                return res.status(200).json({
-                    success: true,
-                    message: `Sub file '${subFileName}' deleted successfully`
-                })
-            }
-
-            return res.status(404).json({
-                success: false,
-                message: "Repo or sub file not found"
+            return res.status(200).json({
+                success: true,
+                message: `Sub file '${subFileName}' deleted successfully`
             })
         }
 

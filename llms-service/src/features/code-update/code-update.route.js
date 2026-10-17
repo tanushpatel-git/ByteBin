@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { executeUpdate } = require('./code-update.controller');
 const { validateUpdate } = require('./code-update.middleware');
+const authMiddleware = require('../../lib/auth.middleware');
 
 /**
  * @openapi
@@ -9,7 +10,9 @@ const { validateUpdate } = require('./code-update.middleware');
  *   put:
  *     tags: [Code]
  *     summary: Update code in a repo
- *     description: Updates files, cwd, commitMessage, or prDescription on a repo (or sub file). If files are provided and no commitMessage/prDescription is supplied, they are generated via LLM.
+ *     description: Updates files, cwd, commitMessage, or prDescription on a repo (or sub file). If files are provided and no commitMessage/prDescription is supplied, they are generated via LLM. The repo owner is taken from the verified access token.
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -21,19 +24,19 @@ const { validateUpdate } = require('./code-update.middleware');
  *             properties:
  *               userId:
  *                 type: string
- *                 description: MongoDB ObjectId of the repo owner (alternative to id)
- *                 example: 507f1f77bcf86cd799439011
+ *                 description: Legacy fallback owner id (Postgres UUID). Ignored when a valid access token is presented.
+ *                 example: 550e8400-e29b-41d4-a716-446655440000
  *               id:
  *                 type: string
- *                 description: MongoDB ObjectId of the repo owner (alternative to userId)
+ *                 description: Legacy fallback owner id (alternative to userId). Ignored when a valid access token is presented.
  *               mainFileName:
  *                 type: string
  *                 description: Name of the main repo/file
- *                 example: project-alpha
+ *                 example: Array
  *               subFileName:
  *                 type: string
  *                 description: Name of the sub file to update (optional)
- *                 example: src
+ *                 example: Sliding Window
  *               files:
  *                 type: object
  *                 additionalProperties:
@@ -42,7 +45,7 @@ const { validateUpdate } = require('./code-update.middleware');
  *               cwd:
  *                 type: string
  *                 description: Working directory
- *                 example: /repos/Bytebin/project-alpha
+ *                 example: /repos/Bytebin/Array
  *               commitMessage:
  *                 type: string
  *                 description: Commit message (generated via LLM if omitted and files provided)
@@ -73,11 +76,13 @@ const { validateUpdate } = require('./code-update.middleware');
  *                       type: integer
  *       400:
  *         description: Validation failed (missing user id, mainFileName, files, or nothing to update)
+ *       401:
+ *         description: Not authenticated, or invalid/expired access token
  *       404:
  *         description: Repo or sub file not found
  *       500:
  *         description: Internal Server Error
  */
-router.put('/execute', validateUpdate, executeUpdate);
+router.put('/execute', authMiddleware, validateUpdate, executeUpdate);
 
 module.exports = router;

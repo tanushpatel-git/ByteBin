@@ -3,8 +3,10 @@ const RepoDesign = require('../../model/repoDesign.model');
 
 const executePush = async (req, res) => {
   try {
-    const { userId, id, files, cwd, mainFileName: main, subFileName: sub } = req.body;
-    const ownerId = userId || id;
+    const { id, files, cwd, mainFileName: main, subFileName: sub } = req.body;
+
+    // Prefer the verified token's userId; the body id is only a legacy fallback.
+    const ownerId = req.user?.userId || id;
     const mainFileName = main ?? (cwd ? cwd.split('/')[1] : '');
     const subFileName = sub ?? undefined;
 

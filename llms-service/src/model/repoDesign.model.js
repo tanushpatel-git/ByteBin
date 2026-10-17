@@ -29,9 +29,10 @@ const fileModel = new mongoose.Schema({
 const RepoDesignModel = new mongoose.Schema(
   {
     ownerId: {
-      type: mongoose.Schema.Types.ObjectId,
+      // Postgres user id (UUID). Stored as a string; repos no longer reference a Mongo User.
+      // This must match the file-service model, which reads/writes the same collection.
+      type: String,
       required: true,
-      ref: 'User',
     },
     name: {
       type: String,
