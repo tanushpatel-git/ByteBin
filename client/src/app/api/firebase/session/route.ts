@@ -3,12 +3,17 @@ import { attachFirebaseIdentity, createUser, findUserByEmail, toSessionUser } fr
 import { clearRefreshCookie, setRefreshCookie } from "@/server/auth/session";
 import { startSession } from "@/server/auth/start-session";
 import { readRefreshCookie, sessionPayload } from "@/server/auth/request";
+import { clientIp, enforceRateLimit } from "@/server/auth/rate-limit";
 import { verifyFirebaseIdToken } from "@/lib/firebase/verify";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
 
 export async function POST(req: NextRequest) {
   try {
+    // Screen the IP before the token verification and any account lookup.
+    const ipLimited = await enforceRateLimit("firebase", [{ dimension: "ip", value: clientIp(req) }]);
+    if (ipLimited) return ipLimited;
+
     const { idToken, role }: { idToken?: string; role?: string } = await req.json();
     const existingRefresh = readRefreshCookie(req);
     if (existingRefresh) {
