@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import PageTransition from "@/components/providers/PageTransition";
 import SmoothScroll from "@/components/providers/SmoothScroll";
+import { ToastContainer } from "@/components/ui/ToastContainer";
 import { StoreProvider } from "@/lib/store/provider";
+import { QueryProvider } from "@/lib/query/provider";
+import PageTransition from "@/components/providers/PageTransition"
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -24,9 +26,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <StoreProvider>
-          <SmoothScroll>
-            <PageTransition>{children}</PageTransition>
-          </SmoothScroll>
+          <QueryProvider>
+            <SmoothScroll>
+              <PageTransition>
+              {children}
+              </PageTransition>
+            </SmoothScroll>
+            <ToastContainer />
+          </QueryProvider>
         </StoreProvider>
       </body>
     </html>
