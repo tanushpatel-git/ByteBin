@@ -358,7 +358,12 @@
  *             properties:
  *               userId:
  *                 type: string
- *                 example: 507f1f77bcf86cd799439011
+ *                 description: UUID of the repo owner (Postgres users.id)
+ *                 example: 507f1f77-bcf8-46cd-8799-4390111e9d3a
+ *               projectId:
+ *                 type: string
+ *                 description: Postgres projects.id minted for this repo. Stored on the Mongo document so both stores can be joined on it.
+ *                 example: 3f2504e0-4f89-11d3-9a0c-0305e82c3301
  *               mainFileName:
  *                 type: string
  *                 example: project-alpha
@@ -392,8 +397,8 @@
  *         required: true
  *         schema:
  *           type: string
- *         description: MongoDB ObjectId of the repo owner
- *         example: 507f1f77bcf86cd799439011
+ *         description: UUID of the repo owner (Postgres users.id)
+ *         example: 507f1f77-bcf8-46cd-8799-4390111e9d3a
  *     requestBody:
  *       required: true
  *       content:
@@ -428,8 +433,8 @@
  *         required: true
  *         schema:
  *           type: string
- *         description: MongoDB ObjectId of the repo owner
- *         example: 507f1f77bcf86cd799439011
+ *         description: UUID of the repo owner (Postgres users.id)
+ *         example: 507f1f77-bcf8-46cd-8799-4390111e9d3a
  *       - in: query
  *         name: page
  *         schema:
