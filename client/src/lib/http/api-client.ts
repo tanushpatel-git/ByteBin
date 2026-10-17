@@ -82,6 +82,10 @@ async function performRefresh(attempt = 0): Promise<string | null> {
       // the replacement token, so one more attempt lands on a fresh one instead of failing the user.
       if (payload?.code === "refresh_retry" && attempt < 1) return await performRefresh(attempt + 1);
 
+      // Throttled, not rejected. Keep the current token so a later request can retry the refresh
+      // instead of forcing a sign-out for what is only a transient 429.
+      if (payload?.code === "rate_limited") return getAccessToken();
+
       setAuthSnapshot(null);
       return null;
     }
