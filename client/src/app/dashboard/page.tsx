@@ -1,5 +1,5 @@
-import Dashboard from "@/features/dashboard/components/Dashboard";
+import { DashboardHome } from "@/features/dashboard/components/DashboardHome";
 
 export default function DashboardPage() {
-  return <Dashboard />;
+  return <DashboardHome />;
 }
