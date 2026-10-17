@@ -4,6 +4,7 @@ import { rotateRefreshToken } from "@/server/auth/refresh-tokens";
 import { clearRefreshCookie, setRefreshCookie } from "@/server/auth/session";
 import { getSessionUserById } from "@/server/auth/get-session-user";
 import { describeRequest, readRefreshCookie, serverError, sessionPayload } from "@/server/auth/request";
+import { clientIp, enforceRateLimit } from "@/server/auth/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,10 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
+    // Token grinding is cheap to attempt, so cap it per IP before any cookie or database work.
+    const ipLimited = await enforceRateLimit("refresh", [{ dimension: "ip", value: clientIp(req) }]);
+    if (ipLimited) return ipLimited;
+
     const presented = readRefreshCookie(req);
 
     if (!presented) {
@@ -39,6 +44,16 @@ export async function POST(req: NextRequest) {
     if (result.outcome === "reused") {
       const response = NextResponse.json(
         { success: false, message: "Your session was ended for security reasons.", code: "token_reused" },
+        { status: 401 },
+      );
+      return clearRefreshCookie(response);
+    }
+
+    if (result.outcome === "superseded") {
+      // Another device signed in or refreshed first; only one session per account is live, so this
+      // older one is retired without disturbing the new one.
+      const response = NextResponse.json(
+        { success: false, message: "Your account was signed in on another device. Please sign in again.", code: "session_superseded" },
         { status: 401 },
       );
       return clearRefreshCookie(response);
