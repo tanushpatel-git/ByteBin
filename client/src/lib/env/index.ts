@@ -8,6 +8,15 @@ function readOptional(name: string) {
   return process.env[name] ?? "";
 }
 
+/** Positive integer override with a fallback, so a malformed rate-limit value can never zero a guard. */
+function readInt(name: string, fallback: number) {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+
+  const value = Number.parseInt(raw, 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
 /**
  * Server-only secrets. Importing this module from a client component throws at runtime.
  */
@@ -23,6 +32,33 @@ export const serverEnv = {
   },
   get UPSTASH_REDIS_REST_TOKEN() {
     return readOptional("UPSTASH_REDIS_REST_TOKEN");
+  },
+  /** API gateway origin used for server-to-server calls (repo service, etc.). */
+  get BACKEND_URL() {
+    return readOptional("BACKEND_URL") || readOptional("NEXT_PUBLIC_BACKEND_URL");
+  },
+  /** Emergency switch: when `"true"`, every token bucket allows the request unconditionally. */
+  get RATE_LIMIT_DISABLED() {
+    return readOptional("RATE_LIMIT_DISABLED") === "true";
+  },
+  // Token-bucket capacities (requests per window). See `@/server/auth/rate-limit` for the windows.
+  get RATE_LIMIT_LOGIN_IP() {
+    return readInt("RATE_LIMIT_LOGIN_IP", 10);
+  },
+  get RATE_LIMIT_LOGIN_EMAIL() {
+    return readInt("RATE_LIMIT_LOGIN_EMAIL", 10);
+  },
+  get RATE_LIMIT_REGISTER_IP() {
+    return readInt("RATE_LIMIT_REGISTER_IP", 5);
+  },
+  get RATE_LIMIT_REGISTER_EMAIL() {
+    return readInt("RATE_LIMIT_REGISTER_EMAIL", 5);
+  },
+  get RATE_LIMIT_REFRESH_IP() {
+    return readInt("RATE_LIMIT_REFRESH_IP", 60);
+  },
+  get RATE_LIMIT_FIREBASE_IP() {
+    return readInt("RATE_LIMIT_FIREBASE_IP", 20);
   },
 };
 
