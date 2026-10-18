@@ -61,6 +61,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       <div className={styles.app}>
         <DashboardHeader
           name={user?.name || "Amaan"}
+          email={user?.email}
           avatarData={avatarData}
           notificationsEnabled={notificationsEnabled}
           onNotificationsClick={() => setNotice(notificationsEnabled ? "Notification alerts are on. Manage them in Settings." : "Notification alerts are off. Manage them in Settings.")}
