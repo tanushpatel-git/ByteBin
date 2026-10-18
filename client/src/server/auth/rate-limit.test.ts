@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clientIp, consumeRateLimit, enforceRateLimit, rateLimitedResponse } from "./rate-limit";
 import { resetMemoryBuckets } from "@/server/cache/token-bucket";
 
-const OVERRIDE_KEYS = ["RATE_LIMIT_DISABLED", "RATE_LIMIT_LOGIN_EMAIL"] as const;
+const OVERRIDE_KEYS = ["RATE_LIMIT_DISABLED", "RATE_LIMIT_LOGIN_EMAIL", "RATE_LIMIT_REQUIRE_SHARED_STORE"] as const;
 const saved: Record<string, string | undefined> = {};
 
 beforeEach(() => {
@@ -50,6 +50,12 @@ describe("consumeRateLimit (in-memory fallback)", () => {
 
     expect((await consumeRateLimit("k", rule)).allowed).toBe(true);
     expect((await consumeRateLimit("k", rule)).allowed).toBe(true);
+  });
+
+  it("throws instead of degrading per-instance when a shared store is required but absent", async () => {
+    process.env.RATE_LIMIT_REQUIRE_SHARED_STORE = "true";
+
+    await expect(consumeRateLimit("k", { capacity: 1, windowMs: 60_000 })).rejects.toThrow(/shared store/i);
   });
 });
 
