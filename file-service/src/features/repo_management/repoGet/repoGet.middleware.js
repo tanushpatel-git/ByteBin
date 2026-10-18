@@ -28,6 +28,26 @@ const validateGetRepoByCommits = (req, res, next) => {
     next()
 }
 
+const validateGetRepoByProjectId = (req, res, next) => {
+    const { projectId } = req.params
+
+    if (!projectId) {
+        return res.status(400).json({
+            success: false,
+            message: "Project id is required"
+        })
+    }
+
+    if (!isValidUserId(projectId)) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid project id"
+        })
+    }
+
+    next()
+}
+
 const validateGetAllRepos = (req, res, next) => {
     const { userId } = req.params
 
@@ -48,4 +68,4 @@ const validateGetAllRepos = (req, res, next) => {
     next()
 }
 
-module.exports = { validateGetRepoByCommits, validateGetAllRepos }
+module.exports = { validateGetRepoByProjectId, validateGetRepoByCommits, validateGetAllRepos }
