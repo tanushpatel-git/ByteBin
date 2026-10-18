@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import { Check, ChevronDown, Copy, FolderGit2, LoaderCircle, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Copy, Eye, FolderGit2, LoaderCircle, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useToast } from "@/lib/store/useToast";
 import { type LibraryRepo, type LibrarySubFile } from "../api/repo";
@@ -392,7 +392,18 @@ export function LibraryPanel() {
                     <ChevronDown size={15} className={`${styles.chevron}${isOpen ? ` ${styles.chevronOpen}` : ""}`} />
                   </button>
                   <div className={styles.itemMeta}>
-                    <CopyButton value={shellCodeId(repo.codeId)} label="code id" />
+                    {repo.hasCode ? (
+                      <button
+                        type="button"
+                        className={styles.iconButton}
+                        title="View code"
+                        aria-label="View code"
+                      >
+                        <Eye size={14} />
+                      </button>
+                    ) : (
+                      <CopyButton value={shellCodeId(repo.codeId)} label="code id" />
+                    )}
                     <button
                       type="button"
                       className={styles.iconButton}
@@ -426,10 +437,21 @@ export function LibraryPanel() {
                           <div className={styles.subHead}>
                             <span className={styles.subName}>{sub.name}</span>
                             <span className={styles.subMeta}>
-                              <span className={styles.subCode}>
-                                <code>{shellCodeId(sub.codeId)}</code>
+                            <span className={styles.subCode}>
+                              <code>{shellCodeId(sub.codeId)}</code>
+                              {sub.hasCode ? (
+                                <button
+                                  type="button"
+                                  className={styles.iconButton}
+                                  title="View code"
+                                  aria-label="View code"
+                                >
+                                  <Eye size={13} />
+                                </button>
+                              ) : (
                                 <CopyButton value={shellCodeId(sub.codeId)} label="sub code id" />
-                              </span>
+                              )}
+                            </span>
                               <button
                                 type="button"
                                 className={styles.iconButton}
