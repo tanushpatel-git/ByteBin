@@ -47,8 +47,30 @@ const getRepoByCommits = async (req, res) => {
     }
 };
 
-const getAllRepos = async (req, res) => {
+const getRepoByProjectId = async (req, res) => {
     try {
+        const { projectId } = req.params;
+
+        const upstream = await axios.get(
+            `${FILE_SERVICE_URL}/api/repo/getRepoByProjectId/${projectId}`,
+            {
+                validateStatus: () => true,
+            }
+        );
+
+        return res.status(upstream.status).json(upstream.data);
+    } catch (error) {
+        console.error("Repo get by project id proxy error:", error.response ? error.response.data : error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error",
+        });
+    }
+};
+
+const getAllRepos = async (req, res) => {
+  try {
         const { userId } = req.params;
 
         const upstream = await axios.get(
@@ -93,6 +115,7 @@ const deleteRepo = async (req, res) => {
 
 module.exports = {
     createRepo,
+    getRepoByProjectId,
     getRepoByCommits,
     getAllRepos,
     deleteRepo,
