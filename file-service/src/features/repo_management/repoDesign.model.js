@@ -74,6 +74,9 @@ const RepoDesignModel = new mongoose.Schema({
 }, { timestamps: true })
 
 RepoDesignModel.index({ ownerId: 1, main_url: 1 }, { unique: true })
+// The code viewer reads a repo by its Postgres project id; without this index every open is a
+// collection scan.
+RepoDesignModel.index({ projectId: 1 })
 
 const RepoDesign = mongoose.model('RepoDesign', RepoDesignModel)
 module.exports = RepoDesign
