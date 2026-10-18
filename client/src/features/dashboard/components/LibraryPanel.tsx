@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
+import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Copy, Eye, FolderGit2, LoaderCircle, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useToast } from "@/lib/store/useToast";
@@ -150,6 +151,7 @@ function CopyButton({ value, label, showLabel = false }: { value: string; label:
 
 export function LibraryPanel() {
   const reduceMotion = useReducedMotion();
+  const router = useRouter();
   const toast = useToast();
   const { pending, create } = useCreateRepo();
   const { pending: deleting, remove } = useDeleteRepo();
@@ -331,6 +333,12 @@ export function LibraryPanel() {
     toast.show(response.message || `Deleted sub repo “${sub.name}”.`, "success");
   }
 
+  /** Opens the full-screen code viewer for a repo, preselecting the sub repo the eye was clicked on. */
+  function viewCode(repo: LibraryRepo, sub?: LibrarySubFile) {
+    const suffix = sub ? `?sub=${encodeURIComponent(sub.name)}` : "";
+    router.push(`/code/${repo.id}${suffix}`);
+  }
+
   const repoCount = repos?.length ?? null;
   const query = search.trim().toLowerCase();
   const filtered: LibraryRepo[] = (repos ?? []).filter(
@@ -397,7 +405,8 @@ export function LibraryPanel() {
                         type="button"
                         className={styles.iconButton}
                         title="View code"
-                        aria-label="View code"
+                        aria-label={`View code for ${repo.name}`}
+                        onClick={() => viewCode(repo)}
                       >
                         <Eye size={14} />
                       </button>
@@ -444,7 +453,8 @@ export function LibraryPanel() {
                                   type="button"
                                   className={styles.iconButton}
                                   title="View code"
-                                  aria-label="View code"
+                                  aria-label={`View code for ${sub.name}`}
+                                  onClick={() => viewCode(repo, sub)}
                                 >
                                   <Eye size={13} />
                                 </button>
