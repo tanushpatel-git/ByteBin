@@ -1,5 +1,38 @@
 const RepoDesign = require("../repoDesign.model")
 
+/**
+ * One repo document by its Postgres project id. The code viewer reads a repo by the same shared key
+ * that links the two stores, and gets the whole document (main `files` plus every sub's `files`), so
+ * the viewer can show the main repo and all of its sub repos without a second round trip.
+ */
+const getRepoByProjectId = async (req, res) => {
+    try {
+        const { projectId } = req.params
+
+        const repo = await RepoDesign.findOne({ projectId }).lean()
+
+        if (!repo) {
+            return res.status(404).json({
+                success: false,
+                message: "Repo not found"
+            })
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Repo fetched successfully",
+            data: repo
+        })
+    } catch (error) {
+        console.error("Repo get by project id error:", error.message)
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal Server Error"
+        })
+    }
+}
+
 const getRepoByCommits = async (req, res) => {
     try {
         const { userId } = req.params
@@ -164,4 +197,4 @@ const getAllRepos = async (req, res) => {
     }
 }
 
-module.exports = { getRepoByCommits, getAllRepos }
+module.exports = { getRepoByProjectId, getRepoByCommits, getAllRepos }
