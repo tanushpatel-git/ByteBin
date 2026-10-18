@@ -1,7 +1,46 @@
 const express = require('express')
 const router = express.Router()
-const { getRepoByCommits, getAllRepos } = require('./repoGet.controller')
-const { validateGetRepoByCommits, validateGetAllRepos } = require('./repoGet.middleware')
+const { getRepoByProjectId, getRepoByCommits, getAllRepos } = require('./repoGet.controller')
+const { validateGetRepoByProjectId, validateGetRepoByCommits, validateGetAllRepos } = require('./repoGet.middleware')
+
+/**
+ * @openapi
+ * /api/repo/getRepoByProjectId/{projectId}:
+ *   get:
+ *     tags: [Repo Management]
+ *     summary: Get one repo (main + subs with files) by its project id
+ *     description: Fetches a single repo document by the Postgres projects.id it is linked to. Returns the whole document, including the main repo `files` and every sub repo in `collections_files` with its own `files`. Used by the code viewer.
+ *     parameters:
+ *       - in: path
+ *         name: projectId
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: UUID of the repo's Postgres project row (projects.id)
+ *         example: 507f1f77-bcf8-46cd-8799-4390111e9d3a
+ *     responses:
+ *       200:
+ *         description: Repo fetched successfully
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                   example: true
+ *                 message:
+ *                   type: string
+ *                 data:
+ *                   type: object
+ *       400:
+ *         description: Validation failed (missing or invalid projectId)
+ *       404:
+ *         description: Repo not found
+ *       500:
+ *         description: Internal Server Error
+ */
+router.get("/getRepoByProjectId/:projectId", validateGetRepoByProjectId, getRepoByProjectId)
 
 /**
  * @openapi
