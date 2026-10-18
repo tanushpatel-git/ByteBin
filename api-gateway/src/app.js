@@ -4,11 +4,16 @@ const swaggerUi = require('swagger-ui-express')
 const swaggerSpec = require('./lib/swagger')
 const codePush = require('./features/code-push/code-push.route')
 const codeUpdate = require('./features/code-update/code-update.route')
+const ragRoutes = require('./features/rag/rag.route')
 const repoRoutes = require('./features/repo/repo.routes')
 const blogRoutes = require("./features/blog/blog.routes");
 const commentRoutes = require("./features/comments/comment.routes");
 const app = express()
 const cookieParser = require('cookie-parser')
+
+// A code push replaces a repo's whole file set, which is far larger than Express's 100kb default.
+// Without this the gateway rejects large pushes with a 413 before they ever reach llms-service.
+const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT || '10mb'
 
 app.use(cookieParser());
 
@@ -22,12 +27,13 @@ app.use(cors({
 
 
 // json middleware
-app.use(express.json())
-app.use(express.urlencoded({ extended: true }))
+app.use(express.json({ limit: JSON_BODY_LIMIT }))
+app.use(express.urlencoded({ extended: true, limit: JSON_BODY_LIMIT }))
 
 // routers
 app.use('/api/push', codePush);
 app.use('/api/update', codeUpdate);
+app.use('/api/rag', ragRoutes);
 app.use('/api/repo', repoRoutes);
 app.use("/api/blogs", blogRoutes);
 app.use("/api/comments", commentRoutes);
