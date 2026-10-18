@@ -5,8 +5,9 @@ import { listProjectsForUser } from "@/server/db/project.repository";
 
 export const dynamic = "force-dynamic";
 
-const MONGO_PAGE_SIZE = 100;
-const MONGO_MAX_PAGES = 20;
+const MONGO_PAGE_SIZE = 50;
+const MONGO_MAX_PAGES = 10;
+const MONGO_CONCURRENCY = 3;
 
 type MongoSubLite = {
   sub_url?: string;
@@ -26,35 +27,70 @@ type MongoLiteResult = {
   complete: boolean;
 };
 
-type MongoListLite = { data?: MongoRepoLite[]; pagination?: { hasNextPage?: boolean } } | null;
+type MongoListLite = { data?: MongoRepoLite[]; pagination?: { hasNextPage?: boolean; totalPages?: number } } | null;
 
 async function fetchMongoLite(userId: string): Promise<MongoLiteResult> {
   const byMainUrl = new Map<string, MongoRepoLite>();
 
-  for (let page = 1; page <= MONGO_MAX_PAGES; page++) {
-    let payload: MongoListLite = null;
+  // Fetch first page to discover pagination; then fetch remaining pages with bounded concurrency.
+  let firstPayload: MongoListLite = null;
 
-    try {
-      const response = await fetch(
-        `${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=${page}&limit=${MONGO_PAGE_SIZE}`,
-        { cache: "no-store" },
-      );
-      if (!response.ok) return { byMainUrl, ok: false, complete: false };
-      payload = (await response.json().catch(() => null)) as MongoListLite;
-    } catch {
-      return { byMainUrl, ok: false, complete: false };
-    }
-
-    if (!payload) return { byMainUrl, ok: false, complete: false };
-
-    for (const repo of payload.data ?? []) {
-      if (repo.main_url) byMainUrl.set(repo.main_url, repo);
-    }
-
-    if (!payload.pagination?.hasNextPage) return { byMainUrl, ok: true, complete: true };
+  try {
+    const response = await fetch(
+      `${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=1&limit=${MONGO_PAGE_SIZE}`,
+      { cache: "no-store" },
+    );
+    if (!response.ok) return { byMainUrl, ok: false, complete: false };
+    firstPayload = (await response.json().catch(() => null)) as MongoListLite;
+  } catch {
+    return { byMainUrl, ok: false, complete: false };
   }
 
-  return { byMainUrl, ok: true, complete: false };
+  if (!firstPayload) return { byMainUrl, ok: false, complete: false };
+
+  for (const repo of firstPayload.data ?? []) {
+    if (repo.main_url) byMainUrl.set(repo.main_url, repo);
+  }
+
+  const totalPages = firstPayload.pagination?.totalPages ?? 1;
+  const hasNext = Boolean(firstPayload.pagination?.hasNextPage);
+  if (!hasNext) return { byMainUrl, ok: true, complete: true };
+
+  const pagesToFetch: number[] = [];
+  const upperBound = Math.min(totalPages, MONGO_MAX_PAGES);
+  for (let page = 2; page <= upperBound; page++) {
+    pagesToFetch.push(page);
+  }
+
+  let i = 0;
+  while (i < pagesToFetch.length) {
+    const batch = pagesToFetch.slice(i, i + MONGO_CONCURRENCY);
+    i += MONGO_CONCURRENCY;
+
+    const results = await Promise.all(
+      batch.map(async (page) => {
+        try {
+          const response = await fetch(
+            `${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=${page}&limit=${MONGO_PAGE_SIZE}`,
+            { cache: "no-store" },
+          );
+          if (!response.ok) return null;
+          return (await response.json().catch(() => null)) as MongoListLite;
+        } catch {
+          return null;
+        }
+      }),
+    );
+
+    for (const payload of results) {
+      if (!payload) return { byMainUrl, ok: false, complete: false };
+      for (const repo of payload.data ?? []) {
+        if (repo.main_url) byMainUrl.set(repo.main_url, repo);
+      }
+    }
+  }
+
+  return { byMainUrl, ok: true, complete: upperBound >= totalPages };
 }
 
 function hasCode(obj: Record<string, string> | null | undefined): boolean {
