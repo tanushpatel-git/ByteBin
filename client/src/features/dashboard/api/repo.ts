@@ -46,6 +46,42 @@ export type LibraryRepo = {
 
 export type LibraryResult = { success: true; repoCount: number; repos: LibraryRepo[] } | { success: false; message: string };
 
+/** A sub repo's code, shown as its own group in the code viewer. */
+export type RepoCodeSubFile = {
+  name: string;
+  codeId: string;
+  files: Record<string, string> | null;
+  /** The AI-generated commit message from that sub repo's last push, if any. */
+  commitMessage?: string | null;
+  /** The AI-generated PR description from that sub repo's last push, if any. */
+  prDescription?: string | null;
+};
+
+/** The whole repo's code: the main repo's files plus each sub repo's files. */
+export type RepoCode = {
+  id: string;
+  name: string;
+  codeId: string;
+  files: Record<string, string> | null;
+  /** The AI-generated commit message from the main repo's last push, if any. */
+  commitMessage?: string | null;
+  /** The AI-generated PR description from the main repo's last push, if any. */
+  prDescription?: string | null;
+  subFiles: RepoCodeSubFile[];
+};
+
+export type RepoCodeResult = { success: true; repo: RepoCode } | { success: false; message: string };
+
+export type PushRepoCodeInput = {
+  /** Omit to push the main repo's files; set to push one sub repo's files. */
+  subFileName?: string;
+  files: Record<string, string>;
+};
+
+export type PushRepoCodeResult =
+  | { success: true; message: string; commitMessage?: string; prDescription?: string; fileCount?: number }
+  | { success: false; message: string };
+
 /**
  * The signed-in user's repos, read from Postgres alone. Postgres owns the list and the code ids it
  * minted, plus each repo's sub list — so the list and the count always agree and neither can be
@@ -55,6 +91,41 @@ export async function getLibrary(): Promise<LibraryResult> {
   const result = await apiFetch<{ repoCount: number; repos: LibraryRepo[] }>("/api/repo/list");
 
   return result.success ? { success: true, repoCount: result.repoCount, repos: result.repos } : result;
+}
+
+/**
+ * The full code for one repo (main + subs), fetched from our own route which authorizes the caller
+ * against the Postgres row before reading the document from Mongo. Used by the code viewer page.
+ */
+export async function getRepoCode(projectId: string): Promise<RepoCodeResult> {
+  const result = await apiFetch<{ repo: RepoCode }>(`/api/repo/${encodeURIComponent(projectId)}`);
+
+  return result.success ? { success: true, repo: result.repo } : result;
+}
+
+/**
+ * Pushes edited files for one repo (or one sub repo) through our own route. That route checks the
+ * caller owns the repo, then relays to the push pipeline, which regenerates the commit message/PR
+ * description and writes the files into Mongo.
+ */
+export async function pushRepoCode(projectId: string, input: PushRepoCodeInput): Promise<PushRepoCodeResult> {
+  const result = await apiFetch<{
+    message?: string;
+    push?: { commitMessage?: string; prDescription?: string; fileCount?: number } | null;
+  }>(`/api/repo/${encodeURIComponent(projectId)}/push`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+
+  if (!result.success) return { success: false, message: result.message };
+
+  return {
+    success: true,
+    message: result.message ?? "Code pushed successfully",
+    commitMessage: result.push?.commitMessage,
+    prDescription: result.push?.prDescription,
+    fileCount: result.push?.fileCount,
+  };
 }
 
 /**
