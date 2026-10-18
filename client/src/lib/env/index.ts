@@ -41,6 +41,14 @@ export const serverEnv = {
   get RATE_LIMIT_DISABLED() {
     return readOptional("RATE_LIMIT_DISABLED") === "true";
   },
+  /**
+   * When `"true"`, a missing shared cache is a hard error instead of a silent per-instance fallback.
+   * Set this in production so a misconfigured deploy fails loudly rather than enforcing one budget
+   * per replica.
+   */
+  get RATE_LIMIT_REQUIRE_SHARED_STORE() {
+    return readOptional("RATE_LIMIT_REQUIRE_SHARED_STORE") === "true";
+  },
   // Token-bucket capacities (requests per window). See `@/server/auth/rate-limit` for the windows.
   get RATE_LIMIT_LOGIN_IP() {
     return readInt("RATE_LIMIT_LOGIN_IP", 10);
