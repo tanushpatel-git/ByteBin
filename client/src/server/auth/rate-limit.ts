@@ -79,6 +79,15 @@ export async function consumeRateLimit(key: string, rule: BucketRule): Promise<R
 
   const client = getRedisClient();
 
+  if (!client && serverEnv.RATE_LIMIT_REQUIRE_SHARED_STORE) {
+    // A deploy that asked for a shared store should fail loudly rather than silently enforce one
+    // budget per replica. Throwing surfaces the misconfiguration instead of weakening the limit.
+    throw new Error(
+      "Rate limiting requires a shared store, but UPSTASH_REDIS_REST_URL/TOKEN are not configured. " +
+        "Configure Upstash, or unset RATE_LIMIT_REQUIRE_SHARED_STORE.",
+    );
+  }
+
   if (client) {
     try {
       const [allowed, remaining, retryMs] = (await client.eval(CONSUME_SCRIPT, [key], [
