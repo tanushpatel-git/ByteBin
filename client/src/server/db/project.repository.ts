@@ -78,6 +78,17 @@ export async function findProjectByUserAndName(userId: string, name: string): Pr
 }
 
 /**
+ * One project by id, scoped to its owner. Used to authorize a repo before reading its code from Mongo,
+ * so a caller can only ever open a repo that belongs to them.
+ */
+export async function findProjectByIdForUser(userId: string, projectId: string): Promise<Project | null> {
+  return await queryOne<Project>(
+    `SELECT ${PROJECT_COLUMNS} FROM projects WHERE id = $1 AND user_id = $2`,
+    [projectId, userId],
+  );
+}
+
+/**
  * Removes a project. Used to roll back when the Mongo side fails, so a failed create does not leave
  * an orphaned Postgres row with no matching repo.
  */
