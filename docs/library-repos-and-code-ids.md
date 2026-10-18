@@ -125,7 +125,9 @@ no pushed code of its own.
 
 `client/src/features/dashboard/components/LibraryPanel.tsx`
 
-- **Code id + copy button** on every repo row (`Bytebin/day1`).
+- **Code id + copy button** on every repo row (`Bytebin/day1`). When a repo or sub has code, an **eye**
+  button replaces the copy button on that row and opens the code viewer (§5.1); the copy button stays
+  for entries with no code yet.
 - **Expand** a repo → main code (one copyable block per file) and a **SUB REPOS** section. A repo or
   sub with no code shows only its code id plus a `byte push <code-id>` hint. No starter templates.
 - **Add sub repo** — inline form inside an expanded repo (name + optional description).
@@ -136,6 +138,55 @@ no pushed code of its own.
 Hooks: `useLibrary.ts` (query + cache mutators `addRepo`, `addSubToRepo`, `removeRepo`,
 `removeSubFromRepo`, plus `refresh`/`refreshing`), `useCreateRepo.ts`, **new** `useDeleteRepo.ts`.
 API surface: `client/src/features/dashboard/api/repo.ts` (`getLibrary`, `createRepo`, `deleteRepo`).
+
+---
+
+Hooks: `useLibrary.ts` (query + cache mutators `addRepo`, `addSubToRepo`, `removeRepo`,
+`removeSubFromRepo`, plus `refresh`/`refreshing`), `useCreateRepo.ts`, **new** `useDeleteRepo.ts`.
+API surface: `client/src/features/dashboard/api/repo.ts` (`getLibrary`, `createRepo`, `deleteRepo`).
+
+### 5.1 Code viewer
+
+Clicking the **eye** on a repo or sub (only shown when that entry `hasCode`) opens the **full-screen**
+code viewer at `/code/<projectId>` — `client/src/app/code/[projectId]/page.tsx`, which renders
+`RepoCodeView.tsx`. It is its own route **outside the dashboard shell** (no sidebar/header), so the
+whole window is the editor: a pinned **file tree** on the left (the main repo's files, then each sub
+repo's files) and the **selected file's contents** on the right. The tree never moves; only the code
+pane scrolls when a file is longer than the viewport. A sub's eye opens the same page with
+`?sub=<name>`, so that sub's first file is preselected. A **Back to library** button returns to
+`/dashboard/library`. (The viewer's inner scroll regions carry `data-lenis-prevent` so the app's
+global Lenis smooth-scroll does not hijack them.)
+
+The code is **editable in the browser** and can be pushed back from the web app:
+
+- Each file is a textarea (line-number gutter, 2-space Tab, monospace). Edits are keyed by
+  `<group>⠂<path>` and held in memory; a file with unsaved edits shows a dot in the tree and an
+  **Unsaved changes** pill, and the top bar shows **Push code (n)** where `n` is the changed-file count.
+- **Push code** sends each changed file *group* — the main repo's files, or one sub repo's files — to
+  `POST /api/repo/[projectId]/push` with `{ subFileName?, files }` (whole-group file maps, matching the
+  CLI's per-repo/per-sub push). On success the group's edits clear and the code query is invalidated.
+- **Commit & PR** button in the code bar opens a right-hand panel showing, for the file's group (main
+  or sub), the **AI-generated commit message** and **PR description** from that group's last push. These
+  come from the repo document's `commitMessage`/`prDescription` (main) and each sub's own fields, so
+  after a push the invalidated query reloads them and the panel shows the new text. If a group has never
+  been pushed, the panel says so.
+- That route checks the caller owns the repo (`findProjectByIdForUser`), then relays to the gateway
+  `/api/push/execute` **with the caller's own bearer token**, so llms-service verifies identity itself.
+  The push regenerates the commit message + PR description (LLM) and writes `files` into Mongo.
+
+The code comes straight from Mongo, never through the client:
+
+- `RepoCodeView` → `useRepoCode` → `getRepoCode(projectId)` posts to **`/api/repo/[projectId]`**.
+- That route resolves the caller from the access token, looks the row up by `projectId` **and** the
+  signed-in user (`findProjectByIdForUser`), and only then asks the file service for the document. A
+  repo the caller does not own is a `404`, so code ids cannot be used to read someone else's repo.
+- Gateway: `GET /api/repo/getRepoByProjectId/:projectId` → file-service `repoGet.getRepoByProjectId`
+  (`RepoDesign.findOne({ projectId })`), which returns the whole document (`files` + every sub's
+  `files`, plus `commitMessage`/`prDescription` on the document and on each sub). Hooks/API:
+  `useRepoCode.ts`, `usePushRepoCode.ts`, `getRepoCode` + `pushRepoCode` +
+  `RepoCode`/`RepoCodeSubFile`/`PushRepoCodeInput` in `api/repo.ts`.
+- `/code` is a protected page (added to `protectedRoutes` in `src/proxy.ts`), and the component also
+  redirects to `/login?redirect=/code/<id>` once auth is known and there is no user.
 
 ---
 
@@ -277,6 +328,21 @@ New:
 `client/src/app/api/repo/list/route.ts`, and
 `file-service/src/features/repo_management/repoDelete/repoDelete.controller.js`.
 
+**Code viewer (§5.1) added/ touched** `client/src/app/code/[projectId]/page.tsx` (new),
+`client/src/app/api/repo/[projectId]/route.ts` (new),
+`client/src/app/api/repo/[projectId]/push/route.ts` (new),
+`client/src/features/dashboard/components/RepoCodeView.tsx` (new, editable + Push code),
+`client/src/features/dashboard/hooks/useRepoCode.ts` (new),
+`client/src/features/dashboard/hooks/usePushRepoCode.ts` (new),
+`client/src/server/db/project.repository.ts` (`findProjectByIdForUser`),
+`client/src/features/dashboard/api/repo.ts` (`getRepoCode`, `pushRepoCode`, `RepoCode`,
+`RepoCodeSubFile`, `PushRepoCodeInput`),
+`client/src/features/dashboard/components/LibraryPanel.tsx` (eye `onClick` → `/code/<id>`),
+`client/src/proxy.ts` (`/code` protected),
+api-gateway `repo.routes.js`/`repo.controller.js` (`getRepoByProjectId`), and file-service
+`repoGet.route.js`/`repoGet.controller.js`/`repoGet.middleware.js` (`getRepoByProjectId`). The web push
+reuses the existing push pipeline (gateway `/api/push/execute` → llms `executePush`) with no changes.
+
 ---
 
 ## 8. Verification
@@ -304,7 +370,18 @@ node --check llms-service/src/features/code-update/code-update.controller.js
 node --check llms-service/src/model/repoDesign.model.js
 node --check file-service/src/features/repo_management/repoCreate/repoCreate.controller.js
 node --check file-service/src/features/repo_management/repoDelete/repoDelete.controller.js
+node --check file-service/src/features/repo_management/repoGet/repoGet.controller.js
+node --check file-service/src/features/repo_management/repoGet/repoGet.middleware.js
+node --check file-service/src/features/repo_management/repoGet/repoGet.route.js
+node --check api-gateway/src/features/repo/repo.controller.js
+node --check api-gateway/src/features/repo/repo.routes.js
 ```
+
+**Live e2e (code viewer).** `GET :8011/api/repo/getRepoByProjectId/<projectId>` and the gateway proxy
+return `200` with the document; a non-UUID is `400`, an unknown UUID is `404`. Through the client route
+`GET :3000/api/repo/<projectId>` with a real access token: own repo → `{ success: true, repo: {...} }`
+(real `files` listed); no token → `401`; a repo the caller does not own → `404` (ownership is checked in
+Postgres before Mongo is read).
 
 **Live e2e (sub-repo sync, throwaway user).** With all services up: create main `Array` + subs
 `Sliding Window`, `Sub Array` → Postgres row `sub_repo = {Sliding Window, Sub Array}` while `title_code`
@@ -373,3 +450,19 @@ and rows then cleaned up.
    is gone.
 5. Orphan: delete a Mongo repo document behind the app's back → load / press **Refresh** → the stale
    row disappears from the Library (and is deleted from `projects`).
+
+**Code viewer:**
+1. A repo with code shows an **eye** on its row; a repo with no code shows the copy button instead.
+2. Click the eye → full-screen `/code/<projectId>` (no dashboard sidebar): file tree pinned on the left
+   (main + subs), the first file's code on the right; click any file to switch.
+3. Edit a file → it gets a dot in the tree and an **Unsaved changes** pill; the top bar shows
+   **Push code (n)**. Scroll a long file → only the code pane moves; the left tree stays put.
+4. Click **Push code** → the changed group(s) push, the edits clear, and the toast shows success; the
+   Mongo document's `files`/`commitMessage`/`updatedAt` change (verify with the file-service
+   `getRepoByProjectId`). A push you don't own is `404`; no session → `401`; empty/invalid files → `400`.
+5. Click **Commit & PR** in the code bar → a right panel shows the AI commit message and PR description
+   for the current group (main or sub); after a push it reflects the newly generated text.
+6. **Back to library** returns to `/dashboard/library`.
+7. Click the eye on a sub card → same page with `?sub=<name>`, that sub's first file preselected.
+8. Open a project id that is not yours → 404 (no code leaks); with no session → redirect to login
+   (`/login?redirect=/code/<id>`).
