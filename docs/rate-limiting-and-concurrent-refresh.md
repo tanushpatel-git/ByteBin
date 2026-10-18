@@ -252,7 +252,35 @@ Grace window: [`REFRESH_REUSE_GRACE_MS = 10_000`](../client/src/server/auth/refr
 - **Grace window tuning**: 10s is conservative for legitimate cross-request races. If you see frequent `race` → client retry succeeds, that's expected. If legitimate users hit `reused` (theft path), check clock skew and whether cross-tab refreshes are very slow; consider increasing slightly or adding cross-tab coalescing (BroadcastChannel) in `api-client.ts` to share the in-flight refresh across tabs.
 - **Advisory lock keying**: uses `hashtext(user_id::text)` (int4). Collisions across different UUIDs are possible but rare and only create harmless unnecessary serialization. PostgreSQL advisory xact locks auto-release on commit/rollback.
 - **Supersede on sign-in**: signing in anywhere else ends other sessions. If you want to allow multiple concurrent sessions per account, remove the `revokeAllRefreshTokens(..., SUPERSEDE_REASON, ...)` call inside `issueRefreshToken` (or gate it behind config). The refresh-path supersede is the main guard against the "two browsers both succeed" case you asked for.
-- **Redis optional**: rate limits degrade to in-memory per process when Redis is absent. For production multi-replica, prefer configuring Upstash Redis so budgets are global.
+- **Redis optional**: rate limits degrade to in-memory per process when Redis is absent. For production multi-replica, prefer configuring Upstash Redis so budgets are global, and set `RATE_LIMIT_REQUIRE_SHARED_STORE=true` so a deploy that intends a shared store fails loudly instead of silently enforcing a per-replica budget.
 - **No audit table**: the pre-existing `auth_audit_logs` you saw in the DB is a leftover from a previous iteration (not created/used by current code). It's harmless; drop it manually if you want (`DROP TABLE IF EXISTS auth_audit_logs;`).
 - **Security**: refresh tokens are opaque 384-bit, stored hashed (SHA-256), httpOnly SameSite=lax, secure in production, rotated on every use, and family revoked on theft/reuse outside grace. Access tokens are JWT, short-lived (15m), never stored in cookies/localStorage (memory-only in client).
 - **Throttling before expensive work**: IP limit before body parse; email limit before `findUserByEmail`/bcrypt — closes unauthenticated bcrypt DoS and reduces credential stuffing cost.
+
+## 4. Gateway Rate Limiting for Push/Update (paid endpoints)
+
+`POST /api/push/execute` and `PUT /api/update/execute` fan out to the LLM providers, so they are the
+cost surface. The **api-gateway** is the single ingress for both the CLI and the web editor, so the
+guard lives there rather than only in the Next.js route ([`api-gateway/src/lib/rate-limit.js`](../api-gateway/src/lib/rate-limit.js),
+bucket in [`token-bucket.js`](../api-gateway/src/lib/token-bucket.js)).
+
+- **Two dimensions per scope**: the caller's IP (first `x-forwarded-for` hop, socket fallback) and a
+  SHA-256 hash of the bearer token. The token dimension stops one credential hammering the endpoint
+  from many addresses; the hash is a **budget key only** — the gateway does not verify tokens
+  (llms-service does), so it is never treated as identity.
+- **Defaults** (per 60s, tunable via env `RATE_LIMIT_<SCOPE>_<DIMENSION>`): push `30`/IP and `20`/token;
+  update `60`/IP and `30`/token. `RATE_LIMIT_DISABLED=true` turns them off.
+- **Rejection shape** matches the auth limiter: `429` with `Retry-After` and
+  `{ success:false, message, code:"rate_limited" }`.
+- The bucket store is **process-local** (no shared cache in the gateway): a multi-replica gateway
+  enforces one budget per replica. Fine for a single gateway process; a shared store would be needed
+  to make it global.
+
+Tests: [`api-gateway/src/lib/rate-limit.test.js`](../api-gateway/src/lib/rate-limit.test.js) (run with
+`npm test` in `api-gateway/`).
+
+## 5. Request Body Limit
+
+The gateway and llms-service parse JSON with a configurable `JSON_BODY_LIMIT` (default `10mb`) because
+a code push replaces a repo's whole file set — Express's 100kb default would reject large pushes with
+a `413` before they reach llms-service.
