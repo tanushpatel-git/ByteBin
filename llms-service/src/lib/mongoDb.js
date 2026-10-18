@@ -9,7 +9,7 @@ const connectDb = async () => {
         console.log("Database connected successfully")
     } catch (error) {
         console.log("Error connecting to database")
-        throw new error
+        throw error
     }
 }
 
