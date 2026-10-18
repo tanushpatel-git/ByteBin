@@ -34,9 +34,10 @@ const RepoDesignModel = new mongoose.Schema(
       type: String,
       required: true,
     },
-    name: {
+    projectId: {
+      // Postgres projects.id (UUID). This is the shared key that links the repo to its project row.
       type: String,
-      required: true,
+      default: '',
     },
     titleCode: {
       type: String,
@@ -72,5 +73,8 @@ const RepoDesignModel = new mongoose.Schema(
 );
 
 RepoDesignModel.index({ ownerId: 1, main_url: 1 }, { unique: true });
+// The code push/update/read paths also look up by ownerId+main_url; projectId is the shared key
+// between stores, so an index on it lets the code viewer open by projectId without a scan.
+RepoDesignModel.index({ projectId: 1 });
 
 module.exports = mongoose.model('RepoDesign', RepoDesignModel);
