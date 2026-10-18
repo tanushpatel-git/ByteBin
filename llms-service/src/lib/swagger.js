@@ -39,7 +39,8 @@ const options = {
     swaggerDefinition,
     apis: [
         "./src/features/code-push/code-push.route.js",
-        "./src/features/code-update/code-update.route.js"
+        "./src/features/code-update/code-update.route.js",
+        "./src/features/rag/rag.route.js"
     ]
 }
 
