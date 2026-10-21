@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -k -n gateway,llms,blog,file-service -c cyan,magenta,yellow,green \"npm run dev --prefix api-gateway\" \"npm run dev --prefix llms-service\" \"npm run dev --prefix blog-service\" \"npm run dev --prefix file-service\"",
-    "start": "concurrently -k -n gateway,llms,blog,file-service -c cyan,magenta,yellow,green \"npm start --prefix api-gateway\" \"npm start --prefix llms-service\" \"npm start --prefix blog-service\" \"npm start --prefix file-service\"",
+    "dev": "npm run kafka && concurrently -k -n gateway,llms,blog,file-service,chat-worker -c cyan,magenta,yellow,green,blue \"npm run dev --prefix api-gateway\" \"npm run dev --prefix llms-service\" \"npm run dev --prefix blog-service\" \"npm run dev --prefix file-service\" \"npm run dev --prefix chat-worker\"",
+    "start": "concurrently -k -n gateway,llms,blog,file-service,chat-worker -c cyan,magenta,yellow,green,blue \"npm start --prefix api-gateway\" \"npm start --prefix llms-service\" \"npm start --prefix blog-service\" \"npm start --prefix file-service\" \"npm start --prefix chat-worker\"",
     "kafka": "docker compose up -d",
     "kafka:down": "docker compose down"
   },
