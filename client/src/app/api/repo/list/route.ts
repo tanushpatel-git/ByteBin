@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { serverEnv } from "@/lib/env";
 import { resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
 import { listProjectsForUser } from "@/server/db/project.repository";
+import { getCachedLibraryFlags, setCachedLibraryFlags, type LibraryCodeFlags } from "@/server/cache/library";
+import { serverEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -36,10 +37,9 @@ async function fetchMongoLite(userId: string): Promise<MongoLiteResult> {
   let firstPayload: MongoListLite = null;
 
   try {
-    const response = await fetch(
-      `${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=1&limit=${MONGO_PAGE_SIZE}`,
-      { cache: "no-store" },
-    );
+    const response = await fetch(`${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=1&limit=${MONGO_PAGE_SIZE}`, {
+      cache: "no-store",
+    });
     if (!response.ok) return { byMainUrl, ok: false, complete: false };
     firstPayload = (await response.json().catch(() => null)) as MongoListLite;
   } catch {
@@ -70,10 +70,9 @@ async function fetchMongoLite(userId: string): Promise<MongoLiteResult> {
     const results = await Promise.all(
       batch.map(async (page) => {
         try {
-          const response = await fetch(
-            `${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=${page}&limit=${MONGO_PAGE_SIZE}`,
-            { cache: "no-store" },
-          );
+          const response = await fetch(`${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=${page}&limit=${MONGO_PAGE_SIZE}`, {
+            cache: "no-store",
+          });
           if (!response.ok) return null;
           return (await response.json().catch(() => null)) as MongoListLite;
         } catch {
@@ -98,18 +97,62 @@ function hasCode(obj: Record<string, string> | null | undefined): boolean {
   return Object.keys(obj).length > 0;
 }
 
+/**
+ * Distils the paginated Mongo listing down to the only thing the Library list needs from it: does
+ * the main repo — and each of its subs — hold any pushed code. The full documents (every file of
+ * every repo) are thrown away after this, so what gets cached is small.
+ */
+function deriveFlags(mongo: MongoLiteResult): LibraryCodeFlags {
+  const flags: LibraryCodeFlags = {};
+
+  for (const [mainUrl, doc] of mongo.byMainUrl) {
+    const subs: Record<string, boolean> = {};
+    for (const sub of doc.collections_files ?? []) {
+      const name = sub.sub_url ?? sub.name;
+      if (name) subs[name] = hasCode(sub.files);
+    }
+    flags[mainUrl] = { hasCode: hasCode(doc.files), subs };
+  }
+
+  return flags;
+}
+
+/**
+ * The Mongo half of the Library list, served from Upstash when it is warm so returning to the
+ * Library does not page through every repo again. A miss performs the paginated fetch once, keeps
+ * only the has-code flags of a complete read, and stores them under the caller's user id. An
+ * incomplete read is never cached — a half-listed Library would silently hide repos until the TTL.
+ *
+ * `fresh` skips the read (but still rewrites it), which is what the Refresh button sends: an explicit
+ * refresh means "I want the current truth", not "what the cache had".
+ */
+async function loadLibraryFlags(userId: string, fresh = false): Promise<{ flags: LibraryCodeFlags | null; trusted: boolean }> {
+  if (!fresh) {
+    const cached = await getCachedLibraryFlags(userId);
+    if (cached) return { flags: cached, trusted: true };
+  }
+
+  const mongo = await fetchMongoLite(userId);
+  if (!mongo.ok || !mongo.complete) return { flags: null, trusted: false };
+
+  const flags = deriveFlags(mongo);
+  await setCachedLibraryFlags(userId, flags);
+  return { flags, trusted: true };
+}
+
 export async function GET(req: NextRequest) {
   try {
     const user = await resolveAccessTokenUser(req);
     if (!user) return unauthorized();
 
-    const [projects, mongo] = await Promise.all([listProjectsForUser(user.id), fetchMongoLite(user.id)]);
+    const fresh = req.nextUrl.searchParams.get("fresh") === "1";
+    const [projects, mongoFlags] = await Promise.all([listProjectsForUser(user.id), loadLibraryFlags(user.id, fresh)]);
 
-    const mongoTrusted = mongo.ok && mongo.complete;
+    const flags = mongoFlags.trusted ? mongoFlags.flags : null;
 
     const repos = projects.map((project) => {
       const codeId = project.titleCode || `Bytebin/${project.name}`;
-      const doc = mongoTrusted ? mongo.byMainUrl.get(project.name) : undefined;
+      const repoFlags = flags ? flags[project.name] : undefined;
 
       const subNames = project.subRepo ?? [];
 
@@ -118,16 +161,16 @@ export async function GET(req: NextRequest) {
         name: project.name,
         codeId,
         repoUrl: project.repoUrl || codeId,
-        hasCode: doc ? hasCode(doc.files) : false,
+        hasCode: repoFlags ? repoFlags.hasCode : false,
         subFiles: subNames.map((name) => {
-          const subDoc = doc?.collections_files?.find((s) => (s.sub_url ?? s.name) === name);
+          const subHasCode = repoFlags ? repoFlags.subs[name] : undefined;
           return {
             id: `${project.id}:${name}`,
             name,
             path: name,
             description: "",
             codeId: `${codeId}/${name}`,
-            hasCode: subDoc ? hasCode(subDoc.files) : false,
+            hasCode: subHasCode ?? false,
           };
         }),
         createdAt: project.createdAt.toISOString(),
