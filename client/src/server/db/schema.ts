@@ -120,4 +120,30 @@ export const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE projects ADD COLUMN IF NOT EXISTS sub_repo text[]`,
 
   `CREATE INDEX IF NOT EXISTS projects_user_id_idx ON projects (user_id)`,
+
+  /**
+   * One row per (user, repo) AI conversation. The whole thread lives as a single `messages` jsonb
+   * array because it is only ever loaded and replaced as one unit — splitting it into per-turn rows
+   * would turn every question into a delete-plus-insert for no read-side gain.
+   *
+   * Rows are written by the chat-history Kafka consumer (`chat-worker/`), never by the query API
+   * itself, so asking a question stays as fast as the model call. The thread expires 7 days after
+   * its last exchange (`expires_at` slides forward on every save) and is pruned lazily on the write
+   * path, the same app-driven sweep `refresh_tokens` uses — Postgres has no TTL index.
+   *
+   * The foreign keys mean deleting an account or a repo takes its conversations with it; the
+   * consumer drops a write that races a project deletion instead of leaving an orphan row.
+   */
+  `CREATE TABLE IF NOT EXISTS chat_history (
+     user_id    uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     project_id uuid        NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+     messages   jsonb       NOT NULL,
+     expires_at timestamptz NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now(),
+     PRIMARY KEY (user_id, project_id)
+   )`,
+
+  // Serves the expiry sweep; the primary key already covers the per-conversation lookup.
+  `CREATE INDEX IF NOT EXISTS chat_history_expires_at_idx ON chat_history (expires_at)`,
 ];
