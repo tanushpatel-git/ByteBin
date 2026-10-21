@@ -1,5 +1,6 @@
 "use client";
 
+import { motion, useTransform } from "framer-motion";
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
 import ScrollProgress from "@/components/layout/ScrollProgress";
 import { ArrowRight, Code2, LoaderCircle, LogOut, Menu, X } from "lucide-react";
@@ -7,6 +8,8 @@ import { useAppSelector } from "@/lib/store/hooks";
 import { selectAuthReady, selectAuthUser } from "@/lib/store/auth-slice";
 import { useSignOut } from "@/features/auth/hooks";
 import { useMobileNav } from "../hooks/useMobileNav";
+import { useMounted } from "../hooks/useMounted";
+import { useReelEntrance } from "./ReelEntrance";
 
 const links = [
   ["Home", "#home"],
@@ -19,21 +22,33 @@ export default function Header() {
   const user = useAppSelector(selectAuthUser);
   const ready = useAppSelector(selectAuthReady);
   const { pending: signingOut, signOut } = useSignOut();
+  const { entrance, phase } = useReelEntrance();
+
+  // The header fades up while the wall is still opening. It only takes clicks
+  // once the entrance is over, so nothing invisible can be pressed.
+  const headerOpacity = useTransform(entrance, [0.62, 1], [0, 1]);
 
   const signedIn = Boolean(user);
+  const mounted = useMounted();
 
   // The store begins unready on the server and during hydration. Once bootstrap finishes, this
-  // reflects the session the server validated through /api/auth/refresh.
-  const showAuthControls = ready || Boolean(user);
+  // reflects the session the server validated through /api/auth/refresh. The mounted gate keeps
+  // the hydration render identical to the prerendered markup even when bootstrap wins the race.
+  const showAuthControls = mounted && (ready || Boolean(user));
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md">
+    <motion.header
+      style={{ opacity: headerOpacity, pointerEvents: phase === "live" ? "auto" : "none" }}
+      className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md"
+    >
       <div className="relative mx-auto grid min-h-[82px] w-[min(100%-48px,1370px)] grid-cols-[1fr_auto_1fr] items-center gap-8 lm-760:min-h-[68px] lm-760:w-[min(100%-32px,680px)] lm-760:grid-cols-[1fr_auto] lm-760:gap-4">
         <Link href="/" aria-label="ByteBin home" className="inline-flex w-max items-center gap-3 text-[#282722] no-underline">
           <span className="grid size-9 place-items-center border border-[#aaa69c] text-[#282722]">
             <Code2 size={21} strokeWidth={1.8} />
           </span>
-          <span className="text-[22px] font-medium tracking-[-.055em]">ByteBin</span>
+          <span data-reel-wordmark="" className="text-[22px] font-medium tracking-[-.055em]">
+            ByteBin
+          </span>
         </Link>
 
         <nav
@@ -130,6 +145,6 @@ export default function Header() {
       </div>
 
       <ScrollProgress />
-    </header>
+    </motion.header>
   );
 }
