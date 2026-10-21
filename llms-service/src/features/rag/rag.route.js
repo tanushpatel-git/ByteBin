@@ -49,6 +49,17 @@ router.post("/index", authMiddleware, indexValidation, indexRepo);
  *                 type: string
  *               question:
  *                 type: string
+ *               history:
+ *                 type: array
+ *                 description: Prior turns of the conversation (newest kept), so answers follow the thread.
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     role:
+ *                       type: string
+ *                       enum: [user, assistant]
+ *                     content:
+ *                       type: string
  *     responses:
  *       200:
  *         description: Answer
