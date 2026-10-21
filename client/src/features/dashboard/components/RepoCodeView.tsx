@@ -24,6 +24,7 @@ import { usePushRepoCode } from "../hooks/usePushRepoCode";
 import { AiMarkdown } from "@/components/AiMarkdown";
 import { apiFetch } from "@/lib/http/api-client";
 import { MessageCircle, Sparkles, Send } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 
 const styles = {
   screen: "flex h-screen w-screen flex-col overflow-hidden bg-[#fbfaf3] text-[#252721] max-[820px]:h-auto max-[820px]:overflow-visible",
@@ -72,11 +73,17 @@ const styles = {
     "grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] hover:border-[#deded1] hover:bg-[#efeee2]",
   detailsScroll: "min-h-0 flex-1 overflow-auto px-4 py-3.5",
   detailsSection: "mt-4 first:mt-0",
-  detailsLabel: "mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[.4px] text-[#77796f]",
-  detailsCommit:
-    "whitespace-pre-wrap break-words rounded-md border border-[#deded1] bg-white/60 px-3 py-2 text-[11px] font-medium text-[#33352e]",
-  detailsPr:
-    "whitespace-pre-wrap break-words rounded-md border border-[#deded1] bg-white/60 px-3 py-2 text-[11px] leading-[1.6] text-[#3f4139]",
+  detailsLabelRow: "mb-1.5 flex items-center justify-between gap-2",
+  detailsLabel: "flex min-w-0 items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[.4px] text-[#77796f]",
+  detailsCopy:
+    "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#deded1] bg-white/50 px-2 py-[3px] text-[10px] font-medium text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e]",
+  detailsCommit: "grid gap-2 rounded-md border border-[#deded1] bg-white/60 px-3 py-2.5",
+  commitSubjectRow: "flex items-start gap-1.5",
+  commitType:
+    "mt-px inline-flex shrink-0 rounded-full border px-1.5 py-px font-mono text-[9.5px] font-semibold uppercase leading-[1.5] tracking-[.4px]",
+  commitSubject: "min-w-0 break-words font-mono text-[11.5px] font-medium leading-[1.55] text-[#33352e]",
+  detailsPr: "grid gap-2.5 rounded-md border border-[#deded1] bg-white/60 px-3 py-2.5",
+  prTitle: "break-words text-[12px] font-semibold leading-[1.4] text-[#252721]",
   detailsGroup:
     "mb-2 inline-flex max-w-full truncate rounded-full border border-[#deded1] bg-white/50 px-2 py-[2px] text-[10px] text-[#55584f]",
   detailsEmpty: "rounded-md border border-dashed border-[#deded1] bg-white/40 px-3 py-3 text-[11px] text-[#77796f]",
@@ -89,6 +96,105 @@ const styles = {
   state: "grid flex-1 place-items-center px-6 py-16 text-center [&>p]:text-xs [&>p]:text-[#77796f]",
   spin: "animate-spin",
 };
+
+/**
+ * Conventional-commit tones: the types a reader scans for get their own colour, everything else
+ * shares one neutral chip. Purely presentational — an unknown type still renders, just plainly.
+ */
+const COMMIT_TYPE_TONE: Record<string, string> = {
+  feat: "border-[#cdd6bd] bg-[#f1f4e7] text-[#3d4433]",
+  fix: "border-[#e2cbc4] bg-[#f7ece9] text-[#8d4437]",
+  perf: "border-[#e2cba0] bg-[#f7f0df] text-[#8f6a1f]",
+};
+const COMMIT_TYPE_TONE_FALLBACK = "border-[#deded1] bg-white/70 text-[#55584f]";
+
+/**
+ * Splits a generated commit message into its conventional type, the subject that follows the
+ * `type(scope): ` prefix, and the body — so the panel can badge the type, headline the subject,
+ * and hand only the body to the markdown renderer instead of showing one raw block.
+ */
+function splitCommit(raw: string): { type: string | null; subject: string; body: string } {
+  const lines = raw.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trim().length > 0);
+  const subject = (lines[start] ?? "").trim();
+  const body = lines
+    .slice(start + 1)
+    .join("\n")
+    .trim();
+
+  // Require a subject after the prefix, so a bare `feat:` falls back to showing the whole line.
+  const match = /^([a-z]+)(?:\([^)]*\))?!?:\s*(.+)$/i.exec(subject);
+  if (!match) return { type: null, subject, body };
+  return { type: match[1].toLowerCase(), subject: match[2].trim(), body };
+}
+
+/**
+ * Takes the first line of the PR description as its title — stripping the `#`/`**` the model often
+ * wraps it in — and leaves the rest as the body. A description that opens with a list item has no
+ * title worth splitting off, so it is rendered whole as markdown.
+ */
+function splitPr(raw: string): { title: string; body: string } {
+  const lines = raw.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trim().length > 0);
+  const first = (lines[start] ?? "").trim();
+  if (/^([-*]|\d+[.)])\s/.test(first)) return { title: "", body: raw.trim() };
+
+  const title = first
+    .replace(/^#+\s*/, "")
+    .replace(/^\*\*(.+)\*\*$/, "$1")
+    .trim();
+  const body = lines
+    .slice(start + 1)
+    .join("\n")
+    .trim();
+  return { title, body };
+}
+
+/** Copies to the clipboard, falling back to a hidden textarea where the async API is unavailable. */
+async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+  } catch {
+    // Fall through to the legacy path below.
+  }
+
+  try {
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Copy affordance for the Commit & PR sections — confirms in place for a moment on success. */
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+
+  function copy() {
+    void copyText(value).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    });
+  }
+
+  return (
+    <button type="button" className={styles.detailsCopy} title={`Copy ${label}`} aria-label={`Copy ${label}`} onClick={copy}>
+      {copied ? <Check size={11} /> : <Copy size={11} />}
+      <span>{copied ? "Copied" : "Copy"}</span>
+    </button>
+  );
+}
 
 type Group = {
   key: string;
@@ -192,6 +298,10 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
   const content = editId && editId in edits ? edits[editId] : (original ?? "");
 
   const lineCount = content.split("\n").length;
+
+  // The Commit & PR panel's content, parsed once per render so the JSX below stays declarative.
+  const commit = activeGroup?.commitMessage?.trim() ? splitCommit(activeGroup.commitMessage) : null;
+  const pr = activeGroup?.prDescription?.trim() ? splitPr(activeGroup.prDescription) : null;
 
   // One entry per group with at least one file whose edit differs from what the server currently holds.
   const dirtyGroups = useMemo(
@@ -520,22 +630,41 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
                   </span>
 
                   <section className={styles.detailsSection}>
-                    <p className={styles.detailsLabel}>
-                      <GitCommitHorizontal size={11} /> Commit message
-                    </p>
-                    {activeGroup.commitMessage ? (
-                      <p className={styles.detailsCommit}>{activeGroup.commitMessage}</p>
+                    <div className={styles.detailsLabelRow}>
+                      <p className={styles.detailsLabel}>
+                        <GitCommitHorizontal size={11} /> Commit message
+                      </p>
+                      {activeGroup.commitMessage && <CopyButton value={activeGroup.commitMessage} label="commit message" />}
+                    </div>
+                    {commit ? (
+                      <div className={styles.detailsCommit}>
+                        <div className={styles.commitSubjectRow}>
+                          {commit.type && (
+                            <span className={`${styles.commitType} ${COMMIT_TYPE_TONE[commit.type] ?? COMMIT_TYPE_TONE_FALLBACK}`}>
+                              {commit.type}
+                            </span>
+                          )}
+                          <span className={styles.commitSubject}>{commit.subject}</span>
+                        </div>
+                        {commit.body && <AiMarkdown content={commit.body} />}
+                      </div>
                     ) : (
                       <p className={styles.detailsEmpty}>No commit yet. Push this group (CLI or Push code) to generate one.</p>
                     )}
                   </section>
 
                   <section className={styles.detailsSection}>
-                    <p className={styles.detailsLabel}>
-                      <FileText size={11} /> Pull request
-                    </p>
-                    {activeGroup.prDescription ? (
-                      <p className={styles.detailsPr}>{activeGroup.prDescription}</p>
+                    <div className={styles.detailsLabelRow}>
+                      <p className={styles.detailsLabel}>
+                        <FileText size={11} /> Pull request
+                      </p>
+                      {activeGroup.prDescription && <CopyButton value={activeGroup.prDescription} label="pull request description" />}
+                    </div>
+                    {pr ? (
+                      <div className={styles.detailsPr}>
+                        {pr.title && <p className={styles.prTitle}>{pr.title}</p>}
+                        {pr.body && <AiMarkdown content={pr.body} />}
+                      </div>
                     ) : (
                       <p className={styles.detailsEmpty}>No PR description yet. It is generated on the next push.</p>
                     )}
