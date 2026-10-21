@@ -128,3 +128,79 @@ async function persist(event) {
   }
   console.error("chat-worker: giving up on this event after 3 attempts", lastError);
 }
+
+async function ensureTopic(kafka) {
+  const admin = kafka.admin();
+  await admin.connect();
+  try {
+    await admin.createTopics({
+      topics: [{ topic: TOPIC, numPartitions: 1, replicationFactor: 1 }],
+      waitForLeaders: true,
+    });
+  } finally {
+    await admin.disconnect();
+  }
+}
+
+async function main() {
+  await initSchemaWithRetry();
+  pruneExpired();
+  setInterval(pruneExpired, 60 * 60 * 1000);
+
+  const brokers = (process.env.KAFKA_BROKERS || "localhost:9092")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  const kafka = new Kafka({
+    clientId: "bytebin-chat-worker",
+    brokers,
+    logLevel: logLevel.NOTHING,
+    connectionTimeout: 5000,
+    retry: { retries: 8 },
+  });
+
+  await ensureTopic(kafka);
+
+  const consumer = kafka.consumer({ groupId: GROUP });
+  await consumer.connect();
+  // Earliest only decides where a group starts the *first* time; afterwards the committed offset
+  // resumes, so this just captures what the API produced while the worker was down.
+  await consumer.subscribe({ topic: TOPIC, fromBeginning: true });
+
+  await consumer.run({
+    eachMessage: async ({ message }) => {
+      if (!message.value) return;
+
+      let event;
+      try {
+        event = JSON.parse(message.value.toString("utf8"));
+      } catch {
+        console.error("chat-worker: skipping unparseable event");
+        return;
+      }
+
+      try {
+        await persist(event);
+      } catch (error) {
+        // Malformed event (bad uuid/shape): log and move on rather than wedging the partition.
+        console.error("chat-worker: event rejected", error.message);
+      }
+    },
+  });
+
+  console.log(`chat-worker: consuming "${TOPIC}" from ${brokers.join(",")}`);
+
+  const shutdown = async () => {
+    await consumer.disconnect().catch(() => {});
+    await pool.end().catch(() => {});
+    process.exit(0);
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}
+
+main().catch((error) => {
+  console.error("chat-worker: fatal", error);
+  process.exit(1);
+});
