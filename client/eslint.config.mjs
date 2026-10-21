@@ -30,7 +30,14 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   boundaries,
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "node_modules/**"]),
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+    "node_modules/**",
+    "src/components/iso/audit.mjs",
+  ]),
 ]);
 
 export default eslintConfig;
