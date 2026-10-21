@@ -44,7 +44,12 @@ function ToastItem({ toast }: { toast: Toast }) {
     >
       <Icon size={15} className="mt-px shrink-0" aria-hidden="true" />
       <span className="flex-1 leading-[1.5]">{toast.message}</span>
-      <button type="button" aria-label="Dismiss notification" onClick={() => dispatch(toastDismissed(toast.id))} className="shrink-0 cursor-pointer rounded p-0.5 text-white/60 transition-colors hover:text-white">
+      <button
+        type="button"
+        aria-label="Dismiss notification"
+        onClick={() => dispatch(toastDismissed(toast.id))}
+        className="shrink-0 cursor-pointer rounded p-0.5 text-white/60 transition-colors hover:text-white"
+      >
         <X size={14} />
       </button>
     </motion.div>
@@ -57,7 +62,9 @@ export function ToastContainer() {
   return (
     <div className="pointer-events-none fixed bottom-[22px] right-6 z-[2000] flex flex-col items-end gap-2 max-[560px]:right-4">
       <AnimatePresence initial={false}>
-        {toasts.map((toast) => <ToastItem key={toast.id} toast={toast} />)}
+        {toasts.map((toast) => (
+          <ToastItem key={toast.id} toast={toast} />
+        ))}
       </AnimatePresence>
     </div>
   );
