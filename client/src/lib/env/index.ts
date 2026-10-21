@@ -33,6 +33,10 @@ export const serverEnv = {
   get UPSTASH_REDIS_REST_TOKEN() {
     return readOptional("UPSTASH_REDIS_REST_TOKEN");
   },
+  /** Comma-separated broker list for the chat-history pipeline (`host:port[,host:port…]`). */
+  get KAFKA_BROKERS() {
+    return readOptional("KAFKA_BROKERS") || "localhost:9092";
+  },
   /** API gateway origin used for server-to-server calls (repo service, etc.). */
   get BACKEND_URL() {
     return readOptional("BACKEND_URL") || readOptional("NEXT_PUBLIC_BACKEND_URL");
