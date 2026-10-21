@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { serverEnv } from "@/lib/env";
 import { readBearerToken, resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
 import { findProjectByIdForUser } from "@/server/db/project.repository";
-import { loadChatHistory, sanitizeHistory } from "@/server/db/chat-history.repository";
+import { loadChatHistory, MAX_MESSAGE_CHARS, sanitizeHistory } from "@/server/db/chat-history.repository";
+import { publishChatHistorySave } from "@/server/kafka/producer";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ type QueryBody = {
   question?: string;
   /** Prior turns of the conversation, so the model answers with context instead of from scratch. */
   history?: unknown;
+  /** When false the answer is still produced, but nothing is written to (or kept in) the store. */
+  persist?: boolean;
 };
 
 export async function POST(req: NextRequest) {
@@ -47,6 +50,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const persist = body?.persist !== false;
+
     let upstream: Response;
     try {
       upstream = await fetch(`${serverEnv.BACKEND_URL}/api/rag/query`, {
@@ -66,7 +71,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, answer: payload?.answer, sources: payload?.sources });
+    const answer = typeof payload?.answer === "string" ? payload.answer : "";
+
+    // History ON: the full thread goes to Kafka and the request returns on the broker's ack — the
+    // Postgres write happens in `chat-worker`, off this request's critical path. History OFF:
+    // nothing is produced, so nothing is stored anywhere (the toggle already deleted what was
+    // there). `persisted` is what the panel reports, so a stopped broker shows as "not saved".
+    let persisted = false;
+
+    if (persist) {
+      const thread = sanitizeHistory([
+        ...history,
+        { role: "user", content: question.slice(0, MAX_MESSAGE_CHARS) },
+        { role: "assistant", content: answer.slice(0, MAX_MESSAGE_CHARS) },
+      ]);
+      persisted = await publishChatHistorySave({ userId: user.id, projectId, messages: thread });
+    }
+
+    return NextResponse.json({ success: true, answer: payload?.answer, sources: payload?.sources, persisted });
   } catch (error) {
     return serverError(error);
   }
