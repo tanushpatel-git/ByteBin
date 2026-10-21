@@ -8,6 +8,7 @@ import {
   findProjectByUserAndName,
   setProjectRepoUrl,
 } from "@/server/db/project.repository";
+import { invalidateLibraryCache } from "@/server/cache/library";
 export const dynamic = "force-dynamic";
 
 type CreateRepoBody = {
@@ -60,10 +61,7 @@ export async function POST(req: NextRequest) {
       });
     } catch {
       if (createdHere) await deleteProject(project.id);
-      return NextResponse.json(
-        { success: false, message: "We couldn’t reach the repo service. Please try again." },
-        { status: 502 },
-      );
+      return NextResponse.json({ success: false, message: "We couldn’t reach the repo service. Please try again." }, { status: 502 });
     }
 
     const payload = (await upstream.json().catch(() => null)) as GatewayResponse | null;
@@ -85,11 +83,7 @@ export async function POST(req: NextRequest) {
       if (subFileName) {
         await setProjectRepoUrl(project.id, mainCodeId, mainCodeId);
       } else if (payload.url || payload.titleCode) {
-        await setProjectRepoUrl(
-          project.id,
-          payload.url ?? payload.titleCode ?? mainCodeId,
-          payload.titleCode ?? payload.url ?? mainCodeId,
-        );
+        await setProjectRepoUrl(project.id, payload.url ?? payload.titleCode ?? mainCodeId, payload.titleCode ?? payload.url ?? mainCodeId);
       }
     }
 
@@ -97,6 +91,9 @@ export async function POST(req: NextRequest) {
     if (subFileName) {
       await appendProjectSubRepo(user.id, mainFileName, subFileName);
     }
+
+    // The Library's cached has-code flags were derived before this repo/sub existed.
+    await invalidateLibraryCache(user.id);
 
     return NextResponse.json({
       success: true,
