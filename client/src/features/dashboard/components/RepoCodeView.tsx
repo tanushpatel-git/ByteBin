@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   LoaderCircle,
   RefreshCw,
   Search,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -23,8 +24,7 @@ import { useRepoCode } from "../hooks/useRepoCode";
 import { usePushRepoCode } from "../hooks/usePushRepoCode";
 import { AiMarkdown } from "@/components/AiMarkdown";
 import { apiFetch } from "@/lib/http/api-client";
-import { MessageCircle, Sparkles, Send } from "lucide-react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, MessageCircle, Sparkles, Send } from "lucide-react";
 
 const styles = {
   screen: "flex h-screen w-screen flex-col overflow-hidden bg-[#fbfaf3] text-[#252721] max-[820px]:h-auto max-[820px]:overflow-visible",
@@ -96,6 +96,35 @@ const styles = {
     "absolute inset-0 h-full w-full resize-none overflow-auto bg-transparent py-3 pl-[68px] pr-4 font-mono text-[11.5px] leading-[1.65] text-[#2f312a] outline-none [tab-size:2]",
   state: "grid flex-1 place-items-center px-6 py-16 text-center [&>p]:text-xs [&>p]:text-[#77796f]",
   spin: "animate-spin",
+  // Chat drawer
+  chatHeadButton:
+    "inline-flex h-[26px] shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#deded1] bg-white/50 px-2 text-[10px] font-medium text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e] disabled:opacity-45",
+  chatIconButton:
+    "grid size-[26px] shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] transition-colors hover:border-[#deded1] hover:bg-[#efeee2] disabled:opacity-45",
+  historyToggle:
+    "inline-flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[#deded1] bg-white/50 px-2 text-[10px] font-medium text-[#55584f] transition-colors hover:border-[#a4ab8d] aria-pressed:border-[#a4ab8d] aria-pressed:bg-[#eef1e4] aria-pressed:text-[#33352e]",
+  historyTrack: "relative h-[13px] w-[22px] shrink-0 rounded-full transition-colors",
+  historyThumb: "absolute top-[2px] size-[9px] rounded-full bg-white shadow-sm transition-all",
+  chatScroll: "min-h-0 flex-1 space-y-3 overflow-auto px-3 py-3",
+  chatEmpty: "rounded-lg border border-dashed border-[#deded1] bg-white/40 px-3 py-4 text-[11px] leading-[1.6] text-[#77796f]",
+  userRow: "flex max-w-full flex-col items-end gap-1",
+  userBubble:
+    "max-w-[85%] whitespace-pre-wrap break-words rounded-lg rounded-br-sm bg-[#252721] px-3 py-2 text-[11px] leading-[1.55] text-[#f4f4ec]",
+  assistantCol: "flex max-w-[95%] flex-col items-start gap-1",
+  assistantBubble: "rounded-lg rounded-bl-sm border border-[#deded1] bg-white/70 px-3 py-2 text-[11px] leading-[1.55] text-[#33352e]",
+  roleLabel: "px-0.5 text-[9px] font-semibold uppercase tracking-[.5px] text-[#8a8c83]",
+  sourcesBlock: "mt-1 w-full rounded-md border border-[#e8e7dc] bg-white/50 px-2.5 py-2",
+  sourcesLabel: "mb-1 text-[9px] font-semibold uppercase tracking-[.45px] text-[#77796f]",
+  sourceRow: "truncate font-mono text-[10px] text-[#55584f]",
+  sourceScore: "text-[#8a8c83]",
+  thinking: "flex items-center gap-1.5 px-1 text-[10px] text-[#77796f]",
+  chatFoot: "shrink-0 border-t border-[#deded1] bg-white/50 p-2.5",
+  chatInput:
+    "w-full resize-none rounded-md border border-[#deded1] bg-white/60 px-2.5 py-1.5 text-[11px] text-[#33352e] outline-none focus:border-[#a4ab8d]",
+  chatFootRow: "mt-1.5 flex items-center justify-between gap-2",
+  chatHint: "min-w-0 truncate text-[9.5px] text-[#8a8c83]",
+  askButton:
+    "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#252721] bg-[#252721] px-2.5 text-[10px] font-medium text-white transition-colors hover:bg-[#3b3d35] disabled:cursor-not-allowed disabled:opacity-45",
 };
 
 /**
@@ -206,6 +235,74 @@ type Group = {
   prDescription?: string | null;
 };
 
+type ChatRole = "user" | "assistant";
+
+type Source = { file_path: string; score: number };
+
+type ChatMessage = {
+  role: ChatRole;
+  content: string;
+  sources?: Source[];
+};
+
+/** Where the "save my AI history" choice lives, so it survives a reload like any other preference. */
+const HISTORY_PREF_KEY = "bytebin.rag.saveHistory";
+
+/** The AI panel starts on the right and can be widened up to most of the viewport by its resize handle. */
+const CHAT_DEFAULT_WIDTH = 400;
+const CHAT_MIN_WIDTH = 300;
+const CHAT_MAX_WIDTH_RATIO = 0.9;
+
+function clampChatWidth(width: number): number {
+  const max = Math.max(CHAT_MIN_WIDTH, Math.round(window.innerWidth * CHAT_MAX_WIDTH_RATIO));
+  return Math.min(Math.max(width, CHAT_MIN_WIDTH), max);
+}
+
+/**
+ * Browser-side mirror of the conversation, one key per repo. The server store (Upstash) is the real
+ * 7-day history; this copy is what lets "open the chat again" restore the thread even when that
+ * store is unreachable, and it is dropped the moment history is turned off or the chat is cleared.
+ */
+const localThreadKey = (projectId: string) => `bytebin.rag.thread:${projectId}`;
+const LOCAL_THREAD_LIMIT = 40;
+
+function readLocalThread(projectId: string): ChatMessage[] {
+  try {
+    const raw = window.localStorage.getItem(localThreadKey(projectId));
+    if (!raw) return [];
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    const turns = parsed.filter((entry): entry is ChatMessage => {
+      if (!entry || typeof entry !== "object") return false;
+      const { role, content } = entry as Partial<ChatMessage>;
+      return (role === "user" || role === "assistant") && typeof content === "string" && content.trim().length > 0;
+    });
+
+    // Newest turns are the ones that carry the conversation, so those are the ones kept.
+    return turns.slice(-LOCAL_THREAD_LIMIT);
+  } catch {
+    return [];
+  }
+}
+
+/** Mirrors the thread (bounded, same trim the server applies) — an empty list removes the key. */
+function writeLocalThread(projectId: string, messages: ChatMessage[]): void {
+  try {
+    if (messages.length === 0) {
+      window.localStorage.removeItem(localThreadKey(projectId));
+      return;
+    }
+    const turns = messages
+      .slice(-LOCAL_THREAD_LIMIT)
+      .map((entry) => ({ ...entry, content: entry.content.slice(0, 8000) }));
+    window.localStorage.setItem(localThreadKey(projectId), JSON.stringify(turns));
+  } catch {
+    // Blocked or full storage only costs the browser copy; the in-memory thread still works.
+  }
+}
+
 const editKey = (groupKey: string, path: string) => `${groupKey}\u0000${path}`;
 
 function groupFiles(repo: RepoCode): Group[] {
@@ -239,12 +336,70 @@ function groupFiles(repo: RepoCode): Group[] {
 }
 
 /**
+ * The save-history preference is an external store (localStorage) rather than component state: it is
+ * read through `useSyncExternalStore`, so the server can render the default without a hydration
+ * mismatch, and it stays in sync across tabs via the `storage` event.
+ */
+const historyPrefListeners = new Set<() => void>();
+let historyPrefCache: boolean | null = null;
+
+function readHistoryPreference(): boolean {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_PREF_KEY);
+    return raw === null ? true : raw !== "off";
+  } catch {
+    return true;
+  }
+}
+
+function subscribeHistoryPref(listener: () => void): () => void {
+  historyPrefListeners.add(listener);
+
+  const onStorage = (event: StorageEvent) => {
+    if (event.key && event.key !== HISTORY_PREF_KEY) return;
+    historyPrefCache = null;
+    listener();
+  };
+  window.addEventListener("storage", onStorage);
+
+  return () => {
+    historyPrefListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function historyPrefSnapshot(): boolean {
+  if (historyPrefCache === null) historyPrefCache = readHistoryPreference();
+  return historyPrefCache;
+}
+
+function historyPrefServerSnapshot(): boolean {
+  return true;
+}
+
+/** Persists the choice and notifies every reader (including other tabs, via `storage`). */
+function writeHistoryPref(value: boolean): void {
+  historyPrefCache = value;
+  try {
+    window.localStorage.setItem(HISTORY_PREF_KEY, value ? "on" : "off");
+  } catch {
+    // A blocked storage API only costs the preference, not the feature.
+  }
+  for (const listener of historyPrefListeners) listener();
+}
+
+/**
  * Full-screen, editable code viewer for one repo, reached from the Library's eye button. It is its own
  * route (outside the dashboard shell), so no sidebar or dashboard header competes with the code: the
  * window is a fixed-height editor, the file tree on the left (main repo files + each sub repo's files)
  * is pinned, and only the code pane on the right scrolls. Edits are held locally until **Push code**
  * sends each changed file group (the main repo, or one sub repo) through the push pipeline, which
  * regenerates the commit message/PR description and writes the files into Mongo.
+ *
+ * The AI panel is a running conversation, not a single Q/A: turns stack up like a terminal session,
+ * the prior turns are sent with each question so answers follow the thread, and a **History** switch
+ * decides whether the thread is kept in Upstash after the tab closes or forgotten the moment it is
+ * turned off (or cleared).
  */
 export function RepoCodeView({ projectId, initialSub }: { projectId: string; initialSub?: string }) {
   const router = useRouter();
@@ -256,22 +411,41 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
   const [picked, setPicked] = useState<{ groupKey: string; path: string } | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [showDetails, setShowDetails] = useState(false);
+  const [treeFilter, setTreeFilter] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
+  const [chatWidth, setChatWidth] = useState(CHAT_DEFAULT_WIDTH);
+  const [historyRestored, setHistoryRestored] = useState<"server" | "local" | null>(null);
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
-  const [sources, setSources] = useState<{ file_path: string; score: number }[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [historyHydrated, setHistoryHydrated] = useState(false);
   const [asking, setAsking] = useState(false);
   const [indexing, setIndexing] = useState(false);
   const [status, setStatus] = useState("");
-  const [treeFilter, setTreeFilter] = useState("");
   const gutterRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const chatResizeRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const autoIndexed = useRef(false);
+
+  const saveHistory = useSyncExternalStore(subscribeHistoryPref, historyPrefSnapshot, historyPrefServerSnapshot);
+
+  // True only while the saved conversation is still being fetched — derived, so no render round trip.
+  // A thread already on screen never gets replaced by the placeholder mid-restore.
+  const historyPending = chatOpen && saveHistory && !historyHydrated && messages.length === 0;
 
   useEffect(() => {
     if (authReady && !user) {
       router.replace(`/login?redirect=${encodeURIComponent(`/code/${projectId}`)}`);
     }
   }, [authReady, projectId, router, user]);
+
+  // A window narrower than the current panel width would leave it hanging off-screen.
+  useEffect(() => {
+    if (!chatOpen) return;
+    const onResize = () => setChatWidth((width) => clampChatWidth(width));
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [chatOpen]);
 
   const groups = useMemo(() => (repo ? groupFiles(repo) : []), [repo]);
 
@@ -394,48 +568,193 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
     toast.show(pushed === 1 ? "Code pushed successfully." : `${pushed} file groups pushed successfully.`, "success");
   }
 
-  async function indexRepo() {
-    setIndexing(true);
+  /**
+   * Indexes the repo for RAG. Without `force` the server skips the work when a recent marker says
+   * the code is already indexed, so opening the chat never reloads and re-embeds the repo for
+   * nothing; the explicit Index button passes `force` to re-index after a change.
+   */
+  const indexRepo = useCallback(
+    async (force = false) => {
+      setIndexing(true);
+      setStatus("");
+      try {
+        const data = await apiFetch<{ chunks?: number; message?: string; skipped?: boolean }>("/api/rag/index", {
+          method: "POST",
+          body: JSON.stringify({ projectId, force }),
+        });
+        if (data.success) {
+          setStatus(data.skipped ? (data.message ?? "Already indexed") : `Indexed ${data.chunks ?? 0} chunks`);
+          // The Index button is a deliberate action, so it confirms; the automatic check on open
+          // stays quiet and just sets the status line.
+          if (force) {
+            toast.show(data.skipped ? (data.message ?? "Already indexed.") : `Indexed ${data.chunks ?? 0} chunks.`, "success");
+          }
+        } else {
+          setStatus(data.message || "Index failed");
+          if (force) toast.show(data.message || "Index failed.", "error");
+        }
+      } catch {
+        setStatus("Index failed");
+      } finally {
+        setIndexing(false);
+      }
+    },
+    [projectId, toast],
+  );
+
+  // Indexing runs when the panel first opens in this session; the marker in front of it means that
+  // is usually one cheap Redis read rather than a full re-index of the repo.
+  useEffect(() => {
+    if (chatOpen && !autoIndexed.current) {
+      autoIndexed.current = true;
+      void indexRepo();
+    }
+  }, [chatOpen, indexRepo]);
+
+  // Reopening the panel restores the saved conversation (when history is on), so the thread picks
+  // up where it left off instead of starting blank. With history off nothing is fetched — the panel
+  // simply starts empty and stays local, so there is nothing to hydrate.
+  useEffect(() => {
+    if (!chatOpen || historyHydrated || !saveHistory) return;
+
+    let cancelled = false;
+
+    void (async () => {
+      let stored: ChatMessage[] = [];
+
+      try {
+        const data = await apiFetch<{ messages: ChatMessage[] }>(`/api/rag/history?projectId=${encodeURIComponent(projectId)}`);
+        if (!cancelled && data.success && data.messages.length > 0) stored = data.messages;
+      } catch {
+        // Unreachable in practice (apiFetch answers with a failure object), kept so a thrown fetch
+        // still falls through to the browser copy instead of skipping the restore entirely.
+      }
+
+      if (cancelled) return;
+
+      if (stored.length > 0) {
+        setMessages((current) => (current.length > 0 ? current : stored));
+        setHistoryRestored("server");
+      } else {
+        // Server copy missing (or the store is unreachable): the browser mirror still has the thread.
+        // Applied before `historyHydrated` flips, so the mirror-write effect below can never wipe it.
+        const local = readLocalThread(projectId);
+        if (local.length > 0) {
+          setMessages((current) => (current.length > 0 ? current : local));
+          setHistoryRestored("local");
+        }
+      }
+
+      setHistoryHydrated(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [chatOpen, historyHydrated, projectId, saveHistory]);
+
+  // Mirror every change of the thread into the browser, so reopening the chat restores it even when
+  // the server store is down. Runs only after hydration, so it can never wipe a copy before reading it.
+  useEffect(() => {
+    if (!historyHydrated || !saveHistory) return;
+    writeLocalThread(projectId, messages);
+  }, [historyHydrated, messages, projectId, saveHistory]);
+
+  // Keep the newest turn in view, the way a terminal auto-scrolls as output arrives.
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, asking, historyPending]);
+
+  /** Flips the store-history choice. Turning it off also drops what was already stored. */
+  function toggleSaveHistory() {
+    const next = !saveHistory;
+    writeHistoryPref(next);
+
+    if (next) {
+      setHistoryHydrated(false);
+      toast.show("AI history on — conversations are kept for 7 days.", "success");
+      return;
+    }
+
+    void apiFetch(`/api/rag/history?projectId=${encodeURIComponent(projectId)}`, { method: "DELETE" });
+    writeLocalThread(projectId, []);
+    setHistoryRestored(null);
+    toast.show("AI history off — stored conversations for this repo were forgotten.", "success");
+  }
+
+  /** Wipes the visible thread and, with it, anything stored for this repo. */
+  async function clearChat() {
+    setMessages([]);
+    writeLocalThread(projectId, []);
+    setHistoryRestored(null);
+    setHistoryHydrated(true);
+    const result = await apiFetch(`/api/rag/history?projectId=${encodeURIComponent(projectId)}`, { method: "DELETE" });
     setStatus("");
-    try {
-      const data = await apiFetch<{ chunks?: number; message?: string; success?: boolean }>("/api/rag/index", {
-        method: "POST",
-        body: JSON.stringify({ projectId }),
-      });
-      setStatus(data.success ? `Indexed ${data.chunks ?? 0} chunks` : data.message || "Index failed");
-    } catch {
-      setStatus("Index failed");
-    } finally {
-      setIndexing(false);
+    if (result.success) {
+      toast.show(saveHistory ? "Chat cleared — the saved conversation was dropped too." : "Chat cleared.", "success");
+    } else {
+      toast.show(result.message || "Could not clear chat.", "error");
     }
   }
 
   async function ask() {
-    if (!question.trim()) return;
+    const text = question.trim();
+    if (!text || asking) return;
+
+    const prior = messages.map(({ role, content: body }) => ({ role, content: body }));
+
+    setQuestion("");
     setAsking(true);
-    setAnswer("");
-    setSources([]);
+    setMessages((prev) => [...prev, { role: "user", content: text }]);
+
     try {
-      const data = await apiFetch<{
-        answer?: string;
-        sources?: { file_path: string; score: number }[];
-        message?: string;
-        success?: boolean;
-      }>("/api/rag/query", {
+      const data = await apiFetch<{ answer?: string; sources?: Source[]; message?: string; persisted?: boolean }>("/api/rag/query", {
         method: "POST",
-        body: JSON.stringify({ projectId, question }),
+        body: JSON.stringify({ projectId, question: text, history: prior, persist: saveHistory }),
       });
+
       if (data.success) {
-        setAnswer(data.answer || "");
-        setSources(data.sources || []);
+        setMessages((prev) => [...prev, { role: "assistant", content: data.answer || "", sources: data.sources }]);
+        // The server reports whether it really stored this turn; say so instead of implying a
+        // 7-day history that the store could not accept (it clears once a later turn does land).
+        setStatus((current) => {
+          if (!saveHistory) return current;
+          if (data.persisted === false) return "History not saved on the server — this thread is kept in this browser only.";
+          return current.startsWith("History not saved on the server") ? "" : current;
+        });
       } else {
-        setAnswer(data.message || "Query failed");
+        setMessages((prev) => [...prev, { role: "assistant", content: data.message || "Query failed" }]);
       }
     } catch {
-      setAnswer("Query failed");
+      setMessages((prev) => [...prev, { role: "assistant", content: "Query failed" }]);
     } finally {
       setAsking(false);
     }
+  }
+
+  function onQuestionKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    void ask();
+  }
+
+  // Drag the inner edge in or out to resize the conversation panel.
+  function onChatResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    chatResizeRef.current = { startX: event.clientX, startWidth: chatWidth };
+  }
+
+  function onChatResizePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = chatResizeRef.current;
+    if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    setChatWidth(clampChatWidth(start.startWidth - (event.clientX - start.startX)));
+  }
+
+  function onChatResizePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    chatResizeRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
   const currentPathLabel =
@@ -565,15 +884,7 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
                 <div className={styles.codeBarRight}>
                   <span className={styles.codeBarStat}>{lineCount} lines</span>
                   {isDirtyFile(activeGroup.key, activePath) && <span className={styles.dirtyPill}>Unsaved changes</span>}
-                  <button
-                    type="button"
-                    className={styles.detailsButton}
-                    onClick={() => {
-                      setChatOpen(true);
-                      void indexRepo();
-                    }}
-                    title="Open AI chat"
-                  >
+                  <button type="button" className={styles.detailsButton} onClick={() => setChatOpen(true)} title="Open AI chat">
                     <MessageCircle size={12} /> AI chat
                   </button>
                   <button
@@ -686,72 +997,151 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
 
       {chatOpen && (
         <div
-          className="fixed inset-y-0 right-0 z-50 flex w-[400px] max-w-[90vw] flex-col border-l border-[#deded1] bg-[#fbfaf3] shadow-2xl"
+          className="group fixed inset-y-0 right-0 z-50 flex flex-col border-l border-[#deded1] bg-[#fbfaf3] shadow-2xl"
+          style={{ width: `${chatWidth}px`, maxWidth: "92vw" }}
           data-lenis-prevent
         >
+          <div
+            className="absolute inset-y-0 -left-1 z-20 w-2 touch-none cursor-col-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize AI chat"
+            title="Drag to resize the AI panel"
+            onPointerDown={onChatResizePointerDown}
+            onPointerMove={onChatResizePointerMove}
+            onPointerUp={onChatResizePointerUp}
+            onPointerCancel={onChatResizePointerUp}
+          >
+            <span className="absolute inset-y-2 left-1/2 w-[3px] -translate-x-1/2 rounded-full bg-[#a4ab8d]/0 transition-colors group-hover:bg-[#a4ab8d]/40" />
+          </div>
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#deded1] bg-white/60 px-3 py-2">
             <div className="flex items-center gap-2">
               <Sparkles size={14} className="text-[#55584f]" />
               <span className="text-[11px] font-semibold text-[#33352e]">AI Code Chat</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => void indexRepo()}
-                disabled={indexing}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-[#deded1] bg-white/50 px-2 text-[10px] font-medium text-[#55584f] hover:border-[#a4ab8d] disabled:opacity-45"
+                className={styles.historyToggle}
+                aria-pressed={saveHistory}
+                onClick={toggleSaveHistory}
+                title={
+                  saveHistory
+                    ? "History on — this conversation is kept for 7 days after you close the tab"
+                    : "History off — this conversation is forgotten when you close the tab"
+                }
               >
-                {indexing ? <LoaderCircle className="animate-spin" size={12} /> : <Sparkles size={12} />}
-                {indexing ? "Indexing…" : "Index"}
+                <span className={`${styles.historyTrack} ${saveHistory ? "bg-[#788064]" : "bg-[#c9cbb8]"}`}>
+                  <span className={`${styles.historyThumb} ${saveHistory ? "left-[11px]" : "left-[2px]"}`} />
+                </span>
+                {saveHistory ? "Saved" : "Forget"}
               </button>
               <button
-                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] hover:border-[#deded1] hover:bg-[#efeee2]"
                 type="button"
-                onClick={() => setChatOpen(false)}
+                className={styles.chatIconButton}
+                onClick={() => void clearChat()}
+                disabled={asking}
+                title="Clear this conversation"
+                aria-label="Clear conversation"
               >
+                <Trash2 size={13} />
+              </button>
+              <button
+                type="button"
+                className={styles.chatHeadButton}
+                onClick={() => void indexRepo(true)}
+                disabled={indexing}
+                title="Re-index the repo so answers use the latest code"
+              >
+                {indexing ? <LoaderCircle className={styles.spin} size={12} /> : <Sparkles size={12} />}
+                {indexing ? "Indexing…" : "Index"}
+              </button>
+              <button className={styles.chatIconButton} type="button" onClick={() => setChatOpen(false)} aria-label="Close chat">
                 <X size={13} />
               </button>
             </div>
           </div>
           {status && <div className="shrink-0 border-b border-[#deded1] bg-white/40 px-3 py-1.5 text-[10px] text-[#55584f]">{status}</div>}
-          <div className="min-h-0 flex-1 overflow-auto px-3 py-3" data-lenis-prevent>
-            {answer ? (
-              <div className="rounded-md border border-[#deded1] bg-white/60 px-3 py-2">
-                <AiMarkdown content={answer} />
-              </div>
-            ) : (
-              <p className="text-[11px] text-[#77796f]">Indexing repo… then ask a question.</p>
-            )}
-            {sources.length > 0 && (
-              <div className="mt-3">
-                <p className="mb-1 text-[10px] font-semibold uppercase tracking-[.4px] text-[#77796f]">Sources</p>
-                <ul className="space-y-1">
-                  {sources.map((s, i) => (
-                    <li key={i} className="truncate font-mono text-[10px] text-[#55584f]" title={s.file_path}>
-                      {s.file_path} <span className="text-[#8a8c83]">({s.score.toFixed(3)})</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-          <div className="shrink-0 border-t border-[#deded1] bg-white/50 p-2.5">
-            <textarea
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask about this codebase..."
-              rows={2}
-              className="w-full resize-none rounded-md border border-[#deded1] bg-white/60 px-2.5 py-1.5 text-[11px] text-[#33352e] outline-none focus:border-[#a4ab8d]"
-              data-lenis-prevent
-            />
-            <div className="mt-1.5 flex justify-end">
+          {historyRestored && saveHistory && messages.length > 0 && (
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#deded1] bg-[#eef1e4] px-3 py-1.5 text-[10px] text-[#55584f]">
+              <span className="min-w-0 truncate">
+                {historyRestored === "server"
+                  ? "Saved conversation restored — kept for 7 days in ByteBin's store, per user & per repo."
+                  : "Conversation restored from this browser — the server store didn't answer, so it's only kept on this device."}
+              </span>
               <button
                 type="button"
-                onClick={() => void ask()}
-                disabled={asking || !question.trim()}
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#252721] bg-[#252721] px-2.5 text-[10px] font-medium text-white transition-colors hover:bg-[#3b3d35] disabled:cursor-not-allowed disabled:opacity-45"
+                className="grid size-4 shrink-0 place-items-center rounded text-[#77796f] hover:bg-[#e2e7d3] hover:text-[#33352e]"
+                onClick={() => setHistoryRestored(null)}
+                aria-label="Dismiss"
+                title="Dismiss"
               >
-                {asking ? <LoaderCircle size={12} className="animate-spin" /> : <Send size={12} />}
+                <X size={11} />
+              </button>
+            </div>
+          )}
+
+          <div ref={chatScrollRef} className={styles.chatScroll} data-lenis-prevent>
+            {historyPending ? (
+              <p className={styles.chatEmpty}>Loading saved conversation…</p>
+            ) : messages.length === 0 ? (
+              <div className={styles.chatEmpty}>
+                <p className="mb-1.5 font-semibold text-[#3a3c35]">Ask about this repo</p>
+                <p>
+                  Answers use the indexed code, and the conversation keeps its thread — ask a follow-up and it remembers what came before.
+                  {saveHistory
+                    ? " History is on, so this thread is kept for 7 days."
+                    : " History is off, so nothing is kept once you close the tab."}
+                </p>
+              </div>
+            ) : (
+              messages.map((message, index) => (
+                <div key={`${message.role}-${index}`} className={message.role === "user" ? styles.userRow : styles.assistantCol}>
+                  <span className={styles.roleLabel}>{message.role === "user" ? "You" : "AI"}</span>
+                  <div className={message.role === "user" ? styles.userBubble : styles.assistantBubble}>
+                    {message.role === "user" ? message.content : <AiMarkdown content={message.content} />}
+                  </div>
+                  {message.sources && message.sources.length > 0 && (
+                    <div className={styles.sourcesBlock}>
+                      <p className={styles.sourcesLabel}>Sources</p>
+                      <ul className="space-y-0.5">
+                        {message.sources.map((source, sourceIndex) => (
+                          <li key={`${source.file_path}-${sourceIndex}`} className={styles.sourceRow} title={source.file_path}>
+                            {source.file_path} <span className={styles.sourceScore}>({source.score.toFixed(3)})</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+            {asking && (
+              <p className={styles.thinking}>
+                <LoaderCircle className={styles.spin} size={12} /> Thinking…
+              </p>
+            )}
+          </div>
+
+          <div className={styles.chatFoot}>
+            <textarea
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={onQuestionKeyDown}
+              placeholder="Ask about this codebase… (Enter to send)"
+              rows={2}
+              className={styles.chatInput}
+              data-lenis-prevent
+            />
+            <div className={styles.chatFootRow}>
+              <span
+                className={styles.chatHint}
+                title={saveHistory ? "Kept in Upstash for 7 days" : "Not stored anywhere after you close the tab"}
+              >
+                {saveHistory ? "History on · kept 7 days" : "History off · forgotten on close"}
+              </span>
+              <button type="button" className={styles.askButton} onClick={() => void ask()} disabled={asking || !question.trim()}>
+                {asking ? <LoaderCircle className={styles.spin} size={12} /> : <Send size={12} />}
                 {asking ? "Thinking…" : "Ask"}
               </button>
             </div>
