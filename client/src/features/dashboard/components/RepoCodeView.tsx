@@ -2,7 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Circle, FileCode2, FileText, FolderGit2, GitCommitHorizontal, LoaderCircle, RefreshCw, Upload, X } from "lucide-react";
+import {
+  ArrowLeft,
+  Circle,
+  FileCode2,
+  FileText,
+  FolderGit2,
+  GitCommitHorizontal,
+  LoaderCircle,
+  RefreshCw,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
 import { useAppSelector } from "@/lib/store/hooks";
 import { selectAuthReady, selectAuthUser } from "@/lib/store/auth-slice";
 import { useToast } from "@/lib/store/useToast";
@@ -29,6 +41,12 @@ const styles = {
   bodyTwoCols: "grid-cols-[270px_minmax(0,1fr)]",
   bodyThreeCols: "grid-cols-[270px_minmax(0,1fr)_360px] max-[1180px]:grid-cols-[230px_minmax(0,1fr)_320px]",
   tree: "flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-[#e8e7dc] bg-[#f6f5ec] max-[820px]:max-h-[240px] max-[820px]:border-b max-[820px]:border-r-0",
+  treeFilterWrap: "relative shrink-0 border-b border-[#e8e7dc] bg-[#f6f5ec] px-2.5 py-2",
+  treeFilterIcon: "pointer-events-none absolute left-[19px] top-1/2 -translate-y-1/2 text-[#8a8c83]",
+  treeFilter:
+    "h-[30px] w-full rounded-md border border-[#deded1] bg-white/60 pl-[30px] pr-2 text-[11px] text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#a4ab8d]",
+  treeFilterClear:
+    "absolute right-[13px] top-1/2 grid size-[18px] -translate-y-1/2 cursor-pointer place-items-center rounded-full text-[#8a8c83] hover:bg-[#e9e8db] hover:text-[#33352e]",
   treeScroll: "min-h-0 flex-1 overflow-auto py-2",
   groupLabel: "flex items-center gap-1.5 px-3 pb-1 pt-2 text-[10px] font-semibold tracking-[.45px] text-[#77796f] [&_span]:truncate",
   fileRow:
@@ -138,6 +156,7 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
   const [asking, setAsking] = useState(false);
   const [indexing, setIndexing] = useState(false);
   const [status, setStatus] = useState("");
+  const [treeFilter, setTreeFilter] = useState("");
   const gutterRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
 
@@ -190,6 +209,20 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
   );
 
   const dirtyCount = dirtyGroups.reduce((total, entry) => total + entry.changed.length, 0);
+
+  // File-tree filter: only paths (and groups) matching the query stay visible. Scoped to the group the
+  // viewer is limited to, so a sub-repo view never lists the main repo's files.
+  const visibleGroups = useMemo(() => {
+    const query = treeFilter.trim().toLowerCase();
+    if (!query) return visibleRootGroups.map((group) => ({ group, paths: Object.keys(group.files) }));
+
+    return visibleRootGroups
+      .map((group) => ({
+        group,
+        paths: Object.keys(group.files).filter((path) => path.toLowerCase().includes(query) || group.label.toLowerCase().includes(query)),
+      }))
+      .filter((entry) => entry.paths.length > 0);
+  }, [visibleRootGroups, treeFilter]);
 
   function isDirtyFile(groupKey: string, path: string) {
     const key = editKey(groupKey, path);
@@ -340,21 +373,46 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
 
       <div className={`${styles.body} ${showDetails ? styles.bodyThreeCols : styles.bodyTwoCols}`}>
         <aside className={styles.tree}>
+          {visibleGroups.length > 0 && (
+            <div className={styles.treeFilterWrap}>
+              <Search className={styles.treeFilterIcon} size={13} />
+              <input
+                className={styles.treeFilter}
+                type="search"
+                value={treeFilter}
+                onChange={(event) => setTreeFilter(event.target.value)}
+                placeholder="Filter files…"
+                aria-label="Filter files"
+                data-lenis-prevent
+              />
+              {treeFilter && (
+                <button
+                  type="button"
+                  className={styles.treeFilterClear}
+                  onClick={() => setTreeFilter("")}
+                  aria-label="Clear file filter"
+                  title="Clear filter"
+                >
+                  <X size={11} />
+                </button>
+              )}
+            </div>
+          )}
           <div className={styles.treeScroll} data-lenis-prevent>
             {loading ? (
               <div className={styles.node}>
                 <LoaderCircle className={styles.spin} size={13} /> Loading code…
               </div>
-            ) : groups.length === 0 ? (
-              <div className={styles.node}>No files</div>
+            ) : visibleGroups.length === 0 ? (
+              <div className={styles.node}>{visibleRootGroups.length === 0 ? "No files" : "No files match your filter"}</div>
             ) : (
-              visibleRootGroups.map((group) => (
+              visibleGroups.map(({ group, paths }) => (
                 <div key={group.key}>
                   <div className={styles.groupLabel}>
                     <FolderGit2 size={12} />
                     <span>{group.label}</span>
                   </div>
-                  {Object.keys(group.files).map((path) => {
+                  {paths.map((path) => {
                     const isActive = selected?.groupKey === group.key && selected.path === path;
                     return (
                       <button
