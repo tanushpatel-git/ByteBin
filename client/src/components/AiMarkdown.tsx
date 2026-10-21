@@ -117,6 +117,20 @@ function renderInline(text: string): React.ReactNode[] {
   return parts;
 }
 
+/**
+ * Heading hierarchy: deeper levels render smaller and lighter, so a document keeps a visible
+ * structure (a `## Summary` reads as a section, a `#### Files` as a sub-heading) instead of
+ * every heading landing at the same size.
+ */
+const HEADING_CLASS: Record<number, string> = {
+  1: "pt-2 text-[13.5px] font-semibold tracking-[-.2px] text-[#252721] first:pt-0",
+  2: "pt-2 text-[12.5px] font-semibold tracking-[-.1px] text-[#252721] first:pt-0",
+  3: "pt-1 text-[11.5px] font-semibold text-[#3a3c35] first:pt-0",
+  4: "pt-1 text-[10.5px] font-semibold uppercase tracking-[.45px] text-[#77796f] first:pt-0",
+};
+
+const headingClass = (level: number): string => HEADING_CLASS[level] ?? HEADING_CLASS[4];
+
 export function AiMarkdown({ content }: { content: string }) {
   const blocks = useMemo(() => parseBlocks(content), [content]);
   return (
@@ -125,7 +139,7 @@ export function AiMarkdown({ content }: { content: string }) {
         switch (block.type) {
           case "h":
             return (
-              <p key={idx} className="mt-2 text-[12px] font-semibold text-[#252721]">
+              <p key={idx} className={headingClass(block.level)}>
                 {renderInline(block.text)}
               </p>
             );
