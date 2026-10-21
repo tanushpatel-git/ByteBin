@@ -368,7 +368,11 @@ export function LibraryPanel() {
           <Search className={styles.searchIcon} size={15} />
           <input className={styles.searchInput} type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search library…" aria-label="Search library" />
         </div>
-        <button className={styles.refreshButton} type="button" onClick={() => void refresh()} disabled={loading || refreshing} title="Refresh library" aria-label="Refresh library">
+        <button className={styles.refreshButton} type="button" onClick={() => {
+          void refresh().then((ok) =>
+            toast.show(ok ? "Library refreshed." : "We couldn’t refresh the library.", ok ? "success" : "error"),
+          );
+        }} disabled={loading || refreshing} title="Refresh library" aria-label="Refresh library">
           <RefreshCw size={15} className={refreshing ? styles.spin : undefined} />
         </button>
         <button className={styles.addButton} type="button" onClick={openModal}><Plus size={15} />New entry</button>
