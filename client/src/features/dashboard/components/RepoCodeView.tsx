@@ -18,17 +18,21 @@ const styles = {
   topBar: "flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#deded1] bg-[#fbfaf3] px-4 py-2.5",
   topLeft: "flex min-w-0 items-center gap-3",
   back: "inline-flex h-[34px] w-fit shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[#deded1] bg-white/60 px-3 text-[11px] font-medium text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:bg-white hover:text-[#33352e]",
-  brand: "flex min-w-0 items-center gap-2.5 [&>span]:grid [&>span]:size-8 [&>span]:shrink-0 [&>span]:place-items-center [&>span]:rounded-md [&>span]:border [&>span]:border-[#deded2] [&>span]:bg-white/50 [&>span]:text-[#55584f] [&>strong]:block [&>strong]:max-w-[42vw] [&>strong]:truncate [&>strong]:text-[12px] [&>strong]:font-semibold [&>strong]:text-[#33352e] [&>code]:block [&>code]:max-w-[42vw] [&>code]:truncate [&>code]:font-mono [&>code]:text-[10px] [&>code]:text-[#8a8c83]",
+  brand:
+    "flex min-w-0 items-center gap-2.5 [&>span]:grid [&>span]:size-8 [&>span]:shrink-0 [&>span]:place-items-center [&>span]:rounded-md [&>span]:border [&>span]:border-[#deded2] [&>span]:bg-white/50 [&>span]:text-[#55584f] [&>strong]:block [&>strong]:max-w-[42vw] [&>strong]:truncate [&>strong]:text-[12px] [&>strong]:font-semibold [&>strong]:text-[#33352e] [&>code]:block [&>code]:max-w-[42vw] [&>code]:truncate [&>code]:font-mono [&>code]:text-[10px] [&>code]:text-[#8a8c83]",
   actions: "flex shrink-0 items-center gap-2",
-  refreshButton: "inline-flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#deded1] bg-white/60 text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e] disabled:cursor-not-allowed disabled:opacity-55",
-  pushButton: "inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#252721] bg-[#252721] px-3.5 text-[11px] font-medium text-white transition-colors hover:bg-[#3b3d35] disabled:cursor-not-allowed disabled:opacity-45",
+  refreshButton:
+    "inline-flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#deded1] bg-white/60 text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e] disabled:cursor-not-allowed disabled:opacity-55",
+  pushButton:
+    "inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#252721] bg-[#252721] px-3.5 text-[11px] font-medium text-white transition-colors hover:bg-[#3b3d35] disabled:cursor-not-allowed disabled:opacity-45",
   body: "grid min-h-0 flex-1 overflow-hidden max-[820px]:flex max-[820px]:flex-col",
   bodyTwoCols: "grid-cols-[270px_minmax(0,1fr)]",
   bodyThreeCols: "grid-cols-[270px_minmax(0,1fr)_360px] max-[1180px]:grid-cols-[230px_minmax(0,1fr)_320px]",
   tree: "flex min-h-0 min-w-0 flex-col overflow-hidden border-r border-[#e8e7dc] bg-[#f6f5ec] max-[820px]:max-h-[240px] max-[820px]:border-b max-[820px]:border-r-0",
   treeScroll: "min-h-0 flex-1 overflow-auto py-2",
   groupLabel: "flex items-center gap-1.5 px-3 pb-1 pt-2 text-[10px] font-semibold tracking-[.45px] text-[#77796f] [&_span]:truncate",
-  fileRow: "flex w-full cursor-pointer items-center gap-2 px-3 py-[7px] text-left text-[11px] text-[#4a4d44] transition-colors hover:bg-[#e9e8db]",
+  fileRow:
+    "flex w-full cursor-pointer items-center gap-2 px-3 py-[7px] text-left text-[11px] text-[#4a4d44] transition-colors hover:bg-[#e9e8db]",
   fileRowActive: "bg-[#e2e7d3] text-[#33352e]",
   fileIcon: "shrink-0 text-[#8a8c83]",
   filePath: "min-w-0 flex-1 truncate",
@@ -38,23 +42,32 @@ const styles = {
   codeBar: "flex shrink-0 items-center justify-between gap-3 border-b border-[#e8e7dc] bg-white/50 px-4 py-2.5",
   codeBarPath: "min-w-0 flex-1 truncate font-mono text-[11px] text-[#55584f]",
   codeBarRight: "flex shrink-0 items-center gap-2",
-  dirtyPill: "inline-flex items-center gap-1 rounded-full border border-[#e2cba0] bg-[#f7f0df] px-2 py-[2px] text-[10px] font-medium text-[#8f6a1f]",
-  detailsButton: "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#deded1] bg-white/50 px-2 py-[3px] text-[10px] font-medium text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e] aria-pressed:border-[#a4ab8d] aria-pressed:bg-[#eef1e4] aria-pressed:text-[#33352e]",
-  details: "flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-[#e8e7dc] bg-[#f6f5ec] max-[820px]:max-h-[340px] max-[820px]:border-l-0 max-[820px]:border-t",
+  dirtyPill:
+    "inline-flex items-center gap-1 rounded-full border border-[#e2cba0] bg-[#f7f0df] px-2 py-[2px] text-[10px] font-medium text-[#8f6a1f]",
+  detailsButton:
+    "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#deded1] bg-white/50 px-2 py-[3px] text-[10px] font-medium text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e] aria-pressed:border-[#a4ab8d] aria-pressed:bg-[#eef1e4] aria-pressed:text-[#33352e]",
+  details:
+    "flex min-h-0 min-w-0 flex-col overflow-hidden border-l border-[#e8e7dc] bg-[#f6f5ec] max-[820px]:max-h-[340px] max-[820px]:border-l-0 max-[820px]:border-t",
   detailsHead: "flex shrink-0 items-center justify-between gap-2 border-b border-[#e8e7dc] bg-white/60 px-4 py-2.5",
   detailsTitle: "flex min-w-0 items-center gap-2 text-[11px] font-semibold text-[#3a3c35] [&>span]:truncate",
-  detailsClose: "grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] hover:border-[#deded1] hover:bg-[#efeee2]",
+  detailsClose:
+    "grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] hover:border-[#deded1] hover:bg-[#efeee2]",
   detailsScroll: "min-h-0 flex-1 overflow-auto px-4 py-3.5",
   detailsSection: "mt-4 first:mt-0",
   detailsLabel: "mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[.4px] text-[#77796f]",
-  detailsCommit: "whitespace-pre-wrap break-words rounded-md border border-[#deded1] bg-white/60 px-3 py-2 text-[11px] font-medium text-[#33352e]",
-  detailsPr: "whitespace-pre-wrap break-words rounded-md border border-[#deded1] bg-white/60 px-3 py-2 text-[11px] leading-[1.6] text-[#3f4139]",
-  detailsGroup: "mb-2 inline-flex max-w-full truncate rounded-full border border-[#deded1] bg-white/50 px-2 py-[2px] text-[10px] text-[#55584f]",
+  detailsCommit:
+    "whitespace-pre-wrap break-words rounded-md border border-[#deded1] bg-white/60 px-3 py-2 text-[11px] font-medium text-[#33352e]",
+  detailsPr:
+    "whitespace-pre-wrap break-words rounded-md border border-[#deded1] bg-white/60 px-3 py-2 text-[11px] leading-[1.6] text-[#3f4139]",
+  detailsGroup:
+    "mb-2 inline-flex max-w-full truncate rounded-full border border-[#deded1] bg-white/50 px-2 py-[2px] text-[10px] text-[#55584f]",
   detailsEmpty: "rounded-md border border-dashed border-[#deded1] bg-white/40 px-3 py-3 text-[11px] text-[#77796f]",
   editorWrap: "relative min-h-0 flex-1 overflow-hidden",
-  gutter: "absolute inset-y-0 left-0 w-[56px] overflow-hidden border-r border-[#e8e7dc] bg-white/40 py-3 text-right font-mono text-[11.5px] leading-[1.65] text-[#b0b2a8]",
+  gutter:
+    "absolute inset-y-0 left-0 w-[56px] overflow-hidden border-r border-[#e8e7dc] bg-white/40 py-3 text-right font-mono text-[11.5px] leading-[1.65] text-[#b0b2a8]",
   gutterLine: "pr-3",
-  editor: "absolute inset-0 h-full w-full resize-none overflow-auto bg-transparent py-3 pl-[68px] pr-4 font-mono text-[11.5px] leading-[1.65] text-[#2f312a] outline-none [tab-size:2]",
+  editor:
+    "absolute inset-0 h-full w-full resize-none overflow-auto bg-transparent py-3 pl-[68px] pr-4 font-mono text-[11.5px] leading-[1.65] text-[#2f312a] outline-none [tab-size:2]",
   state: "grid flex-1 place-items-center px-6 py-16 text-center [&>p]:text-xs [&>p]:text-[#77796f]",
   spin: "animate-spin",
 };
@@ -152,7 +165,7 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
   const activePath = selected?.path;
   const original = activeGroup && activePath !== undefined ? activeGroup.files[activePath] : undefined;
   const editId = selected ? editKey(selected.groupKey, selected.path) : null;
-  const content = editId && editId in edits ? edits[editId] : original ?? "";
+  const content = editId && editId in edits ? edits[editId] : (original ?? "");
 
   const lineCount = content.split("\n").length;
 
@@ -254,7 +267,12 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
     setAnswer("");
     setSources([]);
     try {
-      const data = await apiFetch<{ answer?: string; sources?: { file_path: string; score: number }[]; message?: string; success?: boolean }>("/api/rag/query", {
+      const data = await apiFetch<{
+        answer?: string;
+        sources?: { file_path: string; score: number }[];
+        message?: string;
+        success?: boolean;
+      }>("/api/rag/query", {
         method: "POST",
         body: JSON.stringify({ projectId, question }),
       });
@@ -271,11 +289,8 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
     }
   }
 
-  const currentPathLabel = activeGroup && activePath !== undefined
-    ? activeGroup.key === "main"
-      ? activePath
-      : `${activeGroup.label} / ${activePath}`
-    : "";
+  const currentPathLabel =
+    activeGroup && activePath !== undefined ? (activeGroup.key === "main" ? activePath : `${activeGroup.label} / ${activePath}`) : "";
 
   return (
     <div className={styles.screen}>
@@ -285,7 +300,9 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
             <ArrowLeft size={13} /> Back to library
           </button>
           <div className={styles.brand}>
-            <span><FolderGit2 size={15} /></span>
+            <span>
+              <FolderGit2 size={15} />
+            </span>
             <div>
               <strong>{repo?.name ?? "Repo code"}</strong>
               <code>{repo?.codeId ?? projectId}</code>
@@ -293,7 +310,14 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
           </div>
         </div>
         <div className={styles.actions}>
-          <button className={styles.refreshButton} type="button" onClick={() => void reload()} disabled={loading || pushing} title="Reload code" aria-label="Reload code">
+          <button
+            className={styles.refreshButton}
+            type="button"
+            onClick={() => void reload()}
+            disabled={loading || pushing}
+            title="Reload code"
+            aria-label="Reload code"
+          >
             <RefreshCw size={14} className={loading ? styles.spin : undefined} />
           </button>
           <button
@@ -313,7 +337,9 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
         <aside className={styles.tree}>
           <div className={styles.treeScroll} data-lenis-prevent>
             {loading ? (
-              <div className={styles.node}><LoaderCircle className={styles.spin} size={13} /> Loading code…</div>
+              <div className={styles.node}>
+                <LoaderCircle className={styles.spin} size={13} /> Loading code…
+              </div>
             ) : groups.length === 0 ? (
               <div className={styles.node}>No files</div>
             ) : (
@@ -363,7 +389,10 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
                   <button
                     type="button"
                     className={styles.detailsButton}
-                    onClick={() => { setChatOpen(true); void indexRepo(); }}
+                    onClick={() => {
+                      setChatOpen(true);
+                      void indexRepo();
+                    }}
                     title="Open AI chat"
                   >
                     <MessageCircle size={12} /> AI chat
@@ -382,7 +411,9 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
               <div className={styles.editorWrap}>
                 <div ref={gutterRef} className={styles.gutter} aria-hidden="true" data-lenis-prevent>
                   {Array.from({ length: lineCount }, (_, index) => (
-                    <div key={index} className={styles.gutterLine}>{index + 1}</div>
+                    <div key={index} className={styles.gutterLine}>
+                      {index + 1}
+                    </div>
                   ))}
                 </div>
                 <textarea
@@ -421,10 +452,14 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
             <div className={styles.detailsScroll} data-lenis-prevent>
               {activeGroup ? (
                 <>
-                  <span className={styles.detailsGroup}>{activeGroup.key === "main" ? `main · ${activeGroup.label}` : `sub · ${activeGroup.label}`}</span>
+                  <span className={styles.detailsGroup}>
+                    {activeGroup.key === "main" ? `main · ${activeGroup.label}` : `sub · ${activeGroup.label}`}
+                  </span>
 
                   <section className={styles.detailsSection}>
-                    <p className={styles.detailsLabel}><GitCommitHorizontal size={11} /> Commit message</p>
+                    <p className={styles.detailsLabel}>
+                      <GitCommitHorizontal size={11} /> Commit message
+                    </p>
                     {activeGroup.commitMessage ? (
                       <p className={styles.detailsCommit}>{activeGroup.commitMessage}</p>
                     ) : (
@@ -433,7 +468,9 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
                   </section>
 
                   <section className={styles.detailsSection}>
-                    <p className={styles.detailsLabel}><FileText size={11} /> Pull request</p>
+                    <p className={styles.detailsLabel}>
+                      <FileText size={11} /> Pull request
+                    </p>
                     {activeGroup.prDescription ? (
                       <p className={styles.detailsPr}>{activeGroup.prDescription}</p>
                     ) : (
@@ -450,7 +487,10 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
       </div>
 
       {chatOpen && (
-        <div className="fixed inset-y-0 right-0 z-50 flex w-[400px] max-w-[90vw] flex-col border-l border-[#deded1] bg-[#fbfaf3] shadow-2xl" data-lenis-prevent>
+        <div
+          className="fixed inset-y-0 right-0 z-50 flex w-[400px] max-w-[90vw] flex-col border-l border-[#deded1] bg-[#fbfaf3] shadow-2xl"
+          data-lenis-prevent
+        >
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#deded1] bg-white/60 px-3 py-2">
             <div className="flex items-center gap-2">
               <Sparkles size={14} className="text-[#55584f]" />
@@ -466,7 +506,11 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
                 {indexing ? <LoaderCircle className="animate-spin" size={12} /> : <Sparkles size={12} />}
                 {indexing ? "Indexing…" : "Index"}
               </button>
-              <button className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] hover:border-[#deded1] hover:bg-[#efeee2]" type="button" onClick={() => setChatOpen(false)}>
+              <button
+                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] hover:border-[#deded1] hover:bg-[#efeee2]"
+                type="button"
+                onClick={() => setChatOpen(false)}
+              >
                 <X size={13} />
               </button>
             </div>
