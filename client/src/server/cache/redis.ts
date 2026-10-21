@@ -45,13 +45,17 @@ export async function cacheDelete(key: string): Promise<void> {
   }
 }
 
-export async function cacheSet(key: string, value: unknown, ttl = 3600): Promise<void> {
+/** Writes a value. Resolves `false` when Redis is unconfigured or the call fails — callers that
+ *  report state to the user (chat history) need to know the write did not land. */
+export async function cacheSet(key: string, value: unknown, ttl = 3600): Promise<boolean> {
   const client = getRedis();
-  if (!client) return;
+  if (!client) return false;
 
   try {
     await client.set(key, value, { ex: ttl });
+    return true;
   } catch {
     // cache writes are best-effort
+    return false;
   }
 }
