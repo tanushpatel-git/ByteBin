@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getLibrary, type LibraryRepo, type LibraryResult, type LibrarySubFile } from "../api/repo";
 
@@ -16,13 +17,33 @@ export const libraryQueryKey = ["dashboard", "library"] as const;
  */
 export function useLibrary() {
   const queryClient = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
 
-  const { data, isPending, isFetching, refetch } = useQuery({
+  const { data, isPending } = useQuery({
     queryKey: libraryQueryKey,
-    queryFn: getLibrary,
+    // Wrapped: React Query passes its context object as the first argument, which would otherwise
+    // be read as `fresh` and skip the cache on every background refetch.
+    queryFn: () => getLibrary(),
   });
 
   const repos: LibraryRepo[] | null = data ? (data.success ? data.repos : []) : null;
+
+  /**
+   * The Refresh button: fetches past the route's Redis cache so the list is genuinely current (a
+   * `byte push` from the CLI cannot invalidate that cache), then replaces the cached list in place.
+   * A failed refresh keeps the list already on screen rather than blanking it. Resolves to whether
+   * the fresh read succeeded, so the caller can toast the outcome.
+   */
+  async function refresh(): Promise<boolean> {
+    setRefreshing(true);
+    try {
+      const fresh = await getLibrary(true);
+      if (fresh.success) queryClient.setQueryData<LibraryResult>(libraryQueryKey, fresh);
+      return fresh.success;
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   /** Adds a just-created repo to the top of the cache without waiting for another round trip. */
   function addRepo(repo: LibraryRepo) {
@@ -42,9 +63,7 @@ export function useLibrary() {
 
       return {
         ...current,
-        repos: current.repos.map((repo) =>
-          repo.id === repoId ? { ...repo, subFiles: [...repo.subFiles, sub] } : repo,
-        ),
+        repos: current.repos.map((repo) => (repo.id === repoId ? { ...repo, subFiles: [...repo.subFiles, sub] } : repo)),
       };
     });
   }
@@ -67,9 +86,7 @@ export function useLibrary() {
       return {
         ...current,
         repos: current.repos.map((repo) =>
-          repo.id === repoId
-            ? { ...repo, subFiles: repo.subFiles.filter((sub) => sub.id !== subId) }
-            : repo,
+          repo.id === repoId ? { ...repo, subFiles: repo.subFiles.filter((sub) => sub.id !== subId) } : repo,
         ),
       };
     });
@@ -78,9 +95,9 @@ export function useLibrary() {
   return {
     repos,
     loading: isPending,
-    /** True only for a manual/background refetch, so the button can spin without blanking the list. */
-    refreshing: isFetching && !isPending,
-    refresh: refetch,
+    /** True only for a manual refresh, so the button can spin without blanking the list. */
+    refreshing,
+    refresh,
     addRepo,
     addSubToRepo,
     removeRepo,
