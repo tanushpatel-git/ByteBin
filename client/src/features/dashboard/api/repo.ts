@@ -8,8 +8,7 @@ export type CreateRepoInput = {
 };
 
 export type CreateRepoResult =
-  | { success: true; message?: string; titleCode?: string; url?: string; projectId?: string }
-  | { success: false; message: string };
+  { success: true; message?: string; titleCode?: string; url?: string; projectId?: string } | { success: false; message: string };
 
 export type DeleteRepoInput = {
   mainFileName: string;
@@ -87,8 +86,9 @@ export type PushRepoCodeResult =
  * minted, plus each repo's sub list — so the list and the count always agree and neither can be
  * spoofed by the client. The pushed code (held in Mongo) is deliberately not fetched here.
  */
-export async function getLibrary(): Promise<LibraryResult> {
-  const result = await apiFetch<{ repoCount: number; repos: LibraryRepo[] }>("/api/repo/list");
+export async function getLibrary(fresh = false): Promise<LibraryResult> {
+  // `fresh` skips the route's Redis cache, so an explicit Refresh always reflects the origin.
+  const result = await apiFetch<{ repoCount: number; repos: LibraryRepo[] }>(`/api/repo/list${fresh ? "?fresh=1" : ""}`);
 
   return result.success ? { success: true, repoCount: result.repoCount, repos: result.repos } : result;
 }
@@ -97,8 +97,11 @@ export async function getLibrary(): Promise<LibraryResult> {
  * The full code for one repo (main + subs), fetched from our own route which authorizes the caller
  * against the Postgres row before reading the document from Mongo. Used by the code viewer page.
  */
-export async function getRepoCode(projectId: string): Promise<RepoCodeResult> {
-  const result = await apiFetch<{ repo: RepoCode }>(`/api/repo/${encodeURIComponent(projectId)}`);
+export async function getRepoCode(projectId: string, fresh = false): Promise<RepoCodeResult> {
+  // `fresh` skips the route's Redis cache — what the viewer's Reload button sends after an outside
+  // (CLI) push, which cannot invalidate the key for us.
+  const suffix = fresh ? "?fresh=1" : "";
+  const result = await apiFetch<{ repo: RepoCode }>(`/api/repo/${encodeURIComponent(projectId)}${suffix}`);
 
   return result.success ? { success: true, repo: result.repo } : result;
 }
@@ -137,13 +140,10 @@ export async function pushRepoCode(projectId: string, input: PushRepoCodeInput):
  * repo can only ever be created for the signed-in account.
  */
 export async function createRepo(input: CreateRepoInput): Promise<CreateRepoResult> {
-  const result = await apiFetch<{ message?: string; titleCode?: string; url?: string; projectId?: string }>(
-    "/api/repo/createRepo",
-    {
-      method: "POST",
-      body: JSON.stringify(input),
-    },
-  );
+  const result = await apiFetch<{ message?: string; titleCode?: string; url?: string; projectId?: string }>("/api/repo/createRepo", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 
   if (!result.success) return { success: false, message: result.message };
 
