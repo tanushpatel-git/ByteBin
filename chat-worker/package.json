@@ -1,0 +1,18 @@
+{
+  "name": "chat-worker",
+  "version": "1.0.0",
+  "description": "Consumes the chat.history Kafka topic and persists AI conversation history to Postgres",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "nodemon src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
