@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serverEnv } from "@/lib/env";
 import { resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
-import { deleteProjectsByUserAndName, removeProjectSubRepo } from "@/server/db/project.repository";
+import { deleteProjectsByUserAndName, findProjectByUserAndName, removeProjectSubRepo } from "@/server/db/project.repository";
+import { invalidateLibraryCache } from "@/server/cache/library";
+import { clearRagIndexMarker } from "@/server/cache/rag";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: "Main file name is required" }, { status: 400 });
     }
 
+    // Resolved before the Postgres row goes away, so the cached file tree keyed by project id can be
+    // dropped alongside it (a whole-repo delete would otherwise leave an orphan until its TTL).
+    const project = await findProjectByUserAndName(user.id, mainFileName);
+
     let upstream: Response;
     try {
       upstream = await fetch(`${serverEnv.BACKEND_URL}/api/repo/deleteRepo`, {
@@ -38,10 +44,7 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({ userId: user.id, mainFileName, subFileName }),
       });
     } catch {
-      return NextResponse.json(
-        { success: false, message: "We couldn’t reach the repo service. Please try again." },
-        { status: 502 },
-      );
+      return NextResponse.json({ success: false, message: "We couldn’t reach the repo service. Please try again." }, { status: 502 });
     }
 
     const payload = (await upstream.json().catch(() => null)) as GatewayResponse | null;
@@ -60,6 +63,10 @@ export async function POST(req: NextRequest) {
     } else {
       await deleteProjectsByUserAndName(user.id, mainFileName);
     }
+
+    // Drop the Library flags and this repo's cached file tree — both now describe deleted content.
+    await invalidateLibraryCache(user.id, project?.id);
+    if (project) await clearRagIndexMarker(user.id, project.id);
 
     return NextResponse.json({
       success: true,
