@@ -1,0 +1,88 @@
+/* The ByteBin bench: paper, cards, one lime accent. */
+
+.bin-index {
+  --anatomy-page: #fbfaf5;
+  --anatomy-card: #fbfaf5;
+  --anatomy-paper: #fbfaf5;
+  --anatomy-face: #fffdf7;
+  --anatomy-top: #fffdf7;
+  --anatomy-shade-0: #e6e2d7;
+  --anatomy-shade-1: #edeae0;
+  --anatomy-shade-2: #f2f0e7;
+  --anatomy-shade-3: #f7f5ee;
+  --anatomy-lit-top: #ffffff;
+  --anatomy-lit-shade: #f0eee4;
+  --anatomy-hi: #091d43;
+  --anatomy-mid: #6d695f;
+  --anatomy-lo: #a8a49a;
+  --anatomy-faint: #d8d5cc;
+  --anatomy-lit: #7f9c00;
+  --anatomy-dot: #091d43;
+  --anatomy-halo: #c9c4b4;
+  --anatomy-halo-opacity: 0.28;
+  --anatomy-weight: 0.6px;
+}
+
+.bin-index .iso-plate {
+  box-shadow: 0 0 0 1px #d8d5cc;
+}
+
+.bin-index .iso-svg {
+  max-width: 680px;
+}
+
+.bin-index .iso-figure {
+  margin: 0;
+}
+
+/* Cards sit a hair brighter than the bench they rest on. */
+.bin-index .bin-card > .iso-fill {
+  fill: #fffdf7;
+}
+
+/* The one lit accent: the index blade, the lamp, the chosen tines. */
+.bin-index .bin-lime > .iso-fill {
+  fill: #d7ff35;
+}
+
+.bin-index .bin-lime > .iso-top {
+  fill: #e6ff7a;
+}
+
+.bin-index .bin-lime > .iso-shade {
+  fill: #c2e214;
+}
+
+.bin-index .bin-lime > .iso-edge {
+  stroke: #7f9c00;
+}
+
+.bin-index .bin-bulb circle {
+  fill: #d7ff35;
+  opacity: 1;
+}
+
+.bin-index .bin-comb[data-lit] .bin-tine > .iso-fill {
+  fill: #eef7c9;
+}
+
+.bin-index .bin-comb[data-lit] .bin-tine > .iso-edge {
+  stroke: #7f9c00;
+}
+
+/* The five chunks the retriever chose, lit while the comb carries them. */
+.bin-index .bin-carry[data-lit] .bin-picked > .iso-fill {
+  fill: #f4f9dd;
+}
+
+.bin-index .bin-carry[data-lit] .bin-picked > .iso-edge {
+  stroke: #7f9c00;
+}
+
+.bin-index .bin-bar[data-off] {
+  opacity: 0;
+}
+
+.bin-index .iso-face-text {
+  letter-spacing: 0.16em;
+}
