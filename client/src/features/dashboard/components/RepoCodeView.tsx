@@ -61,6 +61,7 @@ const styles = {
   codeBar: "flex shrink-0 items-center justify-between gap-3 border-b border-[#e8e7dc] bg-white/50 px-4 py-2.5",
   codeBarPath: "min-w-0 flex-1 truncate font-mono text-[11px] text-[#55584f]",
   codeBarRight: "flex shrink-0 items-center gap-2",
+  codeBarStat: "hidden shrink-0 text-[10px] text-[#8a8c83] min-[520px]:block",
   dirtyPill:
     "inline-flex items-center gap-1 rounded-full border border-[#e2cba0] bg-[#f7f0df] px-2 py-[2px] text-[10px] font-medium text-[#8f6a1f]",
   detailsButton:
@@ -250,7 +251,7 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
   const toast = useToast();
   const user = useAppSelector(selectAuthUser);
   const authReady = useAppSelector(selectAuthReady);
-  const { repo, loading, error, reload } = useRepoCode(projectId);
+  const { repo, loading, reloading, error, reload } = useRepoCode(projectId);
   const { push, pending: pushing } = usePushRepoCode(projectId);
   const [picked, setPicked] = useState<{ groupKey: string; path: string } | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -461,12 +462,16 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
           <button
             className={styles.refreshButton}
             type="button"
-            onClick={() => void reload()}
-            disabled={loading || pushing}
-            title="Reload code"
+            onClick={() => {
+              void reload().then((result) => {
+                toast.show(result.success ? "Code reloaded." : result.message, result.success ? "success" : "error");
+              });
+            }}
+            disabled={loading || reloading || pushing}
+            title="Reload code (bypasses the cache)"
             aria-label="Reload code"
           >
-            <RefreshCw size={14} className={loading ? styles.spin : undefined} />
+            <RefreshCw size={14} className={loading || reloading ? styles.spin : undefined} />
           </button>
           <button
             className={styles.pushButton}
@@ -558,6 +563,7 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
               <div className={styles.codeBar}>
                 <span className={styles.codeBarPath}>{currentPathLabel}</span>
                 <div className={styles.codeBarRight}>
+                  <span className={styles.codeBarStat}>{lineCount} lines</span>
                   {isDirtyFile(activeGroup.key, activePath) && <span className={styles.dirtyPill}>Unsaved changes</span>}
                   <button
                     type="button"
