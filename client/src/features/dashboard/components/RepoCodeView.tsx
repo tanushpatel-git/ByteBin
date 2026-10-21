@@ -149,6 +149,11 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
 
   const groups = useMemo(() => (repo ? groupFiles(repo) : []), [repo]);
 
+  // The sub repo brought in from the Library's eye button. While it is active the main repo (and any
+  // sibling sub) is dropped from the tree, so the viewer shows only the code the user asked to see.
+  const scopedSub = useMemo(() => groups.find((group) => group.key === `sub:${initialSub}`), [groups, initialSub]);
+  const visibleRootGroups = useMemo(() => (scopedSub ? [scopedSub] : groups), [groups, scopedSub]);
+
   // The selection the viewer falls back to before the user picks a file: the sub repo named in the
   // URL (set when the eye was clicked on a sub), otherwise the main repo — then its first file.
   const fallback = useMemo(() => {
@@ -343,7 +348,7 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
             ) : groups.length === 0 ? (
               <div className={styles.node}>No files</div>
             ) : (
-              groups.map((group) => (
+              visibleRootGroups.map((group) => (
                 <div key={group.key}>
                   <div className={styles.groupLabel}>
                     <FolderGit2 size={12} />
