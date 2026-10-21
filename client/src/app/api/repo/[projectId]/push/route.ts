@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { serverEnv } from "@/lib/env";
 import { readBearerToken, resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
 import { findProjectByIdForUser } from "@/server/db/project.repository";
+import { invalidateLibraryCache } from "@/server/cache/library";
+import { clearRagIndexMarker } from "@/server/cache/rag";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
     }
 
     const body = (await req.json().catch(() => null)) as PushBody | null;
-    const subFileName =
-      typeof body?.subFileName === "string" && body.subFileName.trim() ? body.subFileName.trim() : undefined;
+    const subFileName = typeof body?.subFileName === "string" && body.subFileName.trim() ? body.subFileName.trim() : undefined;
     const files = body?.files;
 
     if (!files || typeof files !== "object" || Array.isArray(files) || Object.keys(files).length === 0) {
@@ -54,10 +55,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
         body: JSON.stringify({ mainFileName: project.name, subFileName, files }),
       });
     } catch {
-      return NextResponse.json(
-        { success: false, message: "We couldn’t reach the push service. Please try again." },
-        { status: 502 },
-      );
+      return NextResponse.json({ success: false, message: "We couldn’t reach the push service. Please try again." }, { status: 502 });
     }
 
     const payload = (await upstream.json().catch(() => null)) as PushUpstream;
@@ -68,6 +66,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ pro
         { status: upstream.status || 502 },
       );
     }
+
+    // The push pipeline rewrote the file tree (and possibly the commit/PR text), so anything the
+    // Library or the code viewer cached for this repo is now stale.
+    await invalidateLibraryCache(user.id, project.id);
+    // The indexed vector store now describes code that no longer exists.
+    await clearRagIndexMarker(user.id, project.id);
 
     return NextResponse.json({
       success: true,
