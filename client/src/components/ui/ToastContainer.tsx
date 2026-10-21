@@ -6,7 +6,8 @@ import { Check, CircleAlert, Info, X } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/lib/store/hooks";
 import { selectToasts, toastDismissed, type Toast, type ToastVariant } from "@/lib/store/toast-slice";
 
-const AUTO_DISMISS_MS = 4500;
+/** Toasts appear, then leave on their own after 3 seconds (or sooner via the X / dismiss). */
+const AUTO_DISMISS_MS = 3000;
 
 const ACCENT: Record<ToastVariant, string> = {
   success: "border-l-[#8c9673]",
