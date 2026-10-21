@@ -2,8 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { serverEnv } from "@/lib/env";
 import { readBearerToken, resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
 import { findProjectByIdForUser } from "@/server/db/project.repository";
+import { loadChatHistory, sanitizeHistory } from "@/server/db/chat-history.repository";
 
 export const dynamic = "force-dynamic";
+
+/** Bounded so a hostile client cannot paste an unbounded conversation into the model request. */
+const MAX_QUESTION_CHARS = 8000;
+
+type QueryBody = {
+  projectId?: string;
+  question?: string;
+  /** Prior turns of the conversation, so the model answers with context instead of from scratch. */
+  history?: unknown;
+};
 
 export async function POST(req: NextRequest) {
   try {
@@ -11,20 +22,37 @@ export async function POST(req: NextRequest) {
     const user = await resolveAccessTokenUser(req);
     if (!user || !token) return unauthorized();
 
-    const body = (await req.json().catch(() => null)) as { projectId?: string; question?: string } | null;
+    const body = (await req.json().catch(() => null)) as QueryBody | null;
     const projectId = body?.projectId;
-    const question = body?.question;
+    const question = body?.question?.trim();
     if (!projectId || !question) return NextResponse.json({ success: false, message: "projectId and question required" }, { status: 400 });
+    if (question.length > MAX_QUESTION_CHARS) {
+      return NextResponse.json({ success: false, message: "Question is too long" }, { status: 400 });
+    }
 
     const project = await findProjectByIdForUser(user.id, projectId);
     if (!project) return NextResponse.json({ success: false, message: "Repo not found" }, { status: 404 });
+
+    // A client that states its conversation (even an empty, just-cleared one) is authoritative; one
+    // that sends no history at all — an older caller — falls back to the stored copy. Both paths run
+    // through the same sanitizer before anything reaches the model.
+    const clientSentHistory = Array.isArray(body?.history);
+    let history = sanitizeHistory(body?.history);
+    if (!clientSentHistory) {
+      try {
+        history = await loadChatHistory(user.id, projectId);
+      } catch (error) {
+        // A history outage must cost context, not an answer: the question still goes to the model.
+        console.error("Could not load stored chat history; answering without it", error);
+      }
+    }
 
     let upstream: Response;
     try {
       upstream = await fetch(`${serverEnv.BACKEND_URL}/api/rag/query`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ projectId, question }),
+        body: JSON.stringify({ projectId, question, history }),
       });
     } catch {
       return NextResponse.json({ success: false, message: "Could not reach RAG service" }, { status: 502 });
@@ -32,8 +60,12 @@ export async function POST(req: NextRequest) {
 
     const payload = (await upstream.json().catch(() => null)) as { answer?: string; sources?: unknown } | null;
     if (!upstream.ok) {
-      return NextResponse.json({ success: false, message: (payload as { message?: string })?.message || "Query failed" }, { status: upstream.status || 502 });
+      return NextResponse.json(
+        { success: false, message: (payload as { message?: string })?.message || "Query failed" },
+        { status: upstream.status || 502 },
+      );
     }
+
     return NextResponse.json({ success: true, answer: payload?.answer, sources: payload?.sources });
   } catch (error) {
     return serverError(error);
