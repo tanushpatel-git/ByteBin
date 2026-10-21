@@ -85,9 +85,31 @@ function cosine(a, b) {
   return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
 }
 
+/** How many prior turns are replayed to the model — enough for continuity, bounded for cost. */
+const MAX_HISTORY_MESSAGES = 12;
+const MAX_HISTORY_CHARS = 8000;
+
+/**
+ * Keeps only the usable prior turns of a conversation: the two known roles, string text, capped in
+ * length and count. Anything else in the payload is dropped rather than passed to the model.
+ */
+function sanitizeHistory(history) {
+  if (!Array.isArray(history)) return [];
+  const turns = [];
+  for (const entry of history) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (entry.role !== 'user' && entry.role !== 'assistant') continue;
+    if (typeof entry.content !== 'string') continue;
+    const content = entry.content.trim().slice(0, MAX_HISTORY_CHARS);
+    if (!content) continue;
+    turns.push({ role: entry.role, content });
+  }
+  return turns.slice(-MAX_HISTORY_MESSAGES);
+}
+
 async function queryRepo(req, res) {
   try {
-    const { projectId, question, topK = 5 } = req.body || {};
+    const { projectId, question, topK = 5, history } = req.body || {};
     const ownerId = req.user.userId;
     if (!projectId || !question) return res.status(400).json({ message: 'projectId and question required' });
 
@@ -106,9 +128,17 @@ async function queryRepo(req, res) {
     const top = scored.slice(0, topK);
 
     const context = top.map((t, i) => `### Chunk ${i + 1} (${t.file_path})\n${t.chunk_text}`).join('\n\n');
-    const prompt = `You are a helpful assistant answering questions about a codebase. Use the provided context to answer. If the answer is not in the context, say you don't know.\nRespond in well-structured Markdown: use headings, bullet lists, and code blocks where helpful.\n\nContext:\n${context}\n\nQuestion: ${question}\n\nAnswer:`;
+    const instructions = `You are a helpful assistant answering questions about a codebase. Use the provided context to answer. If the answer is not in the context, say you don't know. Earlier turns of this conversation are included below so you can follow along — treat them as background and answer the latest question.\nRespond in well-structured Markdown: use headings, bullet lists, and code blocks where helpful.\n\nContext:\n${context}`;
 
-    const answer = await chat([{ role: 'user', content: prompt }]);
+    // Prior turns go between the instructions and the new question, so every answer stays aware of
+    // what was already asked and said in this conversation.
+    const messages = [
+      { role: 'system', content: instructions },
+      ...sanitizeHistory(history),
+      { role: 'user', content: question },
+    ];
+
+    const answer = await chat(messages);
 
     res.json({ answer, sources: top.map((t) => ({ file_path: t.file_path, score: t.score })) });
   } catch (err) {
