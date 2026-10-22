@@ -7,13 +7,15 @@ import BinIndexSection from "./BinIndexSection";
 export default function LandingView() {
   return (
     <PageFrame>
-      <ReelEntrance>
-        <SiteHeader />
-        <main>
-          <Hero />
-          <BinIndexSection />
-        </main>
-      </ReelEntrance>
+      <div className="landing-canvas">
+        <ReelEntrance>
+          <SiteHeader />
+          <main>
+            <Hero />
+            <BinIndexSection />
+          </main>
+        </ReelEntrance>
+      </div>
     </PageFrame>
   );
 }
