@@ -10,34 +10,34 @@ const FACTS = [
 
 export default function BinIndexSection() {
   return (
-    <section id="concept" className="border-x border-b border-[#d8d5cc]">
+    <section id="concept" className="premium-concept-section border-x border-b border-[#bdbdb8] bg-[#f1f1ed]">
       <div className={`mx-auto ${CONTENT_WIDTH} grid grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] items-start gap-12 py-16 lm-1050:grid-cols-1 lm-760:py-12`}>
         <div>
-          <p className="mb-6 flex items-center gap-2 text-[13px] font-medium tracking-[.015em] text-[#6d695f]">
-            <span className="size-[7px] rounded-full bg-[#d7ff35]" />
+          <p className="mb-6 flex items-center gap-3 text-[11px] font-medium tracking-[.14em] text-[#686868] uppercase">
+            <span className="size-2 rounded-full bg-[#27c5b5] shadow-[0_0_0_4px_rgba(39,197,181,.13)]" />
             The concept machine
           </p>
 
-          <h2 className="m-0 max-w-[520px] text-[clamp(28px,3.1vw,46px)] leading-[1.1] font-normal tracking-[-.055em] text-[#292822]">
+          <h2 className="premium-section-display m-0 max-w-[520px] text-[clamp(36px,4vw,58px)] leading-[1.02] font-normal tracking-[-.05em] text-[#171717]">
             Every answer starts as five pieces of a file.
           </h2>
 
-          <p className="mt-6 mb-0 max-w-[460px] text-[16px] leading-[1.65] text-[#6d695f]">
+          <p className="mt-6 mb-0 max-w-[460px] text-[15px] leading-[1.75] text-[#686868]">
             ByteBin cuts your file into chunks, embeds each one, and keeps the five closest to your question. The lens reads the best of
             them. What it writes back is filed, so the next question starts from the same shelf.
           </p>
 
-          <dl className="mt-9 grid max-w-[460px] grid-cols-2 gap-x-8 gap-y-5">
+          <dl className="premium-facts mt-9 grid max-w-[460px] grid-cols-2 gap-px border border-[#bdbdb8] bg-[#bdbdb8]">
             {FACTS.map(({ label, value }) => (
-              <div key={label}>
-                <dt className="m-0 text-[12px] tracking-[.08em] text-[#8b877d] uppercase">{label}</dt>
-                <dd className="mt-1 mb-0 text-[19px] tracking-[-.03em] text-[#292822]">{value}</dd>
+              <div key={label} className="bg-[#f7f7f4] px-4 py-4">
+                <dt className="m-0 text-[10px] tracking-[.12em] text-[#858585] uppercase">{label}</dt>
+                <dd className="mt-2 mb-0 text-[17px] tracking-[-.03em] text-[#171717]">{value}</dd>
               </div>
             ))}
           </dl>
         </div>
 
-        <div className="lm-1050:mx-auto lm-1050:w-full lm-1050:max-w-[760px]">
+        <div className="premium-figure-panel lm-1050:mx-auto lm-1050:w-full lm-1050:max-w-[760px]">
           <BinIndexFigure />
         </div>
       </div>
