@@ -315,7 +315,7 @@ a {
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: #fbf8ef;
+  background: #f7f7f4;
   pointer-events: none;
 }
 
@@ -333,7 +333,7 @@ a {
   display: flex;
   align-items: center;
   gap: 22px;
-  color: #292822;
+  color: #171717;
   will-change: transform, opacity;
 }
 
@@ -342,7 +342,7 @@ a {
   place-items: center;
   width: 96px;
   height: 96px;
-  border: 1px solid #aaa69c;
+  border: 1px solid #777777;
 }
 
 .reel-loader__brand-text {
@@ -369,7 +369,7 @@ a {
   font-size: 13px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: #6d695f;
+  color: #686868;
 }
 
 .reel-loader__skip {
@@ -401,7 +401,7 @@ a {
   gap: 12px;
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
-  color: #292822;
+  color: #171717;
 }
 
 .reel-counter__digits {
@@ -415,7 +415,7 @@ a {
 .reel-counter__total {
   font-size: clamp(18px, 2.2vw, 28px);
   line-height: 1;
-  color: #8a857a;
+  color: #777777;
 }
 
 .reel-digit {
