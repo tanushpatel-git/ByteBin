@@ -288,21 +288,6 @@ a {
   color: rgba(247, 244, 236, 0.94);
 }
 
-/* The scrim keeps the headline readable over the wall. */
-.reel-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 78;
-  pointer-events: none;
-  background: linear-gradient(
-    100deg,
-    #fbf8ef 10%,
-    rgba(251, 248, 239, 0.88) 32%,
-    rgba(251, 248, 239, 0.16) 60%,
-    rgba(251, 248, 239, 0) 80%
-  );
-}
-
 /* ================================================================
    THE LOADER
 
@@ -468,15 +453,6 @@ a {
     bottom: 24px;
   }
 
-  .reel-scrim {
-    background: linear-gradient(
-      180deg,
-      rgba(251, 248, 239, 0.92) 0%,
-      rgba(251, 248, 239, 0.72) 38%,
-      rgba(251, 248, 239, 0.1) 68%,
-      rgba(251, 248, 239, 0) 100%
-    );
-  }
 }
 
 /* Less motion means no loader and no long moves. */
