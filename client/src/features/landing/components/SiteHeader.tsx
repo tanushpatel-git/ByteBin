@@ -39,28 +39,28 @@ export default function Header() {
   return (
     <motion.header
       style={{ opacity: headerOpacity, pointerEvents: phase === "live" ? "auto" : "none" }}
-      className="sticky top-0 z-50 border-b border-[#d8d5cc] bg-[#fbf8ef]/95 backdrop-blur-md"
+      className="premium-site-header sticky top-0 z-50 border-b border-[#c9c9c4] bg-[#f7f7f4]/92 backdrop-blur-xl"
     >
       <div className="relative mx-auto grid min-h-[82px] w-[min(100%-48px,1370px)] grid-cols-[1fr_auto_1fr] items-center gap-8 lm-760:min-h-[68px] lm-760:w-[min(100%-32px,680px)] lm-760:grid-cols-[1fr_auto] lm-760:gap-4">
-        <Link href="/" aria-label="ByteBin home" className="inline-flex w-max items-center gap-3 text-[#282722] no-underline">
-          <span className="grid size-9 place-items-center border border-[#aaa69c] text-[#282722]">
+        <Link href="/" aria-label="ByteBin home" className="premium-wordmark inline-flex w-max items-center gap-3 text-[#111111] no-underline">
+          <span className="premium-brand-mark grid size-9 place-items-center border border-[#171717] bg-[#171717] text-[#d7ff35]">
             <Code2 size={21} strokeWidth={1.8} />
           </span>
-          <span data-reel-wordmark="" className="text-[22px] font-medium tracking-[-.055em]">
+          <span data-reel-wordmark="" className="text-[22px] font-semibold tracking-[-.075em]">
             ByteBin
           </span>
         </Link>
 
         <nav
           aria-label="Main navigation"
-          className={`flex items-center justify-self-center gap-8 lm-760:absolute lm-760:top-full lm-760:right-0 lm-760:left-0 lm-760:z-10 lm-760:items-stretch lm-760:justify-start lm-760:gap-1 lm-760:border-b lm-760:border-[#d8d5cc] lm-760:bg-[#fbf8ef] lm-760:px-5 lm-760:py-4 lm-760:shadow-[0_12px_22px_rgba(30,28,21,.08)] ${menuOpen ? "lm-760:flex lm-760:flex-col" : "lm-760:hidden"}`}
+          className={`premium-site-nav flex items-center justify-self-center gap-8 lm-760:absolute lm-760:top-full lm-760:right-0 lm-760:left-0 lm-760:z-10 lm-760:items-stretch lm-760:justify-start lm-760:gap-1 lm-760:border-b lm-760:border-[#c9c9c4] lm-760:bg-[#f7f7f4] lm-760:px-5 lm-760:py-4 lm-760:shadow-[0_12px_22px_rgba(0,0,0,.08)] ${menuOpen ? "lm-760:flex lm-760:flex-col" : "lm-760:hidden"}`}
         >
           {links.map(([label, href]) => (
             <a
               key={href}
               href={href}
               onClick={close}
-              className="py-2 text-[14px] text-[#55534d] no-underline transition-colors hover:text-[#111]"
+              className="premium-nav-link py-2 text-[13px] text-[#666666] no-underline transition-colors hover:text-[#111111]"
             >
               {label}
             </a>
@@ -110,7 +110,7 @@ export default function Header() {
                 type="button"
                 onClick={() => void signOut()}
                 disabled={signingOut}
-                className="inline-flex min-h-[48px] cursor-pointer items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] transition-colors hover:bg-[#eeeadf] disabled:cursor-wait disabled:opacity-70 lm-760:hidden"
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 border border-[#bdbdb8] bg-white px-5 text-[12px] font-medium text-[#171717] transition-colors hover:border-[#171717] hover:bg-[#f1f1ed] disabled:cursor-wait disabled:opacity-70 lm-760:hidden"
               >
                 <LogOut size={15} strokeWidth={1.7} />
                 {signingOut ? "Logging out…" : "Log out"}
@@ -119,13 +119,13 @@ export default function Header() {
               <>
                 <Link
                   href="/login"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-transparent px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf] lm-760:hidden"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-2 border border-transparent px-4 text-[12px] font-medium text-[#252525] no-underline transition-colors hover:bg-[#ededeb] lm-760:hidden"
                 >
                   Log in
                 </Link>
                 <Link
                   href="/register"
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 border border-[#a9a59c] px-5 text-[13px] font-medium text-[#292822] no-underline transition-colors hover:bg-[#eeeadf] lm-760:hidden"
+                  className="premium-nav-cta inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#171717] bg-[#171717] px-5 text-[12px] font-medium text-white no-underline shadow-[3px_3px_0_#c9c9c4] transition-[background-color,transform,box-shadow] hover:-translate-y-0.5 hover:bg-[#333333] hover:shadow-[2px_2px_0_#999995] lm-760:hidden"
                 >
                   Sign up free <ArrowRight size={15} strokeWidth={1.7} />
                 </Link>
@@ -137,7 +137,7 @@ export default function Header() {
             aria-label={menuOpen ? "Close navigation" : "Open navigation"}
             aria-expanded={menuOpen}
             onClick={toggle}
-            className="hidden size-11 place-items-center border border-[#a9a59c] bg-transparent text-[#292822] lm-760:grid"
+            className="hidden size-11 place-items-center border border-[#bdbdb8] bg-white text-[#171717] lm-760:grid"
           >
             {menuOpen ? <X size={19} /> : <Menu size={19} />}
           </button>
