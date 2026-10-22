@@ -379,9 +379,9 @@ a {
   min-height: 44px;
   padding: 0 20px;
   appearance: none;
-  border: 1px solid #a9a59c;
+  border: 1px solid #bdbdb8;
   background: transparent;
-  color: #36342e;
+  color: #222222;
   font-size: 13px;
   letter-spacing: 0.02em;
   pointer-events: auto;
@@ -390,8 +390,8 @@ a {
 }
 
 .reel-loader__skip:hover {
-  border-color: #292822;
-  background: #eeeadf;
+  border-color: #171717;
+  background: #ededeb;
 }
 
 /* The counter. Every digit is a column that rolls up on its own. */
