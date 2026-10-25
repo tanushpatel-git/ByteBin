@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { BarChart3, Box, FileText, Home, PlusCircle, Settings } from "lucide-react";
+import { BarChart3, Box, FileText, GitBranch, Home, PlusCircle, Settings } from "lucide-react";
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
 const styles = {
   sidebar: "sticky top-[62px] flex h-[calc(100vh-62px)] min-h-[650px] flex-col self-start border-r border-[#deded1] px-[17px] py-5 max-[1180px]:px-3 max-[850px]:hidden",
@@ -14,6 +14,7 @@ const styles = {
 
 const navigation = [
   { label: "Dashboard", icon: Home, href: "/dashboard" },
+  { label: "Git Control", icon: GitBranch, href: "/dashboard/git" },
   { label: "Library", icon: PlusCircle, href: "/dashboard/library" },
   { label: "Model Library", icon: Box },
   { label: "Saved Reports", icon: FileText },
@@ -23,6 +24,7 @@ const recent = [{ title: "Customer Churn Prediction", meta: "Apr 28, 2025  ·  1
 
 export function DashboardSidebar() {
   const pathname = usePathname();
+  const isGitWorkspace = pathname.startsWith("/dashboard/git/") && pathname !== "/dashboard/git/idea";
 
-  return <aside className={styles.sidebar}><div className={styles.sideLinks}>{navigation.map(({ label, icon: Icon, href }) => href ? <Link key={label} href={href} className={pathname === href ? styles.selectedSide : ""}><Icon size={18} strokeWidth={1.7} /><span>{label}</span></Link> : <button key={label} type="button" disabled><Icon size={18} strokeWidth={1.7} /><span>{label}</span></button>)}</div><div className={styles.recent}><p>RECENT ANALYSES</p>{recent.map((item, i) => <button key={item.title} type="button"><span className={styles.recentIcon}>{i === 0 ? <BarChart3 size={15} /> : <FileText size={15} />}</span><span><b>{item.title}</b><small>{item.meta}</small></span>{i === 0 && <i />}</button>)}</div><div className={styles.sidebarNote}><span>“Better models<br />Better decisions”</span><div aria-hidden="true">✦</div></div></aside>;
+  return <aside className={`${styles.sidebar}${isGitWorkspace ? " !h-[calc(100dvh-62px)] !min-h-0" : ""}`}><div className={styles.sideLinks}>{navigation.map(({ label, icon: Icon, href }) => href ? <Link key={label} href={href} className={pathname === href ? styles.selectedSide : ""}><Icon size={18} strokeWidth={1.7} /><span>{label}</span></Link> : <button key={label} type="button" disabled><Icon size={18} strokeWidth={1.7} /><span>{label}</span></button>)}</div><div className={styles.recent}><p>RECENT ANALYSES</p>{recent.map((item, i) => <button key={item.title} type="button"><span className={styles.recentIcon}>{i === 0 ? <BarChart3 size={15} /> : <FileText size={15} />}</span><span><b>{item.title}</b><small>{item.meta}</small></span>{i === 0 && <i />}</button>)}</div><div className={styles.sidebarNote}><span>“Better models<br />Better decisions”</span><div aria-hidden="true">✦</div></div></aside>;
 }

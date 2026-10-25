@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAppSelector } from "@/lib/store/hooks";
 import { selectAuthReady, selectAuthUser } from "@/lib/store/auth-slice";
 import { DashboardHeader } from "./DashboardHeader";
@@ -31,6 +31,8 @@ export function useDashboardPrefs(): DashboardPrefs {
 }
 
 export function DashboardShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isGitWorkspace = pathname.startsWith("/dashboard/git/") && pathname !== "/dashboard/git/idea";
   const user = useAppSelector(selectAuthUser);
   const authReady = useAppSelector(selectAuthReady);
   const router = useRouter();
@@ -58,7 +60,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
   return (
     <PrefsContext.Provider value={{ notificationsEnabled, avatarData, updateNotifications, updateAvatar }}>
-      <div className={styles.app}>
+      <div className={`${styles.app}${isGitWorkspace ? " h-dvh overflow-hidden" : ""}`}>
         <DashboardHeader
           name={user?.name || "Amaan"}
           email={user?.email}
@@ -67,9 +69,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           onNotificationsClick={() => setNotice(notificationsEnabled ? "Notification alerts are on. Manage them in Settings." : "Notification alerts are off. Manage them in Settings.")}
           onSettingsClick={() => router.push("/dashboard/settings")}
         />
-        <div className={styles.frame}>
+        <div className={`${styles.frame}${isGitWorkspace ? " !h-[calc(100dvh-62px)] !min-h-0 overflow-hidden" : ""}`}>
           <DashboardSidebar />
-          <main className={styles.main}>{children}</main>
+          <main className={`${styles.main}${isGitWorkspace ? " min-h-0 overflow-hidden" : ""}`}>{children}</main>
         </div>
         {notice && <button className={styles.toast} onClick={() => setNotice("")}>{notice}<span>×</span></button>}
       </div>
