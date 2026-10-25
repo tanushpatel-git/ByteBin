@@ -24,6 +24,9 @@
 .DS_Store
 *.pem
 
+# local secrets (never commit)
+/secret-folder/
+
 # debug
 npm-debug.log*
 yarn-debug.log*
