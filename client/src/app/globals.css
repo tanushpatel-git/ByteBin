@@ -21,6 +21,33 @@
   height: 0;
 }
 
+/* Keep the Git workspace fixed while making its two scrollable content panes visible. */
+.git-workspace-scroll {
+  scrollbar-width: thin !important;
+  scrollbar-color: #a4ab8d #e9e8db !important;
+}
+
+.git-workspace-scroll::-webkit-scrollbar {
+  display: block !important;
+  width: 9px;
+  height: 9px;
+}
+
+.git-workspace-scroll::-webkit-scrollbar-track {
+  background: #e9e8db;
+  border-radius: 8px;
+}
+
+.git-workspace-scroll::-webkit-scrollbar-thumb {
+  background: #a4ab8d;
+  border: 2px solid #e9e8db;
+  border-radius: 8px;
+}
+
+.git-workspace-scroll::-webkit-scrollbar-thumb:hover {
+  background: #777f61;
+}
+
 html {
   scroll-padding-top: 80px;
 }
