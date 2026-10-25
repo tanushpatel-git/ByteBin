@@ -146,4 +146,94 @@ export const SCHEMA_STATEMENTS: string[] = [
 
   // Serves the expiry sweep; the primary key already covers the per-conversation lookup.
   `CREATE INDEX IF NOT EXISTS chat_history_expires_at_idx ON chat_history (expires_at)`,
+
+  /**
+   * GitHub App installation info for users
+   */
+  `CREATE TABLE IF NOT EXISTS github_installations (
+     id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     user_id                uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     installation_id        bigint      NOT NULL,
+     account_login          text        NOT NULL,
+     account_id             bigint,
+     account_type           text,
+     access_token           text,
+     access_token_expires_at timestamptz,
+     created_at             timestamptz NOT NULL DEFAULT now(),
+     updated_at             timestamptz NOT NULL DEFAULT now(),
+     UNIQUE(user_id, installation_id)
+   )`,
+  `CREATE INDEX IF NOT EXISTS github_installations_user_id_idx ON github_installations (user_id)`,
+  `CREATE INDEX IF NOT EXISTS github_installations_installation_id_idx ON github_installations (installation_id)`,
+
+  /**
+   * Repos accessible via GitHub installations
+   */
+  `CREATE TABLE IF NOT EXISTS github_repos (
+     id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     installation_id        uuid        NOT NULL REFERENCES github_installations (id) ON DELETE CASCADE,
+     repo_id                bigint      NOT NULL,
+     full_name              text        NOT NULL,
+     owner                  text        NOT NULL,
+     name                   text        NOT NULL,
+     private                boolean     DEFAULT false,
+     default_branch         text        NOT NULL DEFAULT 'main',
+     description            text,
+     language               text,
+     html_url               text,
+     clone_url              text,
+     created_at             timestamptz NOT NULL DEFAULT now(),
+     updated_at             timestamptz NOT NULL DEFAULT now(),
+     UNIQUE(installation_id, repo_id)
+   )`,
+  `CREATE INDEX IF NOT EXISTS github_repos_installation_id_idx ON github_repos (installation_id)`,
+
+  /**
+   * Isolated Git workspaces for editing repos
+   */
+  `CREATE TABLE IF NOT EXISTS git_workspaces (
+     id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     user_id                uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     repo_id                uuid        NOT NULL REFERENCES github_repos (id) ON DELETE CASCADE,
+     installation_id        uuid        NOT NULL REFERENCES github_installations (id) ON DELETE CASCADE,
+     workspace_path         text        NOT NULL,
+     branch                 text        NOT NULL,
+     base_commit            text,
+     status                 text        NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'pushed', 'archived')),
+     created_at             timestamptz NOT NULL DEFAULT now(),
+     updated_at             timestamptz NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS git_workspaces_user_id_idx ON git_workspaces (user_id)`,
+  `CREATE INDEX IF NOT EXISTS git_workspaces_repo_id_idx ON git_workspaces (repo_id)`,
+
+  /**
+   * AI edit sessions and proposed changes
+   */
+  `CREATE TABLE IF NOT EXISTS git_ai_sessions (
+     id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     workspace_id           uuid        NOT NULL REFERENCES git_workspaces (id) ON DELETE CASCADE,
+     user_id                uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     prompt                 text        NOT NULL,
+     status                 text        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'applied', 'rejected')),
+     changes                jsonb,
+     created_at             timestamptz NOT NULL DEFAULT now(),
+     updated_at             timestamptz NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS git_ai_sessions_workspace_id_idx ON git_ai_sessions (workspace_id)`,
+
+  /**
+   * Push history
+   */
+  `CREATE TABLE IF NOT EXISTS git_push_history (
+     id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     workspace_id           uuid        NOT NULL REFERENCES git_workspaces (id) ON DELETE CASCADE,
+     user_id                uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     branch                 text        NOT NULL,
+     commit_sha             text,
+     pr_url                 text,
+     status                 text        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'success', 'failed')),
+     message                text,
+     created_at             timestamptz NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS git_push_history_workspace_id_idx ON git_push_history (workspace_id)`,
 ];
