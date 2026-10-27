@@ -1,0 +1,97 @@
+flowchart LR
+  subgraph USER["USER"]
+    U["User"]
+  end
+
+  subgraph UI["BYTEBIN UI"]
+    CP["GitControlPanel<br/>Connect • Repos • Disconnect"]
+    GW["GitWorkspace<br/>Explorer • Editor • AI Chat • Diff"]
+    GWI["Idea Session"]
+  end
+
+  subgraph API["NEXT.JS API"]
+    A1["/api/github/auth"]
+    A2["/api/github/install"]
+    A3["/api/github/repos"]
+    A4["/api/github/repos/[id]/tree"]
+    A5["/api/github/repos/[id]/file"]
+    A6["/api/github/disconnect"]
+    W1["/api/git-workspace"]
+    W2["/api/git-workspace/[id]/file"]
+    W3["/api/git-workspace/[id]/ai/edit"]
+    W4["/api/git-workspace/[id]/push"]
+  end
+
+  subgraph CORE["SERVER CORE"]
+    GAPP["server/github/app.ts<br/>App JWT • Signed State • Tokens"]
+    GIT["server/git/workspace.ts<br/>git clone • add • commit • push"]
+    AI["server/ai/edit.ts<br/>Patch Generation"]
+  end
+
+  subgraph DATA["DATA & STORAGE"]
+    DB[("Postgres<br/>github_installations<br/>github_repos<br/>git_workspaces<br/>git_ai_sessions<br/>git_push_history")]
+    FS[("Local FS<br/>/tmp/bytebin-workspaces/{id}")]
+  end
+
+  subgraph GH["GITHUB"]
+    APP["GitHub App"]
+    API_GH["GitHub REST API"]
+    GIT_GH["Git HTTPS (x-access-token)"]
+  end
+
+  U --> CP
+  U --> GW
+  U --> GWI
+
+  CP --> A1
+  A1 --> GAPP
+  GAPP --> APP
+  APP --> A2
+  A2 --> GAPP
+  GAPP --> DB
+
+  CP --> A3
+  A3 --> GAPP
+  GAPP --> DB
+  GAPP --> API_GH
+
+  GW --> A4
+  GW --> A5
+  A4 --> GAPP
+  A5 --> GAPP
+  GAPP --> API_GH
+
+  CP --> A6
+  A6 --> GAPP
+  GAPP --> API_GH
+  GAPP --> DB
+
+  GW --> W1
+  W1 --> GAPP
+  W1 --> GIT
+  GIT --> FS
+  GIT --> GIT_GH
+  GIT --> DB
+
+  GW --> W2
+  W2 --> GIT
+  GIT --> FS
+
+  GW --> W3
+  W3 --> AI
+  AI --> GIT
+  AI --> DB
+
+  GW --> W4
+  W4 --> GIT
+  GIT --> FS
+  GIT --> GIT_GH
+  W4 --> API_GH
+  W4 --> DB
+
+  style USER fill:#f8f9fa,stroke:#adb5bd
+  style UI fill:#e7f5ff,stroke:#339af0
+  style API fill:#fff4e6,stroke:#ff922b
+  style CORE fill:#f3f0ff,stroke:#7950f2
+  style DATA fill:#ebfbee,stroke:#51cf66
+  style GH fill:#f8f0fc,stroke:#da77f2

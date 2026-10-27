@@ -369,3 +369,124 @@ The values must all belong to the same GitHub App. Do not put the PEM into sourc
 - In the browser, CodeEra displayed 75 file entries; searching `frontend/` exposed frontend paths.
 - Wheel scrolling and dragging the visible scrollbar moved the file list independently.
 - Wheel scrolling and dragging the code scrollbar moved file contents independently while the dashboard/workspace frame stayed fixed.
+
+
+## Proposed design: direct push to GitHub from ByteBin
+
+This section sketches a concrete design to extend the current read-only browser into a system that can edit files, commit, and push directly to GitHub (with optional PR creation).
+
+### High-level objectives
+- Create an isolated workspace per (user, repo) on the server (filesystem or temp dir) cloned via installation token
+- Allow AI-assisted or manual edits with change tracking
+- Stage/commit/push to a new branch or existing branch
+- Create/update PR via GitHub API
+- Record all actions in `git_workspaces`, `git_ai_sessions`, `git_push_history`
+- Preserve existing security model (App JWT, installation tokens, HMAC-signed state)
+
+### Target architecture
+```mermaid
+flowchart TD
+  subgraph UI[Browser UI]
+    GCP[GitControlPanel]
+    GWS[GitWorkspace]
+    GWI[GitWorkspaceIdea]
+  end
+
+  subgraph API[Next.js API Routes]
+    GA[GET /api/github/auth]
+    GI[GET /api/github/install]
+    GR[GET /api/github/repos]
+    GRT[GET /api/github/repos/:repoId/tree]
+    GRF[GET /api/github/repos/:repoId/file]
+    GD[DELETE /api/github/disconnect]
+    GWSC[POST /api/git-workspace]
+    GWSF[GET/PUT/POST /api/git-workspace/:id/file]
+    GWAI[POST /api/git-workspace/:id/ai/edit]
+    GWP[POST /api/git-workspace/:id/push]
+  end
+
+  subgraph SVC[Server Services]
+    GAPP[server/github/app.ts]
+    GIT[server/git/workspace.ts - clone/pull/commit/push]
+    AI[server/ai/edit.ts - apply patches]
+    DB[(Postgres)]
+    FS[(Workspace FS /tmp/bytebin-workspaces)]
+  end
+
+  subgraph GH[GitHub]
+    GAPPAPI[GitHub App API]
+    GITAPI[Git endpoints / REST]
+  end
+
+  UI --> API
+  API --> SVC
+  SVC --> DB
+  SVC --> FS
+  SVC --> GH
+  GAPP --> GAPPAPI
+  GIT --> GITAPI
+```
+
+### Sequence: connect + create workspace + edit + push
+```mermaid
+sequenceDiagram
+  autonumber
+  actor User
+  participant UI as GitWorkspace
+  participant API as API Routes
+  participant WS as server/git/workspace.ts
+  participant FS as Filesystem
+  participant DB as Postgres
+  participant GH as GitHub
+
+  User->>UI: Open repo
+  UI->>API: POST /api/git-workspace {repoId, branch}
+  API->>DB: getAuthorizedRepo + ensure installation
+  API->>WS: createWorkspace(userId, repo)
+  WS->>GH: git clone via https://x-access-token:{instToken}@github.com/owner/repo.git
+  WS->>FS: /tmp/bytebin-workspaces/{workspaceId}
+  WS->>DB: INSERT git_workspaces (workspace_path, branch, base_commit, status='active')
+  API-->>UI: workspaceId, files
+
+  User->>UI: Edit file or ask AI
+  UI->>API: PUT /api/git-workspace/:id/file {path, content} or POST /api/git-workspace/:id/ai/edit
+  API->>WS: apply change to FS (write file)
+  API->>DB: log in git_ai_sessions if AI edit
+
+  User->>UI: Push Changes
+  UI->>API: POST /api/git-workspace/:id/push {branch, message, createPR:true}
+  API->>WS: stage/commit/push
+  WS->>FS: git add ., git commit -m message, git push origin branch
+  WS->>GH: push using installation token (or credential helper)
+  WS->>DB: INSERT git_push_history (status='success', commit_sha, pr_url)
+  API->>GH: create PR if requested (POST /repos/:owner/:repo/pulls)
+  API-->>UI: success + PR URL
+```
+
+### Key components to add
+
+| Component | Purpose | Notes |
+|---|---|---|
+| `server/git/workspace.ts` | Clone, pull, checkout, apply patches, commit, push | Use `simple-git` or `child_process` with `git`. Use installation token in remote URL. Clean up old workspaces. |
+| `server/git/crypto.ts` | Token handling for git | Never log tokens. Use short-lived installation tokens. |
+| `app/api/git-workspace/route.ts` | Create workspace | Currently returns 410; replace with workspace creation. |
+| `app/api/git-workspace/[workspaceId]/file/route.ts` | Read/write files in workspace | Add PUT/POST for writes. |
+| `app/api/git-workspace/[workspaceId]/ai/edit/route.ts` | Apply AI edits as patches | Use LLM to generate unified diff/patches; apply with `git apply` or write files. Store in `git_ai_sessions`. |
+| `app/api/git-workspace/[workspaceId]/push/route.ts` | Commit and push | Stage all changes, commit with message, push to branch, optionally open PR. Update `git_push_history`. |
+| UI updates | Workspace management | Show branch selector, diff view, commit message input, "Create PR" toggle, push status. |
+
+### Security considerations
+- Clone only for repos user has access to via installations (enforce `getAuthorizedRepo`)
+- Use installation access tokens (short-lived) for git auth
+- Sign all state as now; consider adding workspace ownership checks on every request
+- Restrict filesystem paths to workspace root (prevent path traversal)
+- Don't persist tokens in DB/files; fetch on demand
+- Rate limit push operations
+- Audit log in `git_push_history`
+
+### Implementation notes
+- Store `workspace_path` as absolute path under controlled temp dir
+- Track `base_commit` at clone time for diff display
+- For AI edits, prefer applying structured changes and showing diff before commit
+- Handle auth failures (token expiry) by refreshing installation token
+- Clean up archived workspaces periodically
