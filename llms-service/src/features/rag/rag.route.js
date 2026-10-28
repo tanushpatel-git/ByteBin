@@ -1,6 +1,6 @@
 const express = require('express');
 const authMiddleware = require('../../lib/auth.middleware');
-const { indexRepo, queryRepo } = require('./rag.controller');
+const { indexRepo, queryRepo, editRepoFile } = require('./rag.controller');
 const { indexValidation, queryValidation } = require('./rag.middleware');
 
 const router = express.Router();
@@ -65,5 +65,6 @@ router.post("/index", authMiddleware, indexValidation, indexRepo);
  *         description: Answer
  */
 router.post('/query', authMiddleware, queryValidation, queryRepo);
+router.post('/edit', authMiddleware, editRepoFile);
 
 module.exports = router;

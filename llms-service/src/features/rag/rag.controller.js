@@ -16,59 +16,103 @@ function chunkText(text, size = 1200, overlap = 200) {
 
 async function indexRepo(req, res) {
   try {
-    const { projectId } = req.body || {};
+    const { projectId, files: providedFiles } = req.body || {};
     const ownerId = req.user.userId;
     if (!projectId) return res.status(400).json({ message: 'projectId required' });
 
-    const doc = await RepoDesign.findOne({ ownerId, projectId }).lean();
-    if (!doc) return res.status(404).json({ message: 'repo not found' });
+    let files = [];
 
-    // collect file contents (files may be stored as an object keyed by path or an array)
-    const files = [];
-    const addFile = (path, content) => {
-      files.push({ path: path || 'file', content: typeof content === 'string' ? content : (content && (content.content || content.code)) || '' });
-    };
-    const collect = (container, prefix) => {
-      if (!container) return;
-      if (Array.isArray(container)) {
-        for (const f of container) {
-          addFile(prefix ? prefix + '/' + (f.path || f.name || 'file') : (f.path || f.name || 'file'), f.content || f.code || f);
-        }
-      } else if (typeof container === 'object') {
-        for (const [k, v] of Object.entries(container)) {
-          addFile(prefix ? prefix + '/' + k : k, v);
+    if (Array.isArray(providedFiles) && providedFiles.length > 0) {
+      for (const f of providedFiles) {
+        if (!f) continue;
+        const path = f.path || f.name || 'file';
+        const content = typeof f.content === 'string' ? f.content : (f.code && typeof f.code === 'string' ? f.code : '');
+        if (content) {
+          files.push({ path, content });
         }
       }
-    };
-    collect(doc.files, '');
-    if (Array.isArray(doc.collections_files)) {
-      for (const c of doc.collections_files) {
-        collect(c.files, c.name || 'collection');
+    } else {
+      const doc = await RepoDesign.findOne({ ownerId, projectId }).lean();
+      if (!doc) return res.status(404).json({ message: 'repo not found' });
+
+      const addFile = (path, content) => {
+        files.push({ path: path || 'file', content: typeof content === 'string' ? content : (content && (content.content || content.code)) || '' });
+      };
+      const collect = (container, prefix) => {
+        if (!container) return;
+        if (Array.isArray(container)) {
+          for (const f of container) {
+            addFile(prefix ? prefix + '/' + (f.path || f.name || 'file') : (f.path || f.name || 'file'), f.content || f.code || f);
+          }
+        } else if (typeof container === 'object') {
+          for (const [k, v] of Object.entries(container)) {
+            addFile(prefix ? prefix + '/' + k : k, v);
+          }
+        }
+      };
+      collect(doc.files, '');
+      if (Array.isArray(doc.collections_files)) {
+        for (const c of doc.collections_files) {
+          collect(c.files, c.name || 'collection');
+        }
       }
     }
 
-    // clear old embeddings
-    await pool.query('DELETE FROM code_embeddings WHERE project_id = $1 AND owner_id = $2', [projectId, ownerId]);
+    // PostgreSQL TEXT rejects NUL bytes. Repositories often contain binary assets with unusual
+    // extensions, so omit those files instead of allowing one binary blob to fail the whole index.
+    const filesWithText = files
+      .map((file) => ({ ...file, content: typeof file.content === 'string' ? file.content : String(file.content ?? '') }))
+      .filter((file) => !file.content.includes('\0'));
+    const filesSkippedBinary = files.length - filesWithText.length;
 
-    const rows = [];
-    for (const f of files) {
-      const text = `File: ${f.path}\n\n${f.content}`;
-      const chunks = chunkText(text);
-      if (chunks.length === 0) continue;
-      const vectors = await embedTexts(chunks);
-      for (let i = 0; i < chunks.length; i++) {
-        rows.push([projectId, ownerId, f.path, i, chunks[i], JSON.stringify(vectors[i])]);
+    if (filesWithText.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: filesSkippedBinary > 0
+          ? 'No text files found to index; binary files containing NUL bytes were skipped'
+          : 'no indexable files provided',
+        filesSkippedBinary,
+      });
+    }
+
+    // Build the complete replacement before touching the currently usable index. Embedding calls
+    // can fail (for example, because of a transient provider limit); in that case the old index
+    // stays intact instead of leaving the repository partially indexed.
+    const documents = filesWithText.flatMap((file) => chunkText(`File: ${file.path}\n\n${file.content}`)
+      .map((text, chunkIndex) => ({ filePath: file.path, chunkIndex, text })));
+    if (documents.length === 0) {
+      return res.status(400).json({ success: false, message: 'no indexable chunks provided' });
+    }
+
+    const vectors = [];
+    const EMBEDDING_BATCH_SIZE = 64;
+    for (let i = 0; i < documents.length; i += EMBEDDING_BATCH_SIZE) {
+      vectors.push(...await embedTexts(documents.slice(i, i + EMBEDDING_BATCH_SIZE).map((document) => document.text)));
+    }
+    if (vectors.length !== documents.length) {
+      throw new Error(`Embedding provider returned ${vectors.length} vectors for ${documents.length} chunks`);
+    }
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('DELETE FROM code_embeddings WHERE project_id = $1 AND owner_id = $2', [projectId, ownerId]);
+      for (let i = 0; i < documents.length; i++) {
+        const document = documents[i];
+        await client.query(
+          'INSERT INTO code_embeddings (project_id, owner_id, file_path, chunk_index, chunk_text, embedding) VALUES ($1,$2,$3,$4,$5,$6)',
+          [projectId, ownerId, document.filePath, document.chunkIndex, document.text, JSON.stringify(vectors[i])]
+        );
       }
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
 
-    for (const r of rows) {
-      await pool.query(
-        'INSERT INTO code_embeddings (project_id, owner_id, file_path, chunk_index, chunk_text, embedding) VALUES ($1,$2,$3,$4,$5,$6)',
-        r
-      );
-    }
-
-    res.json({ message: 'indexed', chunks: rows.length, files: files.length });
+    res.json({ success: true, message: 'indexed', chunks: documents.length, files: filesWithText.length, filesSkippedBinary });
   } catch (err) {
     console.error('indexRepo error', err);
     res.status(500).json({ message: 'indexing failed', error: err.message });
@@ -147,4 +191,72 @@ async function queryRepo(req, res) {
   }
 }
 
-module.exports = { indexRepo, queryRepo };
+async function editRepoFile(req, res) {
+  try {
+    const { projectId, filePath, fileContent, instruction, history, topK = 8 } = req.body || {};
+    const ownerId = req.user.userId;
+    if (!projectId || !filePath || !instruction) {
+      return res.status(400).json({ message: 'projectId, filePath and instruction required' });
+    }
+    if (typeof fileContent !== 'string') {
+      return res.status(400).json({ message: 'fileContent is required' });
+    }
+
+    let context = '';
+    try {
+      const qVec = await embedQuery(instruction);
+      const result = await pool.query(
+        'SELECT file_path, chunk_text, embedding FROM code_embeddings WHERE project_id = $1 AND owner_id = $2',
+        [projectId, ownerId]
+      );
+      const scored = result.rows.map((r) => ({
+        file_path: r.file_path,
+        chunk_text: r.chunk_text,
+        score: cosine(qVec, r.embedding),
+      }));
+      scored.sort((a, b) => b.score - a.score);
+      const top = scored.slice(0, topK).filter((t) => t.file_path !== filePath);
+      if (top.length > 0) {
+        context = top.map((t, i) => `### Related chunk ${i + 1} (${t.file_path})\n${t.chunk_text}`).join('\n\n');
+      }
+    } catch (e) {
+      console.error('editRepoFile context retrieval failed', e);
+    }
+
+    const instructions = `You are an expert software engineer. Your task is to modify the provided file according to the user's instruction.
+
+Rules:
+- Return ONLY the complete updated file content. Do not include explanations, markdown code fences, diffs, or extra commentary.
+- Preserve the coding style, indentation, imports, and structure of the original file unless the instruction explicitly requires changes.
+- Use the relevant codebase context to make consistent changes with the rest of the project.
+- Make minimal, correct changes that fulfill the instruction.
+
+File to modify: ${filePath}
+
+Relevant codebase context:
+${context || '(no additional context available)'}
+
+Current file content:
+${fileContent}`;
+
+    const messages = [
+      { role: 'system', content: instructions },
+      ...sanitizeHistory(history),
+      { role: 'user', content: instruction },
+    ];
+
+    const answer = await chat(messages);
+    let updated = typeof answer === 'string' ? answer : '';
+    updated = updated.replace(/^```[a-zA-Z]*\n?/, '').replace(/\n?```$/, '');
+    if (updated.trim() === fileContent.trim()) {
+      updated = fileContent;
+    }
+
+    res.json({ success: true, filePath, originalContent: fileContent, updatedContent: updated });
+  } catch (err) {
+    console.error('editRepoFile error', err);
+    res.status(500).json({ message: 'edit failed', error: err.message });
+  }
+}
+
+module.exports = { indexRepo, queryRepo, editRepoFile };

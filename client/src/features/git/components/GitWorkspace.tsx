@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState, type WheelEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type WheelEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Database,
   FileCode2,
   GitBranch,
   LoaderCircle,
   MessageSquare,
+  Sparkles,
   Upload,
+  X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/http/api-client";
 
@@ -20,14 +23,15 @@ const styles = {
   title: "flex items-center gap-2 text-sm font-medium text-[#252721]",
   actions: "flex items-center gap-2",
   actionBtn: "inline-flex h-[34px] items-center gap-1.5 px-3 rounded-lg border border-[#deded1] bg-white/60 text-[11px] text-[#55584f] hover:border-[#a4ab8d]",
-  primaryBtn: "inline-flex h-[34px] items-center gap-1.5 px-3 rounded-lg bg-[#252721] text-white text-[11px] hover:bg-[#3b3d35]",
+  primaryBtn: "inline-flex h-[34px] items-center gap-1.5 px-3 rounded-lg bg-[#252721] text-white text-[11px] hover:bg-[#3b3d35] disabled:opacity-50 disabled:cursor-not-allowed",
   body: "flex min-h-0 flex-1 overflow-hidden",
   sidebar: "flex w-[280px] min-h-0 shrink-0 flex-col overflow-hidden border-r border-[#e8e7dc] bg-[#f6f5ec]",
   sidebarHeader: "px-3 py-2 text-xs font-semibold text-[#77796f] border-b border-[#e8e7dc]",
   fileList: "git-workspace-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain py-1",
   fileItem: "flex items-center gap-2 px-3 py-[6px] text-[11px] text-[#4a4d44] hover:bg-[#e9e8db] cursor-pointer",
+  fileItemActive: "flex items-center gap-2 px-3 py-[6px] text-[11px] text-[#252721] bg-[#e9e8db] font-medium",
   main: "flex min-w-0 min-h-0 flex-1 flex-col overflow-hidden",
-  editorHeader: "shrink-0 truncate border-b border-[#e8e7dc] bg-white/50 px-4 py-2 text-[11px] text-[#55584f]",
+  editorHeader: "shrink-0 truncate border-b border-[#e8e7dc] bg-white/50 px-4 py-2 text-[11px] text-[#55584f] flex items-center justify-between",
   editor: "git-workspace-scroll min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre-wrap bg-[#fbfaf3] p-4 font-mono text-[11px]",
   aiPanel: "flex w-[380px] min-h-0 shrink-0 flex-col overflow-hidden border-l border-[#e8e7dc] bg-[#f6f5ec]",
   aiHeader: "px-3 py-2 border-b border-[#e8e7dc] text-xs font-semibold text-[#77796f] flex items-center gap-2",
@@ -48,6 +52,18 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiMessages, setAiMessages] = useState<any[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
+  const [indexing, setIndexing] = useState(false);
+  const [indexed, setIndexed] = useState(false);
+  const [pendingChange, setPendingChange] = useState<any>(null);
+  const [stagedChanges, setStagedChanges] = useState<Record<string, string>>({});
+  const [pushing, setPushing] = useState(false);
+  const [showDiff, setShowDiff] = useState(false);
+  const aiScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = aiScrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [aiMessages, aiLoading]);
 
   const createWorkspace = useCallback(async () => {
     try {
@@ -72,6 +88,10 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
 
   const loadFile = async (file: any) => {
     setSelectedFile(file);
+    if (stagedChanges[file.path] !== undefined) {
+      setFileContent(stagedChanges[file.path]);
+      return;
+    }
     try {
       const result = await apiFetch<any>(`/api/github/repos/${encodeURIComponent(repoId)}/file?path=${encodeURIComponent(file.path)}&branch=${encodeURIComponent(workspace?.branch || "")}`);
       if (result.success) {
@@ -95,26 +115,115 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
     pane.scrollLeft = Math.max(0, Math.min(pane.scrollLeft + horizontalDelta, pane.scrollWidth - pane.clientWidth));
   };
 
+  const indexRepo = async () => {
+    if (indexing) return;
+    const hadSuccessfulIndex = indexed;
+    setIndexing(true);
+    try {
+      const result = await apiFetch<any>(`/api/github/repos/${encodeURIComponent(repoId)}/rag/index`, {
+        method: "POST",
+        body: JSON.stringify({ maxFiles: 200 }),
+      });
+      if (result.success) {
+        setIndexed(true);
+        const skipped = Number(result.filesSkippedBinary || 0);
+        const skippedNote = skipped > 0 ? ` Skipped ${skipped} binary file(s).` : "";
+        setAiMessages((prev) => [...prev, { role: "assistant", content: `Index complete: ${result.files || result.filesIndexed || 0} files and ${result.chunks || 0} code chunks are available to AI.${skippedNote}` }]);
+      } else {
+        const reason = result.message || "The repository index could not be updated.";
+        const message = hadSuccessfulIndex
+          ? `Re-index failed: ${reason}. Your previous complete index is still available, but repository changes since then may be missing from RAG context.`
+          : `Index failed: ${reason}. Repository-wide RAG context is unavailable; AI can still read the file you selected, but may miss related files.`;
+        setAiMessages((prev) => [...prev, { role: "assistant", content: message }]);
+      }
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : "Unknown error";
+      const message = hadSuccessfulIndex
+        ? `Re-index failed: ${reason}. Your previous complete index is still available, but repository changes since then may be missing from RAG context.`
+        : `Index failed: ${reason}. Repository-wide RAG context is unavailable; AI can still read the file you selected, but may miss related files.`;
+      setAiMessages((prev) => [...prev, { role: "assistant", content: message }]);
+    } finally {
+      setIndexing(false);
+    }
+  };
+
   const askAI = async () => {
     if (!aiPrompt.trim() || aiLoading) return;
+    if (!selectedFile) {
+      setAiMessages((prev) => [...prev, { role: "assistant", content: "Select a file first, then ask AI to modify it." }]);
+      return;
+    }
     const prompt = aiPrompt;
     setAiPrompt("");
-    setAiMessages((prev) => [...prev, { role: "user", content: prompt }]);
+    setAiMessages((prev) => [...prev, { role: "user", content: `Modify ${selectedFile.path}: ${prompt}` }]);
     setAiLoading(true);
     try {
-      setAiMessages((prev) => [...prev, { role: "assistant", content: "AI code editing is not connected yet. Your repository is safely opened in read-only mode; no changes have been made." }]);
+      const result = await apiFetch<any>(`/api/git-workspace/${encodeURIComponent(repoId)}/ai/edit`, {
+        method: "POST",
+        body: JSON.stringify({
+          filePath: selectedFile.path,
+          fileContent: stagedChanges[selectedFile.path] ?? fileContent,
+          instruction: prompt,
+        }),
+      });
+      if (result.success && result.updatedContent) {
+        setPendingChange({
+          filePath: selectedFile.path,
+          originalContent: result.originalContent ?? (stagedChanges[selectedFile.path] ?? fileContent),
+          proposedContent: result.updatedContent,
+        });
+        setShowDiff(true);
+        setAiMessages((prev) => [...prev, { role: "assistant", content: "I've proposed changes. Review the diff and apply to stage them for pushing." }]);
+      } else {
+        setAiMessages((prev) => [...prev, { role: "assistant", content: result.message || "AI edit failed." }]);
+      }
     } catch (e) {
-      setAiMessages((prev) => [...prev, { role: "assistant", content: "Error occurred" }]);
+      setAiMessages((prev) => [...prev, { role: "assistant", content: "Error occurred while generating changes." }]);
     } finally {
       setAiLoading(false);
     }
   };
 
+  const applyPendingChange = () => {
+    if (!pendingChange) return;
+    setStagedChanges((prev) => ({ ...prev, [pendingChange.filePath]: pendingChange.proposedContent }));
+    setAiMessages((prev) => [...prev, { role: "assistant", content: `Applied changes to ${pendingChange.filePath}. Ready to push.` }]);
+    setPendingChange(null);
+    setShowDiff(false);
+    if (selectedFile?.path === pendingChange.filePath) {
+      setFileContent(pendingChange.proposedContent);
+    }
+  };
+
+  const rejectPendingChange = () => {
+    setPendingChange(null);
+    setShowDiff(false);
+    setAiMessages((prev) => [...prev, { role: "assistant", content: "Changes rejected." }]);
+  };
+
   const pushChanges = async () => {
+    const changes = Object.entries(stagedChanges).map(([path, content]) => ({ path, content }));
+    if (changes.length === 0) {
+      setAiMessages((prev) => [...prev, { role: "assistant", content: "No staged changes to push. Ask AI to modify a file and apply the changes first." }]);
+      return;
+    }
+    if (pushing) return;
+    setPushing(true);
     try {
-      setAiMessages((prev) => [...prev, { role: "assistant", content: "There are no approved changes to push yet. AI editing and Git publishing are not connected." }]);
+      const result = await apiFetch<any>(`/api/git-workspace/${encodeURIComponent(repoId)}/push`, {
+        method: "POST",
+        body: JSON.stringify({ changes, branch: workspace?.branch }),
+      });
+      if (result.success) {
+        setAiMessages((prev) => [...prev, { role: "assistant", content: `Pushed ${changes.length} file(s) to ${result.branch || workspace?.branch}. Commit: ${result.commitSha?.slice(0, 7)}` }]);
+        setStagedChanges({});
+      } else {
+        setAiMessages((prev) => [...prev, { role: "assistant", content: result.message || "Push failed." }]);
+      }
     } catch (e) {
-      console.error(e);
+      setAiMessages((prev) => [...prev, { role: "assistant", content: "Error occurred while pushing changes." }]);
+    } finally {
+      setPushing(false);
     }
   };
 
@@ -140,13 +249,17 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
           </div>
         </div>
         <div className={styles.actions}>
+          <button className={styles.actionBtn} onClick={indexRepo} disabled={indexing}>
+            {indexing ? <LoaderCircle size={14} className="animate-spin" /> : <Database size={14} />}
+            {indexing ? "Indexing..." : indexed ? "Re-index" : "Index for AI"}
+          </button>
           <button className={styles.actionBtn} onClick={() => router.push(`/dashboard/git/${repoId}/idea`)}>
             <MessageSquare size={14} />
             New Session
           </button>
-          <button className={styles.primaryBtn} onClick={pushChanges}>
-            <Upload size={14} />
-            Push Changes
+          <button className={styles.primaryBtn} onClick={pushChanges} disabled={pushing || Object.keys(stagedChanges).length === 0}>
+            {pushing ? <LoaderCircle size={14} className="animate-spin" /> : <Upload size={14} />}
+            {pushing ? "Pushing..." : `Push Changes${Object.keys(stagedChanges).length > 0 ? ` (${Object.keys(stagedChanges).length})` : ""}`}
           </button>
         </div>
       </div>
@@ -165,9 +278,9 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
           </div>
           <div className={styles.fileList} onWheel={scrollPaneWithWheel}>
             {visibleFiles.map((file) => (
-              <div key={file.path} className={styles.fileItem} onClick={() => loadFile(file)}>
+              <div key={file.path} className={selectedFile?.path === file.path ? styles.fileItemActive : styles.fileItem} onClick={() => loadFile(file)}>
                 <FileCode2 size={14} />
-                <span className="truncate">{file.path}</span>
+                <span className="truncate">{file.path}{stagedChanges[file.path] !== undefined ? " *" : ""}</span>
               </div>
             ))}
             {treeError && <p role="alert" className="px-3 py-3 text-[11px] text-[#7a3e2c]">{treeError}</p>}
@@ -177,16 +290,40 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
         </div>
         <div className={styles.main}>
           <div className={styles.editorHeader}>
-            {selectedFile ? selectedFile.path : "Select a file to view"}
+            <span>{selectedFile ? selectedFile.path : "Select a file to view"}{selectedFile && stagedChanges[selectedFile.path] !== undefined ? " (staged)" : ""}</span>
+            {selectedFile && stagedChanges[selectedFile.path] !== undefined && (
+              <button
+                onClick={() => {
+                  setStagedChanges((prev) => {
+                    const next = { ...prev };
+                    delete next[selectedFile.path];
+                    return next;
+                  });
+                  loadFile(selectedFile);
+                }}
+                className="text-[10px] text-[#7a3e2c] hover:underline"
+              >
+                Discard staged
+              </button>
+            )}
           </div>
           <div className={styles.editor} onWheel={scrollPaneWithWheel}>{fileContent || "// Select a file from the explorer"}</div>
         </div>
         <div className={styles.aiPanel}>
           <div className={styles.aiHeader}>
             <MessageSquare size={14} />
-            AI Assistant
+            AI Assistant {indexed && <span className="ml-auto text-[10px] text-[#4d5440]">RAG connected</span>}
           </div>
-          <div className={styles.aiMessages}>
+          <div ref={aiScrollRef} className={styles.aiMessages}>
+            {aiMessages.length === 0 && (
+              <div className="text-[11px] text-[#666960]">
+                1) Click "Index for AI" to let RAG understand this repo
+                <br />
+                2) Select a file and describe the change you want
+                <br />
+                3) Review the diff and apply, then push to GitHub
+              </div>
+            )}
             {aiMessages.map((msg, idx) => (
               <div key={idx} className={msg.role === "user" ? "text-right" : ""}>
                 <div className={`inline-block max-w-[90%] p-2 rounded-lg text-[11px] ${msg.role === "user" ? "bg-[#252721] text-white" : "bg-white border border-[#deded1] text-[#252721]"}`}>
@@ -207,7 +344,7 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
               rows={3}
               value={aiPrompt}
               onChange={(e) => setAiPrompt(e.target.value)}
-              placeholder="Ask AI to modify the code..."
+              placeholder={selectedFile ? `Ask AI to modify ${selectedFile.path}...` : "Select a file first..."}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -215,12 +352,40 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
                 }
               }}
             />
-            <button onClick={askAI} disabled={aiLoading || !aiPrompt.trim()} className="mt-2 w-full px-3 py-1.5 rounded-md bg-[#252721] text-white text-[11px] hover:bg-[#3b3d35] disabled:opacity-50">
-              Send
+            <button onClick={askAI} disabled={aiLoading || !aiPrompt.trim() || !selectedFile} className="mt-2 w-full px-3 py-1.5 rounded-md bg-[#252721] text-white text-[11px] hover:bg-[#3b3d35] disabled:opacity-50">
+              <Sparkles size={12} className="inline mr-1" />
+              Propose Change with RAG
             </button>
           </div>
         </div>
       </div>
+
+      {showDiff && pendingChange && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="flex h-[90dvh] w-full max-w-[1200px] flex-col rounded-lg border border-[#deded1] bg-[#fbfaf3] shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#deded1] px-4 py-2">
+              <div className="text-sm font-medium text-[#252721]">Diff: {pendingChange.filePath}</div>
+              <button onClick={rejectPendingChange} className="text-[#666960] hover:text-[#252721]">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="grid min-h-0 flex-1 grid-cols-2 gap-px bg-[#deded1]">
+              <div className="flex min-h-0 flex-col bg-[#fbfaf3]">
+                <div className="border-b border-[#deded1] px-3 py-1 text-[11px] text-[#666960]">Original</div>
+                <div className="git-workspace-scroll min-h-0 flex-1 overflow-auto whitespace-pre-wrap p-3 font-mono text-[10px]">{pendingChange.originalContent}</div>
+              </div>
+              <div className="flex min-h-0 flex-col bg-[#fbfaf3]">
+                <div className="border-b border-[#deded1] px-3 py-1 text-[11px] text-[#4d5440]">Proposed (RAG-assisted)</div>
+                <div className="git-workspace-scroll min-h-0 flex-1 overflow-auto whitespace-pre-wrap p-3 font-mono text-[10px]">{pendingChange.proposedContent}</div>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-[#deded1] px-4 py-2">
+              <button onClick={rejectPendingChange} className="rounded-lg border border-[#deded1] px-3 py-1.5 text-[11px] text-[#55584f] hover:border-[#a4ab8d]">Reject</button>
+              <button onClick={applyPendingChange} className="rounded-lg bg-[#252721] px-3 py-1.5 text-[11px] text-white hover:bg-[#3b3d35]">Apply Changes & Stage</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
