@@ -20,4 +20,4 @@ function proxy(path) {
   };
 }
 
-module.exports = { indexRepo: proxy('/api/rag/index'), queryRepo: proxy('/api/rag/query') };
+module.exports = { indexRepo: proxy('/api/rag/index'), queryRepo: proxy('/api/rag/query'), editRepoFile: proxy('/api/rag/edit') };

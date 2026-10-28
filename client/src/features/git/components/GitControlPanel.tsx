@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GitBranch, LoaderCircle, Unplug } from "lucide-react";
+import { GitBranch, LoaderCircle, Search, Unplug, X } from "lucide-react";
 import { apiFetch } from "@/lib/http/api-client";
 import { useToast } from "@/lib/store/useToast";
 
@@ -13,6 +13,8 @@ const styles = {
   subtitle: "text-sm text-[#666960] mt-1",
   connectButton: "inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#252721] text-white text-sm hover:bg-[#3b3d35] disabled:cursor-wait disabled:opacity-60",
   section: "rounded-lg border border-[#deded1] bg-white/40 p-6",
+  searchContainer: "flex items-center gap-2 mb-4 rounded-lg border border-[#deded1] bg-white px-3 py-2 focus-within:border-[#a4ab8d] transition-colors",
+  searchInput: "flex-1 bg-transparent text-sm text-[#252721] placeholder:text-[#8a8c83] outline-none",
   repoGrid: "grid grid-cols-1 md:grid-cols-2 gap-4",
   repoCard: "p-4 rounded-lg border border-[#deded1] bg-white hover:border-[#a4ab8d] cursor-pointer transition-colors",
   repoName: "font-medium text-[#252721] flex items-center gap-2",
@@ -29,6 +31,7 @@ export function GitControlPanel() {
   const [disconnecting, setDisconnecting] = useState(false);
   const [repos, setRepos] = useState<any[]>([]);
   const [connectionMessage, setConnectionMessage] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const loadRepos = useCallback(async () => {
     try {
@@ -154,28 +157,79 @@ export function GitControlPanel() {
       ) : (
         <div>
           {connectionMessage && <p role="status" className="mb-4 rounded-md border border-[#b9c0a7] bg-[#f4f5ed] px-3 py-2 text-xs text-[#4d5440]">{connectionMessage}</p>}
-          <h2 className="text-lg font-medium mb-4 text-[#252721]">Your Repositories</h2>
-          <div className={styles.repoGrid}>
-            {repos.map((repo) => (
-              <div
-                key={repo.id}
-                onClick={() => router.push(`/dashboard/git/${repo.id}`)}
-                className={styles.repoCard}
-              >
-                <div className={styles.repoName}>
-                  <GitBranch size={16} />
-                  {repo.full_name}
-                </div>
-                {repo.description && <p className={styles.repoDesc}>{repo.description}</p>}
-                <div className={styles.repoMeta}>
-                  {repo.private ? "Private" : "Public"} • {repo.default_branch}
-                </div>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-medium text-[#252721]">Your Repositories</h2>
+            <span className="text-sm text-[#666960]">
+              {repos.length} {repos.length === 1 ? "repository" : "repositories"}
+            </span>
+          </div>
+          {repos.length > 0 && (
+            <div className="sticky top-0 z-10 -mx-1 px-1 pt-1 pb-3 bg-gradient-to-b from-[#f7f7f4] via-[#f7f7f4]/95 to-transparent">
+              <div className={styles.searchContainer}>
+                <Search size={18} className="text-[#8a8c83]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search repositories..."
+                  className={styles.searchInput}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="text-[#8a8c83] hover:text-[#252721] transition-colors"
+                  >
+                    <X size={18} />
+                  </button>
+                )}
               </div>
-            ))}
+            </div>
+          )}
+          <div className={styles.repoGrid}>
+            {repos
+              .filter((repo) => {
+                if (!searchQuery.trim()) return true;
+                const query = searchQuery.toLowerCase();
+                return (
+                  repo.full_name?.toLowerCase().includes(query) ||
+                  repo.name?.toLowerCase().includes(query) ||
+                  repo.description?.toLowerCase().includes(query)
+                );
+              })
+              .map((repo) => (
+                <div
+                  key={repo.id}
+                  onClick={() => router.push(`/dashboard/git/${repo.id}`)}
+                  className={styles.repoCard}
+                >
+                  <div className={styles.repoName}>
+                    <GitBranch size={16} />
+                    {repo.full_name}
+                  </div>
+                  {repo.description && <p className={styles.repoDesc}>{repo.description}</p>}
+                  <div className={styles.repoMeta}>
+                    {repo.private ? "Private" : "Public"} • {repo.default_branch}
+                  </div>
+                </div>
+              ))}
           </div>
           {repos.length === 0 && (
             <div className="text-center py-8 text-[#666960]">
               No repositories found
+            </div>
+          )}
+          {repos.length > 0 && repos.filter((repo) => {
+            if (!searchQuery.trim()) return true;
+            const query = searchQuery.toLowerCase();
+            return (
+              repo.full_name?.toLowerCase().includes(query) ||
+              repo.name?.toLowerCase().includes(query) ||
+              repo.description?.toLowerCase().includes(query)
+            );
+          }).length === 0 && (
+            <div className="text-center py-8 text-[#666960]">
+              No repositories match your search
             </div>
           )}
         </div>
