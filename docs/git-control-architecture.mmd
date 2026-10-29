@@ -1,0 +1,131 @@
+flowchart LR
+  User([ByteBin user])
+
+  subgraph Browser[Browser / Next.js client]
+    Panel[GitControlPanel<br/>Connect, list, disconnect]
+    Workspace[GitWorkspace<br/>Tree, file view, index, AI edit]
+    LocalChanges[Local React state<br/>Proposed diff and staged files]
+    Idea[GitWorkspaceIdea<br/>UI placeholder]
+  end
+
+  subgraph Next[ByteBin Next.js server]
+    AuthRoute[GET /api/github/auth]
+    InstallRoute[GET /api/github/install]
+    ReposRoute[GET /api/github/repos]
+    DisconnectRoute[DELETE /api/github/disconnect]
+    TreeRoute[GET /api/github/repos/:repoId/tree]
+    FileRoute[GET /api/github/repos/:repoId/file]
+    IndexRoute[POST /api/github/repos/:repoId/rag/index]
+    QueryRoute[POST /api/github/repos/:repoId/rag/query]
+    EditRoute[POST /api/git-workspace/:workspaceId/ai/edit]
+    PushRoute[POST /api/git-workspace/:workspaceId/push]
+    GithubApp[server/github/app.ts<br/>Install state, App JWT,<br/>installation token, repo access]
+  end
+
+  subgraph Github[GitHub]
+    Setup[GitHub App setup page]
+    GitHubAppAPI[GitHub App API<br/>Installations and access tokens]
+    GitHubRepoAPI[GitHub repository API<br/>Install repos, trees, contents,<br/>Git blobs, trees, commits, refs]
+  end
+
+  subgraph RagBackend[RAG backend]
+    Gateway[API Gateway :8008<br/>/api/rag/* proxy and rate limit]
+    RagRoutes[LLMs Service :8009<br/>RAG auth and routes]
+    RagController[RAG controller<br/>Index, retrieve, edit]
+    Gemini[Gemini Embeddings<br/>Document and query vectors]
+    Groq[Groq Chat model<br/>Answer and proposed file content]
+    RepoDesign[(MongoDB RepoDesign<br/>Legacy source when files are omitted)]
+  end
+
+  subgraph Storage[PostgreSQL]
+    GitData[(Git Control metadata<br/>github_installations<br/>github_repos<br/>git_workspaces<br/>git_ai_sessions<br/>git_push_history)]
+    Embeddings[(code_embeddings<br/>project_id, owner_id, file_path,<br/>chunk_text, embedding JSONB)]
+  end
+
+  User --> Panel
+  User --> Workspace
+
+  Panel -->|Connect| AuthRoute
+  AuthRoute -->|Signed state: user, nonce, expiry| Setup
+  Setup -->|installation_id and state callback| InstallRoute
+  InstallRoute -->|Verify signed state; fetch installation details| GithubApp
+  GithubApp -->|App JWT| GitHubAppAPI
+  GitHubAppAPI -->|Installation/account details| GithubApp
+  GithubApp -->|Upsert installation| GitData
+  InstallRoute -->|Redirect to Git Control| Panel
+
+  Panel -->|Load connection and repositories| ReposRoute
+  ReposRoute --> GithubApp
+  GithubApp -->|Mint installation token; list repositories| GitHubRepoAPI
+  GitHubRepoAPI -->|Repository metadata| GithubApp
+  GithubApp -->|Upsert and query repo metadata| GitData
+  GitData -->|Linked installation IDs and repo ownership| GithubApp
+  ReposRoute -->|connected + repository cards| Panel
+
+  Panel -->|Open repository| Workspace
+  Workspace -->|Load tree| TreeRoute
+  TreeRoute --> GithubApp
+  Workspace -->|Read selected file| FileRoute
+  FileRoute --> GithubApp
+  GithubApp -->|Mint installation token; read branch tree and file contents| GitHubRepoAPI
+  GitHubRepoAPI -->|Tree entries and base64 file content| GithubApp
+  GithubApp -->|Authorize repository by ByteBin user| GitData
+  TreeRoute -->|Repository and file paths| Workspace
+  FileRoute -->|Decoded text| Workspace
+
+  Workspace -->|Index request; default maxFiles 200| IndexRoute
+  IndexRoute -->|Authorize repo, load tree, read eligible files| GithubApp
+  IndexRoute -->|projectId github:repoId + file contents| Gateway
+  Gateway -->|Forward authenticated request| RagRoutes
+  RagRoutes --> RagController
+  RagController -->|Filter NUL-byte files, chunk text,<br/>embed batches, atomically replace index| Gemini
+  Gemini -->|Vectors| RagController
+  RagController -->|Committed searchable chunks| Embeddings
+  RagController -->|Success counts or indexing error| Gateway
+  Gateway --> IndexRoute
+  IndexRoute -->|Result and skipped binary count| Workspace
+
+  Workspace -. optional RAG query route .-> QueryRoute
+  QueryRoute --> Gateway
+  RagController -->|Embed question and score chunks| Embeddings
+  RagController --> Gemini
+  RagController -->|Question + retrieved context| Groq
+  Groq --> RagController
+  RagController -->|Answer and source paths| Gateway
+  Gateway --> QueryRoute
+  QueryRoute -. answer .-> Workspace
+
+  Workspace -->|Selected file content + instruction| EditRoute
+  EditRoute -->|projectId, file path/content, instruction| Gateway
+  Gateway --> RagRoutes
+  RagController -->|Embed instruction and read related chunks| Gemini
+  RagController -->|Read indexed chunks| Embeddings
+  RagController -->|Current file + retrieved context + instruction| Groq
+  Groq -->|Complete proposed file content| RagController
+  RagController -->|Proposal| Gateway
+  Gateway --> EditRoute
+  EditRoute -. best-effort session record .-> GitData
+  EditRoute -->|Proposed content| Workspace
+  Workspace -->|Review or reject diff; apply to stage| LocalChanges
+
+  LocalChanges -->|Approved changed paths and contents| Workspace
+  Workspace -->|Push staged changes| PushRoute
+  PushRoute --> GithubApp
+  GithubApp -->|Mint installation token| GitHubAppAPI
+  PushRoute -->|Read branch ref and base commit| GitHubRepoAPI
+  PushRoute -->|Create blobs, tree, commit;<br/>update branch ref| GitHubRepoAPI
+  PushRoute -. best-effort push history .-> GitData
+  PushRoute -->|Commit SHA and branch| Workspace
+
+  Panel -->|Confirmed disconnect| DisconnectRoute
+  DisconnectRoute --> GithubApp
+  GithubApp -->|Delete each installation with App JWT| GitHubAppAPI
+  GithubApp -->|Delete local installation rows<br/>(repo rows cascade)| GitData
+
+  Workspace -->|New Session link| Idea
+  Idea -. current Start button returns to Git Control; prompt is not submitted .-> Panel
+
+%% Access control: active Next.js API routes resolve the signed-in ByteBin user; repository reads/actions check that the repository belongs to one of that user's installations.
+%% Indexing reads GitHub files server-side, skips unreadable/filtered files and NUL-byte files, then replaces code_embeddings only after embeddings are ready and the database transaction commits.
+%% The Git Control UI uses /ai/edit for proposed modifications. The separate /rag/query route exists but is not called by GitWorkspace in the current UI flow.
+%% GitWorkspace passes the repo ID in the URL segment named workspaceId for edit/push. POST /api/git-workspace returns HTTP 410; this is a browser-backed GitHub view, not a local clone. git_workspaces has no active creation path, so edit-session and push-history inserts are best effort and may not create rows.

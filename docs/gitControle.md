@@ -370,12 +370,12 @@ The values must all belong to the same GitHub App. Do not put the PEM into sourc
 - Wheel scrolling and dragging the visible scrollbar moved the file list independently.
 - Wheel scrolling and dragging the code scrollbar moved file contents independently while the dashboard/workspace frame stayed fixed.
 
-
 ## Proposed design: direct push to GitHub from ByteBin
 
 This section sketches a concrete design to extend the current read-only browser into a system that can edit files, commit, and push directly to GitHub (with optional PR creation).
 
 ### High-level objectives
+
 - Create an isolated workspace per (user, repo) on the server (filesystem or temp dir) cloned via installation token
 - Allow AI-assisted or manual edits with change tracking
 - Stage/commit/push to a new branch or existing branch
@@ -384,6 +384,7 @@ This section sketches a concrete design to extend the current read-only browser 
 - Preserve existing security model (App JWT, installation tokens, HMAC-signed state)
 
 ### Target architecture
+
 ```mermaid
 flowchart TD
   subgraph UI[Browser UI]
@@ -428,6 +429,7 @@ flowchart TD
 ```
 
 ### Sequence: connect + create workspace + edit + push
+
 ```mermaid
 sequenceDiagram
   autonumber
@@ -476,6 +478,7 @@ sequenceDiagram
 | UI updates | Workspace management | Show branch selector, diff view, commit message input, "Create PR" toggle, push status. |
 
 ### Security considerations
+
 - Clone only for repos user has access to via installations (enforce `getAuthorizedRepo`)
 - Use installation access tokens (short-lived) for git auth
 - Sign all state as now; consider adding workspace ownership checks on every request
@@ -485,6 +488,7 @@ sequenceDiagram
 - Audit log in `git_push_history`
 
 ### Implementation notes
+
 - Store `workspace_path` as absolute path under controlled temp dir
 - Track `base_commit` at clone time for diff display
 - For AI edits, prefer applying structured changes and showing diff before commit
