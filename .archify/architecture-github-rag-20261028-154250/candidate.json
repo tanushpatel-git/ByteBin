@@ -1,0 +1,252 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ByteBin GitHub to RAG",
+    "output": ".archify/architecture-github-rag-20261028-154250/github-rag-architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/tanushpatel-git/ByteBin.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "a794c3022ff4a66781317ebce43e8086d5eab99d"
+    },
+    "views": [
+      {
+        "id": "connect-github",
+        "label": "Connect GitHub",
+        "focus": ["user", "git-ui", "github-routes", "github-service", "github-api", "git-db"],
+        "note": "Signed install state links a GitHub App installation to the ByteBin user."
+      },
+      {
+        "id": "index-code",
+        "label": "Index code",
+        "focus": ["git-ui", "workspace-actions", "github-service", "github-api", "api-gateway", "rag-service", "gemini", "rag-db"],
+        "note": "GitHub files become chunks and embeddings; the replacement commits only after all vectors are ready."
+      },
+      {
+        "id": "edit-and-push",
+        "label": "Edit and push",
+        "focus": ["git-ui", "workspace-actions", "api-gateway", "rag-service", "gemini", "groq", "github-api", "rag-db"],
+        "note": "The selected file and related RAG chunks inform a proposal; approved edits are pushed through GitHub Git Data APIs."
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "user",
+      "type": "external",
+      "label": "ByteBin user",
+      "sublabel": "Signed-in session",
+      "icon": "person",
+      "pos": [30, 335],
+      "size": [112, 60]
+    },
+    {
+      "id": "git-ui",
+      "type": "frontend",
+      "label": "Git Control UI",
+      "sublabel": "GitControlPanel · GitWorkspace",
+      "icon": "frontend",
+      "sources": [
+        { "path": "client/src/features/git/components/GitControlPanel.tsx", "line": 25, "end_line": 74 },
+        { "path": "client/src/features/git/components/GitWorkspace.tsx", "line": 68, "end_line": 103 },
+        { "path": "client/src/features/git/components/GitWorkspace.tsx", "line": 118, "end_line": 220 }
+      ],
+      "pos": [235, 325],
+      "size": [170, 86]
+    },
+    {
+      "id": "github-routes",
+      "type": "backend",
+      "label": "GitHub routes",
+      "sublabel": "Install · repositories · tree · file",
+      "icon": "backend",
+      "sources": [
+        { "path": "client/src/app/api/github/auth/route.ts", "line": 5, "end_line": 15 },
+        { "path": "client/src/app/api/github/install/route.ts", "line": 4, "end_line": 16 },
+        { "path": "client/src/app/api/github/repos/[repoId]/tree/route.ts", "line": 5, "end_line": 13 }
+      ],
+      "pos": [500, 325],
+      "size": [190, 84]
+    },
+    {
+      "id": "workspace-actions",
+      "type": "backend",
+      "label": "Git workspace actions",
+      "sublabel": "Index · AI edit · push",
+      "icon": "backend",
+      "sources": [
+        { "path": "client/src/app/api/github/repos/[repoId]/rag/index/route.ts", "line": 13, "end_line": 85 },
+        { "path": "client/src/app/api/git-workspace/[workspaceId]/ai/edit/route.ts", "line": 12, "end_line": 62 },
+        { "path": "client/src/app/api/git-workspace/[workspaceId]/push/route.ts", "line": 31, "end_line": 96 }
+      ],
+      "pos": [500, 555],
+      "size": [190, 90]
+    },
+    {
+      "id": "github-service",
+      "type": "backend",
+      "label": "GitHub App service",
+      "sublabel": "Signed state · App JWT · installation tokens",
+      "icon": "backend",
+      "sources": [
+        { "path": "client/src/server/github/app.ts", "line": 27, "end_line": 76 },
+        { "path": "client/src/server/github/app.ts", "line": 100, "end_line": 143 },
+        { "path": "client/src/server/github/app.ts", "line": 166, "end_line": 210 }
+      ],
+      "pos": [770, 215],
+      "size": [185, 88]
+    },
+    {
+      "id": "github-api",
+      "type": "external",
+      "label": "GitHub App & REST APIs",
+      "sublabel": "Installation · repository · Git Data",
+      "icon": "external",
+      "sources": [
+        { "path": "client/src/server/github/app.ts", "line": 58, "end_line": 76 },
+        { "path": "client/src/server/github/app.ts", "line": 100, "end_line": 113 },
+        { "path": "client/src/app/api/git-workspace/[workspaceId]/push/route.ts", "line": 46, "end_line": 85 }
+      ],
+      "pos": [1050, 215],
+      "size": [190, 86]
+    },
+    {
+      "id": "api-gateway",
+      "type": "backend",
+      "label": "API Gateway",
+      "sublabel": ":8008 · /api/rag/* proxy",
+      "icon": "backend",
+      "sources": [
+        { "path": "api-gateway/src/app.js", "line": 33, "end_line": 38 },
+        { "path": "api-gateway/src/features/rag/rag.route.js", "line": 1, "end_line": 8 },
+        { "path": "api-gateway/src/features/rag/rag.controller.js", "line": 4, "end_line": 18 }
+      ],
+      "pos": [770, 555],
+      "size": [160, 76]
+    },
+    {
+      "id": "rag-service",
+      "type": "backend",
+      "label": "LLMs RAG service",
+      "sublabel": ":8009 · index · retrieve · edit",
+      "icon": "backend",
+      "sources": [
+        { "path": "llms-service/src/features/rag/rag.route.js", "line": 30, "end_line": 30 },
+        { "path": "llms-service/src/features/rag/rag.controller.js", "line": 17, "end_line": 119 },
+        { "path": "llms-service/src/features/rag/rag.controller.js", "line": 154, "end_line": 258 }
+      ],
+      "pos": [960, 545],
+      "size": [180, 88]
+    },
+    {
+      "id": "gemini",
+      "type": "external",
+      "label": "Gemini embeddings",
+      "sublabel": "Doc + query vectors",
+      "icon": "cloud",
+      "sources": [
+        { "path": "llms-service/src/features/rag/rag.llm.js", "line": 12, "end_line": 27 }
+      ],
+      "pos": [1185, 405],
+      "size": [140, 76]
+    },
+    {
+      "id": "groq",
+      "type": "external",
+      "label": "Groq chat model",
+      "sublabel": "Answers + proposals",
+      "icon": "cloud",
+      "sources": [
+        { "path": "llms-service/src/features/rag/rag.llm.js", "line": 4, "end_line": 9 },
+        { "path": "llms-service/src/features/rag/rag.llm.js", "line": 30, "end_line": 34 }
+      ],
+      "pos": [1185, 565],
+      "size": [140, 76]
+    },
+    {
+      "id": "git-db",
+      "type": "database",
+      "label": "PostgreSQL Git metadata",
+      "sublabel": "Installations · repositories · audit tables",
+      "icon": "database",
+      "sources": [
+        { "path": "client/src/server/db/schema.ts", "line": 153, "end_line": 238 }
+      ],
+      "pos": [770, 55],
+      "size": [205, 90]
+    },
+    {
+      "id": "rag-db",
+      "type": "database",
+      "label": "PostgreSQL code_embeddings",
+      "sublabel": "Chunks · file paths · JSONB vectors",
+      "icon": "database",
+      "sources": [
+        { "path": "llms-service/src/lib/postgres.js", "line": 1, "end_line": 20 }
+      ],
+      "pos": [960, 710],
+      "size": [210, 90]
+    }
+  ],
+  "connections": [
+    { "id": "user-ui", "from": "user", "to": "git-ui", "label": "Open Git Control", "variant": "emphasis" },
+    { "id": "ui-github-routes", "from": "git-ui", "to": "github-routes" },
+    { "id": "routes-to-service", "from": "github-routes", "to": "github-service", "label": "Authorize + browse" },
+    { "id": "service-to-github", "from": "github-service", "to": "github-api", "label": "Token / REST" },
+    { "id": "service-to-db", "from": "github-service", "to": "git-db", "label": "Metadata" },
+    { "id": "repos-to-ui", "from": "github-routes", "to": "git-ui", "label": "Repo list · tree · file" },
+    { "id": "ui-to-actions", "from": "git-ui", "to": "workspace-actions", "label": "Index · edit · push", "variant": "emphasis" },
+    { "id": "actions-to-github", "from": "workspace-actions", "to": "github-service", "label": "Authorize · token" },
+    { "id": "index-read-github", "from": "workspace-actions", "to": "github-api", "label": "Read branch files" },
+    { "id": "push-to-github", "from": "workspace-actions", "to": "github-api", "label": "Commit · update branch", "variant": "emphasis" },
+    { "id": "index-edit-gateway", "from": "workspace-actions", "to": "api-gateway", "label": "Index / edit" },
+    { "id": "gateway-to-rag", "from": "api-gateway", "to": "rag-service" },
+    { "id": "rag-to-gemini", "from": "rag-service", "to": "gemini" },
+    { "id": "rag-write-store", "from": "rag-service", "to": "rag-db", "label": "Write / retrieve", "variant": "emphasis" },
+    { "id": "rag-to-groq", "from": "rag-service", "to": "groq" },
+    { "id": "rag-to-gateway", "from": "rag-service", "to": "api-gateway", "label": "Result" },
+    { "id": "gateway-to-actions", "from": "api-gateway", "to": "workspace-actions", "label": "Response" },
+    { "id": "actions-to-ui", "from": "workspace-actions", "to": "git-ui", "label": "Status · proposal · commit" },
+    { "id": "ai-audit", "from": "workspace-actions", "to": "git-db", "label": "Optional history", "variant": "dashed" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Connect GitHub",
+      "items": [
+        "The browser starts a GitHub App installation with HMAC-signed state tied to the ByteBin user.",
+        "The callback verifies the state, fetches installation details with an App JWT, and stores the installation.",
+        "Repository access uses short-lived installation tokens and checks that the repository belongs to the signed-in user."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Index the repository",
+      "items": [
+        "Next.js reads eligible files from the selected GitHub branch (up to 200 by default) and posts them inline to the API Gateway.",
+        "The RAG service skips NUL-byte files, chunks text, requests Gemini embeddings in batches, then replaces code_embeddings in a database transaction.",
+        "Success returns only after commit; a failed replacement leaves the previous complete index available."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Edit and push",
+      "items": [
+        "AI edit receives the selected file contents directly, then adds related chunks from RAG when available; Groq returns a proposed full file.",
+        "The user reviews the diff and stages approved changes in browser state. Push writes Git blobs, a tree and a commit, then updates the GitHub branch ref.",
+        "The workspace is not a local clone. The separate RAG query endpoint exists but GitWorkspace currently calls the edit endpoint."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Storage and optional paths",
+      "items": [
+        "ByteBin metadata and RAG embeddings use PostgreSQL connections configured per service; deployment may point them at the same or separate instances.",
+        "MongoDB RepoDesign is the legacy RAG input only when an index request omits inline files; Git Control supplies inline files.",
+        "git_workspaces has no active creation path, so AI-session and push-history writes are best-effort."
+      ]
+    }
+  ]
+}
