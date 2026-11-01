@@ -148,6 +148,85 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS chat_history_expires_at_idx ON chat_history (expires_at)`,
 
   /**
+   * Saved AI conversations are independent, permanent records. Temporary chats never touch these
+   * tables. Messages are normalized so every turn has a stable order and writes can append under a
+   * row lock without replacing another tab's newer transcript.
+   */
+  `CREATE TABLE IF NOT EXISTS conversations (
+     id         uuid PRIMARY KEY,
+     user_id    uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     project_id uuid        NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+     title      text        NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS conversations_owner_project_updated_idx
+     ON conversations (user_id, project_id, updated_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS conversation_messages (
+     id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+     conversation_id uuid        NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+     sequence        integer     NOT NULL CHECK (sequence > 0),
+     turn_id         uuid,
+     role            text        NOT NULL CHECK (role IN ('user', 'assistant')),
+     content         text        NOT NULL,
+     sources         jsonb       NOT NULL DEFAULT '[]'::jsonb,
+     created_at      timestamptz NOT NULL DEFAULT now(),
+     UNIQUE (conversation_id, sequence)
+   )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS conversation_messages_turn_role_key
+     ON conversation_messages (conversation_id, turn_id, role)
+     WHERE turn_id IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS conversation_messages_order_idx
+     ON conversation_messages (conversation_id, sequence)`,
+
+  /**
+   * One-time, non-destructive migration from the old one-thread-per-repo table. The mapping table
+   * makes the copy idempotent while leaving the legacy table intact for rollback and recovery.
+   */
+  `CREATE TABLE IF NOT EXISTS chat_history_conversation_migration (
+     user_id        uuid NOT NULL,
+     project_id     uuid NOT NULL,
+     conversation_id uuid NOT NULL UNIQUE,
+     PRIMARY KEY (user_id, project_id)
+   )`,
+  `INSERT INTO chat_history_conversation_migration (user_id, project_id, conversation_id)
+   SELECT history.user_id, history.project_id, gen_random_uuid()
+     FROM chat_history AS history
+   ON CONFLICT (user_id, project_id) DO NOTHING`,
+  `INSERT INTO conversations (id, user_id, project_id, title, created_at, updated_at)
+   SELECT migration.conversation_id,
+          history.user_id,
+          history.project_id,
+          COALESCE(NULLIF(left(first_user.content, 80), ''), 'Repository chat'),
+          history.created_at,
+          history.updated_at
+     FROM chat_history_conversation_migration AS migration
+     JOIN chat_history AS history
+       ON history.user_id = migration.user_id AND history.project_id = migration.project_id
+     LEFT JOIN LATERAL (
+       SELECT entry.value->>'content' AS content
+         FROM jsonb_array_elements(history.messages) WITH ORDINALITY AS entry(value, ordinality)
+        WHERE entry.value->>'role' = 'user'
+        ORDER BY entry.ordinality
+        LIMIT 1
+     ) AS first_user ON true
+   ON CONFLICT (id) DO NOTHING`,
+  `INSERT INTO conversation_messages (conversation_id, sequence, role, content, sources, created_at)
+   SELECT migration.conversation_id,
+          message.ordinality::integer,
+          message.value->>'role',
+          message.value->>'content',
+          COALESCE(message.value->'sources', '[]'::jsonb),
+          history.updated_at
+     FROM chat_history_conversation_migration AS migration
+     JOIN chat_history AS history
+       ON history.user_id = migration.user_id AND history.project_id = migration.project_id
+     CROSS JOIN LATERAL jsonb_array_elements(history.messages) WITH ORDINALITY AS message(value, ordinality)
+    WHERE message.value->>'role' IN ('user', 'assistant')
+      AND jsonb_typeof(message.value->'content') = 'string'
+   ON CONFLICT (conversation_id, sequence) DO NOTHING`,
+
+  /**
    * GitHub App installation info for users
    */
   `CREATE TABLE IF NOT EXISTS github_installations (
