@@ -466,3 +466,173 @@ The gateway applies the existing `push` token-bucket scope to protect the LLM co
 
 ---
 
+## 8. UI behavior
+
+### 8.1 Main column
+
+`CommitFinder.tsx` contains:
+
+- repository dropdown
+- branch input
+- question textarea
+- example-question chips
+- `Find Commit` button
+- loading state
+- error state
+- AI answer card
+- commit cards for the commits used in the answer
+
+Commit cards link to the GitHub commit page in a new tab.
+
+The answer renderer supports a small subset of Markdown:
+
+- headings (`#`, `##`, `###`)
+- bold (`**text**`)
+- inline code
+- bullet lists
+- horizontal rules
+- paragraphs
+
+This avoids adding a full Markdown dependency while keeping the AI response readable.
+
+### 8.2 Recent commits panel
+
+The right-hand panel is intentionally self-contained:
+
+- On wide screens it is sticky (`xl:sticky xl:top-[78px]`).
+- Its height is capped:
+  - `420px` on smaller screens
+  - `calc(100dvh - 110px)` on `xl`
+- Only the commit list scrolls, not the entire page.
+- The list uses:
+  - `overflow-y-auto`
+  - `overscroll-contain`
+  - `data-lenis-prevent`
+  - `tabIndex={0}` for keyboard scrolling
+  - `git-workspace-scroll` for a visible, draggable scrollbar
+
+`data-lenis-prevent` is important because the app uses Lenis globally for smooth scrolling. Without it, wheel events over the list would be captured by Lenis and the page would scroll instead of the list.
+
+The `git-workspace-scroll` class is defined in `client/src/app/globals.css`. The site hides scrollbars globally by default; this class restores a visible scrollbar for internal scroll areas.
+
+The panel loads **30** recent commits so the internal scroll is actually useful.
+
+---
+
+## 9. Authentication and authorization
+
+The commit finder is protected in three layers:
+
+1. **Page access**
+   - `/dashboard/*` is behind the existing dashboard shell and refresh-cookie presence check.
+   - `DashboardShell` redirects unauthenticated users to `/login`.
+
+2. **Next.js API routes**
+   - `resolveAccessTokenUser(req)` validates the bearer access token and reloads the user.
+   - `getAuthorizedRepo(userId, repoId)` verifies that the repo belongs to that user's GitHub App installation.
+
+3. **Gateway and LLM service**
+   - The gateway forwards the bearer token.
+   - `llms-service` verifies the JWT and requires `type === "access"` before running the commit finder.
+
+GitHub installation tokens are created only inside the Next.js server layer from `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY`. They are never sent to the browser.
+
+---
+
+## 10. Configuration
+
+### Client
+
+| Variable | Purpose |
+| --- | --- |
+| `BACKEND_URL` | Server-side gateway URL. Falls back to `NEXT_PUBLIC_BACKEND_URL`. |
+| `NEXT_PUBLIC_BACKEND_URL` | Public fallback; defaults to `http://localhost:8008` in local development. |
+| GitHub App variables | Used by the existing GitHub App helpers: `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`. |
+
+### Gateway
+
+| Variable | Purpose |
+| --- | --- |
+| `LLMS_SERVICE_URL` | LLM service origin. Default: `http://localhost:8009`. |
+| `JSON_BODY_LIMIT` | Request-body cap. Default: `10mb`. |
+| `RATE_LIMIT_PUSH_IP` | Push-scope IP budget. |
+| `RATE_LIMIT_PUSH_TOKEN` | Push-scope token budget. |
+
+### LLM service
+
+| Variable | Purpose |
+| --- | --- |
+| `JWT_SECRET` | Must match the access-token signing secret used by the client. |
+| `GROQ_API_KEY` | Required for the generation step. |
+| `GROQ_CHAT_MODEL` | Optional. Default: `openai/gpt-oss-120b`. |
+| `GEMINI_API_KEY` | Optional but recommended; used for semantic commit retrieval. |
+| `GEMINI_EMBED_MODEL` | Optional. Default: `gemini-embedding-001`. |
+
+If `GEMINI_API_KEY` is missing or the embedding call fails, commit search still works using lexical ranking. If `GROQ_API_KEY` is missing, the generation call fails.
+
+---
+
+## 11. Running locally
+
+Start the pieces the feature depends on:
+
+```bash
+# terminal 1: LLM service
+cd llms-service
+npm run dev
+
+# terminal 2: API gateway
+cd api-gateway
+npm run dev
+
+# terminal 3: client
+cd client
+npm run dev
+```
+
+Then:
+
+1. Open `http://localhost:3000/dashboard/git`.
+2. Connect GitHub and install the ByteBin GitHub App on at least one repository.
+3. Open `http://localhost:3000/dashboard/commits`.
+4. Select a repository and branch.
+5. Ask a question.
+
+You can also open the feature from a repository workspace with **Find Commit**.
+
+---
+
+## 12. Verification
+
+Useful checks after changing this feature:
+
+```bash
+cd client
+npm run typecheck
+npm run build
+npx eslint src/features/commits src/app/dashboard/commits "src/app/api/github/repos/[repoId]/commits"
+```
+
+Backend syntax checks:
+
+```bash
+cd llms-service
+node --check src/features/commit-finder/commit-finder.controller.js
+node --check src/features/commit-finder/commit-finder.middleware.js
+node --check src/features/commit-finder/commit-finder.route.js
+
+cd ../api-gateway
+node --check src/features/commit/commit.controller.js
+node --check src/features/commit/commit.route.js
+```
+
+The client production build should list:
+
+```text
+/api/github/repos/[repoId]/commits
+/api/github/repos/[repoId]/commits/query
+/dashboard/commits
+```
+
+---
+
