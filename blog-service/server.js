@@ -2,7 +2,7 @@ require('dotenv').config({ quiet: true })
 const app = require("./src/app")
 const connectDb = require("./src/lib/mongoDb")
 
-connectDb()
+connectDb().catch((e) => console.error('mongo init failed', e))
 const PORT = process.env.PORT || 8010
 
 const server = app.listen(PORT, () => {
