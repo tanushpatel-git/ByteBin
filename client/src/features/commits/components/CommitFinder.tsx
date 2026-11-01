@@ -142,3 +142,95 @@ function RecentCommitCard({ commit }: { commit: RepositoryCommit }) {
     </a>
   );
 }
+
+export function CommitFinder() {
+  const router = useRouter();
+  const [loadingRepos, setLoadingRepos] = useState(true);
+  const [connected, setConnected] = useState(false);
+  const [repos, setRepos] = useState<RepoOption[]>([]);
+  const [repoId, setRepoId] = useState("");
+  const [branch, setBranch] = useState("");
+  const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [answer, setAnswer] = useState("");
+  const [commits, setCommits] = useState<CommitQueryCommit[]>([]);
+  const [scanned, setScanned] = useState(0);
+  const [truncated, setTruncated] = useState(false);
+  const [error, setError] = useState("");
+  const [recentCommits, setRecentCommits] = useState<RepositoryCommit[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+
+  const loadRepos = useCallback(async () => {
+    try {
+      const result = await apiFetch<{ repos: RepoOption[]; connected: boolean }>("/api/github/repos");
+      if (result.success) {
+        const list = result.repos ?? [];
+        setRepos(list);
+        setConnected(Boolean(result.connected));
+        if (list.length > 0) {
+          const requestedRepo = new URLSearchParams(window.location.search).get("repo");
+          const initial = list.find((repo) => String(repo.id) === requestedRepo) ?? list[0];
+          setRepoId((current) => current || initial.id);
+          setBranch((current) => current || initial.default_branch || "main");
+        }
+      } else {
+        setConnected(false);
+        setError(result.message || "Could not check the GitHub connection.");
+      }
+    } catch {
+      setConnected(false);
+      setError("Could not check the GitHub connection. Check that ByteBin’s server is running, then reload this page.");
+    } finally {
+      setLoadingRepos(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadRepos();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadRepos]);
+
+  useEffect(() => {
+    if (!repoId) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoadingHistory(true);
+      setHistoryError("");
+      try {
+        const result = await getRecentCommits(repoId, branch.trim() || undefined);
+        if (cancelled) return;
+        if (result.success) {
+          setRecentCommits(result.commits ?? []);
+        } else {
+          setRecentCommits([]);
+          setHistoryError(result.message || "Could not load commit history.");
+        }
+      } catch {
+        if (!cancelled) setHistoryError("Could not load commit history.");
+      } finally {
+        if (!cancelled) setLoadingHistory(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [repoId, branch, historyRefreshKey]);
+
+  const selectRepo = (id: string) => {
+    const repo = repos.find((entry) => String(entry.id) === id);
+    setRepoId(id);
+    setBranch(repo?.default_branch || "main");
+    setAnswer("");
+    setCommits([]);
+    setScanned(0);
+    setTruncated(false);
+    setError("");
+  };
+
+}
