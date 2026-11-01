@@ -130,3 +130,59 @@ function buildContext(commits) {
     .map((commit, index) => `### Commit ${index + 1}\n${commitText(commit)}`)
     .join('\n\n');
 }
+
+async function queryCommits(req, res) {
+  try {
+    const { repo, question, commits: rawCommits } = req.body || {};
+    const commits = dedupeCommits(rawCommits.map(sanitizeCommit).filter(Boolean));
+
+    if (commits.length === 0) {
+      return res.status(400).json({ success: false, message: 'no valid commits provided' });
+    }
+
+    const retrieved = await retrieveCommits(question, commits);
+    const context = buildContext(retrieved);
+
+    const instructions = `You are ByteBin's Git Commit Finder. A user connected a GitHub repository and asked where or how something was implemented. A retrieval step has selected the commit-history entries below that are most relevant to the question.
+
+Answer using ONLY the commits in the retrieved history. Never invent a commit, commit hash, date, author, file name, or link.
+
+For each relevant commit, use this Markdown structure:
+
+### Commit #<short sha> — <date>
+- **Author:** <author>
+- **Message:** <commit message first line>
+- **Files:** <files changed, or "not available">
+- **Why this matches:** <one or two sentences explaining how it relates to the question>
+- **Link:** <commit url>
+
+Rules:
+- Put the most relevant commit first.
+- Use the short SHA exactly as given.
+- Keep the commit number in the heading as #<short sha>.
+- If several commits form the implementation together, list all of them.
+- If none of the retrieved commits are relevant, say so plainly and suggest a more specific search phrase.
+- Do not include a summary of every commit; only the relevant ones.
+- Respond in clean Markdown.
+
+Repository: ${repo}`;
+
+    const userMessage = `Question: ${question}\n\nRetrieved commit history:\n${context}`;
+    const answer = await chat([
+      { role: 'system', content: instructions },
+      { role: 'user', content: userMessage },
+    ]);
+
+    res.json({
+      success: true,
+      answer,
+      commits: retrieved,
+      scanned: commits.length,
+    });
+  } catch (err) {
+    console.error('queryCommits error', err);
+    res.status(500).json({ success: false, message: 'commit query failed', error: err.message });
+  }
+}
+
+module.exports = { queryCommits };
