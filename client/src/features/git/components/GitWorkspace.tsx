@@ -7,6 +7,7 @@ import {
   Database,
   FileCode2,
   GitBranch,
+  GitCommitHorizontal,
   LoaderCircle,
   MessageSquare,
   Sparkles,
@@ -252,6 +253,10 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
           <button className={styles.actionBtn} onClick={indexRepo} disabled={indexing}>
             {indexing ? <LoaderCircle size={14} className="animate-spin" /> : <Database size={14} />}
             {indexing ? "Indexing..." : indexed ? "Re-index" : "Index for AI"}
+          </button>
+          <button className={styles.actionBtn} onClick={() => router.push(`/dashboard/commits?repo=${encodeURIComponent(repoId)}`)}>
+            <GitCommitHorizontal size={14} />
+            Find Commit
           </button>
           <button className={styles.actionBtn} onClick={() => router.push(`/dashboard/git/${repoId}/idea`)}>
             <MessageSquare size={14} />
