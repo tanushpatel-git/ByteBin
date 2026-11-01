@@ -79,19 +79,31 @@ export async function POST(req: NextRequest) {
 
     const answer = typeof payload?.answer === "string" ? payload.answer : "";
 
-    // History ON: the full thread goes to Kafka and the request returns on the broker's ack — the
-    // Postgres write happens in `chat-worker`, off this request's critical path. History OFF:
-    // nothing is produced, so nothing is stored anywhere (the toggle already deleted what was
-    // there). `persisted` is what the panel reports, so a stopped broker shows as "not saved".
     let persisted = false;
 
     if (persist) {
-      const thread = sanitizeHistory([
-        ...history,
-        { role: "user", content: question.slice(0, MAX_MESSAGE_CHARS) },
-        { role: "assistant", content: answer.slice(0, MAX_MESSAGE_CHARS) },
-      ]);
-      persisted = await publishChatHistorySave({ userId: user.id, projectId, messages: thread });
+      try {
+        const validSources = Array.isArray(payload?.sources)
+          ? payload.sources.filter((source): source is ConversationSource => {
+              if (!source || typeof source !== "object") return false;
+              const value = source as Record<string, unknown>;
+              return typeof value.file_path === "string" && typeof value.score === "number" && Number.isFinite(value.score);
+            }).slice(0, 100)
+          : [];
+        persisted = await appendConversationTurn(
+          user.id,
+          projectId,
+          body!.conversationId!,
+          body!.turnId!,
+          question.slice(0, MAX_MESSAGE_CHARS),
+          answer.slice(0, MAX_MESSAGE_CHARS),
+          validSources,
+        );
+      } catch (error) {
+        // The answer remains useful if persistence is temporarily unavailable; the client reports
+        // the save failure and keeps its transcript in session memory for an explicit Save retry.
+        console.error("Could not persist saved AI conversation turn", error);
+      }
     }
 
     return NextResponse.json({ success: true, answer: payload?.answer, sources: payload?.sources, persisted });
