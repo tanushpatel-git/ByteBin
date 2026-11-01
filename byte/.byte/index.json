@@ -1,7 +1,7 @@
 {
   "files": [
     ".gitignore",
-    "bin/cli.js",
+    "bin\\cli.js",
     "package-lock.json",
     "package.json"
   ]
