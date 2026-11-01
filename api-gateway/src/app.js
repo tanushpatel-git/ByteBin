@@ -5,6 +5,7 @@ const swaggerSpec = require('./lib/swagger')
 const codePush = require('./features/code-push/code-push.route')
 const codeUpdate = require('./features/code-update/code-update.route')
 const ragRoutes = require('./features/rag/rag.route')
+const commitRoutes = require('./features/commit/commit.route')
 const repoRoutes = require('./features/repo/repo.routes')
 const blogRoutes = require("./features/blog/blog.routes");
 const commentRoutes = require("./features/comments/comment.routes");
@@ -34,6 +35,7 @@ app.use(express.urlencoded({ extended: true, limit: JSON_BODY_LIMIT }))
 app.use('/api/push', codePush);
 app.use('/api/update', codeUpdate);
 app.use('/api/rag', ragRoutes);
+app.use('/api/commit', commitRoutes);
 app.use('/api/repo', repoRoutes);
 app.use("/api/blogs", blogRoutes);
 app.use("/api/comments", commentRoutes);
