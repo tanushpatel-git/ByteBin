@@ -15,7 +15,11 @@ type QueryBody = {
   question?: string;
   /** Prior turns of the conversation, so the model answers with context instead of from scratch. */
   history?: unknown;
-  /** When false the answer is still produced, but nothing is written to (or kept in) the store. */
+  /** Permanent conversation identity. Omitted for session-only conversations. */
+  conversationId?: string;
+  /** Idempotency key for this completed user/assistant exchange. */
+  turnId?: string;
+  /** False for temporary conversations; true for saved or auto-saved conversations. */
   persist?: boolean;
 };
 
