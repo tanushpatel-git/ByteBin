@@ -261,4 +261,195 @@ export function CommitFinder() {
     setHistoryRefreshKey((current) => current + 1);
   };
 
+  return (
+    <div className={styles.container}>
+      <div className={styles.header}>
+        <div>
+          <h1 className={styles.title}>Git Commit Finding</h1>
+          <p className={styles.subtitle}>Ask where something was implemented and let AI trace it to the commits that did it</p>
+        </div>
+        <button type="button" className={styles.secondary} onClick={() => router.push("/dashboard/git")}>
+          <GitBranch size={14} />
+          Git Control
+        </button>
+      </div>
+
+      {loadingRepos ? (
+        <div className="flex items-center justify-center py-16">
+          <LoaderCircle className="animate-spin text-[#55584f]" size={24} />
+        </div>
+      ) : !connected ? (
+        <div className={styles.card}>
+          <div className="py-8 text-center">
+            <GitCommitHorizontal size={42} className="mx-auto mb-4 text-[#8a8c83]" />
+            <h2 className="mb-2 text-lg font-medium text-[#252721]">Connect GitHub first</h2>
+            <p className="mx-auto mb-6 max-w-md text-sm text-[#666960]">
+              Connect a GitHub repository in Git Control, then come back here to ask which commit implemented a feature.
+            </p>
+            <button type="button" className={styles.primary} onClick={() => router.push("/dashboard/git")}>
+              <GitBranch size={16} />
+              Go to Git Control
+            </button>
+          </div>
+        </div>
+      ) : repos.length === 0 ? (
+        <div className={styles.card}>
+          <div className="py-8 text-center">
+            <GitCommitHorizontal size={42} className="mx-auto mb-4 text-[#8a8c83]" />
+            <h2 className="mb-2 text-lg font-medium text-[#252721]">No repositories available</h2>
+            <p className="mx-auto mb-6 max-w-md text-sm text-[#666960]">
+              Install the ByteBin GitHub App on at least one repository, then reload this page.
+            </p>
+            <button type="button" className={styles.primary} onClick={() => router.push("/dashboard/git")}>
+              <GitBranch size={16} />
+              Manage repositories
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="space-y-4">
+            <section className={styles.card}>
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
+                <div>
+                  <label htmlFor="commit-repo" className={styles.label}>Repository</label>
+                  <select
+                    id="commit-repo"
+                    className={styles.select}
+                    value={repoId}
+                    onChange={(event) => selectRepo(event.target.value)}
+                  >
+                    {repos.map((repo) => (
+                      <option key={repo.id} value={repo.id}>{repo.full_name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="commit-branch" className={styles.label}>Branch</label>
+                  <input
+                    id="commit-branch"
+                    className={styles.input}
+                    value={branch}
+                    onChange={(event) => setBranch(event.target.value)}
+                    placeholder="main"
+                    spellCheck={false}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <label htmlFor="commit-question" className={styles.label}>What are you looking for?</label>
+                <textarea
+                  id="commit-question"
+                  rows={3}
+                  className={styles.textarea}
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
+                  placeholder="e.g. Where did I implement the login flow?"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.shiftKey) {
+                      event.preventDefault();
+                      submit();
+                    }
+                  }}
+                />
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {EXAMPLES.map((example) => (
+                  <button key={example} type="button" className={styles.example} onClick={() => setQuestion(example)}>
+                    {example}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[11px] text-[#77796f]">
+                  ByteBin reads the branch&apos;s commit history from GitHub, retrieves the relevant commits, and asks Groq to explain them.
+                </p>
+                <button type="button" className={styles.primary} onClick={submit} disabled={asking || !question.trim()}>
+                  {asking ? <LoaderCircle size={16} className="animate-spin" /> : <Search size={16} />}
+                  {asking ? "Searching commits…" : "Find Commit"}
+                </button>
+              </div>
+            </section>
+
+            {asking && (
+              <section className={`${styles.card} flex items-center gap-3`}>
+                <LoaderCircle className="animate-spin text-[#55584f]" size={20} />
+                <div>
+                  <p className="text-sm font-medium text-[#252721]">Fetching commit history from GitHub…</p>
+                  <p className="mt-0.5 text-[11px] text-[#77796f]">Then retrieving the best matches and asking Groq to identify the commit.</p>
+                </div>
+              </section>
+            )}
+
+            {error && (
+              <section className="flex items-start gap-3 rounded-xl border border-[#d8b8aa] bg-[#fff8f4] p-4 text-sm text-[#7a3e2c]">
+                <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                <p>{error}</p>
+              </section>
+            )}
+
+            {!asking && answer && (
+              <section className={styles.card} aria-live="polite">
+                <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-[#e4e3d8] pb-3">
+                  <Sparkles size={16} className="text-[#4d5440]" />
+                  <h2 className="text-sm font-semibold text-[#252721]">Commit answer</h2>
+                  <span className="ml-auto text-[10px] text-[#77796f]">
+                    Searched {scanned} commit{scanned === 1 ? "" : "s"}{truncated ? " (latest window)" : ""} on {branch.trim() || "default branch"}
+                  </span>
+                </div>
+                <AnswerText text={answer} />
+              </section>
+            )}
+
+            {!asking && commits.length > 0 && (
+              <section>
+                <div className="mb-2 flex items-center gap-2">
+                  <History size={14} className="text-[#77796f]" />
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wide text-[#77796f]">Commits used for the answer</h2>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {commits.map((commit) => <CommitCard key={commit.sha} commit={commit} />)}
+                </div>
+              </section>
+            )}
+          </div>
+
+          <aside className="min-h-0 xl:sticky xl:top-[78px] xl:self-start">
+            <section className={`${styles.card} flex max-h-[420px] flex-col overflow-hidden !p-0 xl:max-h-[calc(100dvh-110px)]`}>
+              <div className="flex shrink-0 items-center justify-between border-b border-[#e4e3d8] px-5 pb-3 pt-5">
+                <div className="flex items-center gap-2">
+                  <History size={15} className="text-[#77796f]" />
+                  <h2 className="text-sm font-semibold text-[#252721]">Recent commits</h2>
+                </div>
+                <button type="button" className="text-[#8a8c83] hover:text-[#252721]" onClick={retryHistory} aria-label="Refresh commit history">
+                  <RefreshCw size={14} />
+                </button>
+              </div>
+              {loadingHistory ? (
+                <div className="flex flex-1 items-center justify-center py-8">
+                  <LoaderCircle className="animate-spin text-[#77796f]" size={18} />
+                </div>
+              ) : historyError ? (
+                <p className="px-5 py-4 text-[11px] text-[#7a3e2c]">{historyError}</p>
+              ) : recentCommits.length === 0 ? (
+                <p className="px-5 py-4 text-[11px] text-[#77796f]">No commits found on this branch.</p>
+              ) : (
+                <div
+                  className="git-workspace-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-5 pb-5 pt-3"
+                  data-lenis-prevent
+                  tabIndex={0}
+                  aria-label="Recent commits"
+                >
+                  {recentCommits.map((commit) => <RecentCommitCard key={commit.sha} commit={commit} />)}
+                </div>
+              )}
+            </section>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
 }
