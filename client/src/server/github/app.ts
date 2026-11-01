@@ -300,3 +300,37 @@ export async function listRepositoryCommits(
 
   return { repo, branch, commits, truncated };
 }
+
+/**
+ * The commits list endpoint does not include changed files. Files make a "where was this
+ * implemented" answer much more useful, so a bounded set of likely commits is enriched with a
+ * detail request each. Failures are treated as "files unavailable" rather than failing the search.
+ */
+export async function loadCommitFiles(
+  userId: string,
+  repoKey: string,
+  shas: string[],
+): Promise<Record<string, string[]>> {
+  const repo = await getAuthorizedRepo(userId, repoKey);
+  if (!repo) return {};
+
+  const token = await installationToken(repo.github_installation_id);
+  const filesBySha: Record<string, string[]> = {};
+  const unique = [...new Set(shas)].slice(0, 20);
+
+  for (let i = 0; i < unique.length; i += 5) {
+    await Promise.all(unique.slice(i, i + 5).map(async (sha) => {
+      try {
+        const detail = await github<GitHubCommitDetail>(
+          `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/commits/${encodeURIComponent(sha)}`,
+          token,
+        );
+        filesBySha[sha] = (detail.files || []).map((file) => file.filename).slice(0, 40);
+      } catch {
+        filesBySha[sha] = [];
+      }
+    }));
+  }
+
+  return filesBySha;
+}
