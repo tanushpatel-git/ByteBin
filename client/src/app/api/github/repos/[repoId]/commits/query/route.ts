@@ -52,3 +52,46 @@ function pickCommitsToEnrich(question: string, commits: RepositoryCommit[]) {
 
   return [...new Set(picks.map((commit) => commit.sha))].slice(0, MAX_FILES_TO_ENRICH);
 }
+
+export async function POST(req: NextRequest, { params }: { params: Promise<{ repoId: string }> }) {
+  try {
+    const user = await resolveAccessTokenUser(req);
+    if (!user) return unauthorized();
+    const token = readBearerToken(req);
+    if (!token) return unauthorized();
+
+    const { repoId } = await params;
+    const body = (await req.json().catch(() => null)) as QueryBody | null;
+    const question = body?.question?.trim();
+    if (!question) return NextResponse.json({ success: false, message: "question required" }, { status: 400 });
+    if (question.length > MAX_QUESTION_CHARS) {
+      return NextResponse.json({ success: false, message: "Question is too long" }, { status: 400 });
+    }
+
+    const requestedPages = typeof body?.maxPages === "number" && Number.isFinite(body.maxPages) ? Math.trunc(body.maxPages) : 3;
+    const maxPages = Math.min(Math.max(requestedPages, 1), Math.ceil(MAX_COMMITS_SCANNED / 100));
+
+    const history = await listRepositoryCommits(user.id, repoId, {
+      branch: body?.branch?.trim() || undefined,
+      perPage: 100,
+      maxPages,
+    });
+    if (!history) return NextResponse.json({ success: false, message: "Repository not found" }, { status: 404 });
+
+    const commits = history.commits.slice(0, MAX_COMMITS_SCANNED);
+    if (commits.length === 0) {
+      return NextResponse.json({
+        success: true,
+        answer: "No commits were found on this branch, so there is no commit history to search.",
+        repo: history.repo,
+        branch: history.branch,
+        commits: [],
+        scanned: 0,
+        truncated: false,
+      });
+    }
+
+  } catch (error) {
+    return serverError(error);
+  }
+}
