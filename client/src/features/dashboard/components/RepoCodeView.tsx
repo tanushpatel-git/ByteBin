@@ -609,123 +609,257 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
     }
   }, [chatOpen, indexRepo]);
 
-  // Reopening the panel restores the saved conversation (when history is on), so the thread picks
-  // up where it left off instead of starting blank. With history off nothing is fetched — the panel
-  // simply starts empty and stays local, so there is nothing to hydrate.
+  // Saved conversation summaries are fetched whenever the panel opens. Unsaved transcripts never
+  // leave component memory and are therefore absent after a refresh or route change.
   useEffect(() => {
-    if (!chatOpen || historyHydrated || !saveHistory) return;
+    if (!chatOpen) return;
 
     let cancelled = false;
-
+    setLoadingConversations(true);
     void (async () => {
-      let stored: ChatMessage[] = [];
-
       try {
-        const data = await apiFetch<{ messages: ChatMessage[] }>(`/api/rag/history?projectId=${encodeURIComponent(projectId)}`);
-        if (!cancelled && data.success && data.messages.length > 0) stored = data.messages;
-      } catch {
-        // Unreachable in practice (apiFetch answers with a failure object), kept so a thrown fetch
-        // still falls through to the browser copy instead of skipping the restore entirely.
-      }
-
-      if (cancelled) return;
-
-      if (stored.length > 0) {
-        setMessages((current) => (current.length > 0 ? current : stored));
-        setHistoryRestored("server");
-      } else {
-        // Server copy missing (or the store is unreachable): the browser mirror still has the thread.
-        // Applied before `historyHydrated` flips, so the mirror-write effect below can never wipe it.
-        const local = readLocalThread(projectId);
-        if (local.length > 0) {
-          setMessages((current) => (current.length > 0 ? current : local));
-          setHistoryRestored("local");
+        const data = await apiFetch<{ conversations: SavedConversationSummary[] }>(`/api/rag/conversations?projectId=${encodeURIComponent(projectId)}`);
+        if (cancelled) return;
+        if (!data.success) {
+          setStatus(data.message);
+          return;
         }
-      }
 
-      setHistoryHydrated(true);
+        setConversations((current) => {
+          const existing = new Map(current.filter((conversation) => conversation.saved).map((conversation) => [conversation.id, conversation]));
+          const saved = data.conversations.map((summary) => {
+            const local = existing.get(summary.id);
+            return {
+              id: summary.id,
+              title: summary.title,
+              messages: local?.messages ?? [],
+              saved: true,
+              autoSave: false,
+              loaded: local?.loaded ?? false,
+              createdAt: summary.created_at,
+              updatedAt: summary.updated_at,
+            } satisfies ChatConversation;
+          });
+          const unsaved = current.filter((conversation) => !conversation.saved);
+          return [...saved, ...unsaved];
+        });
+      } catch {
+        if (!cancelled) setStatus("Could not load saved conversations.");
+      } finally {
+        if (!cancelled) setLoadingConversations(false);
+      }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [chatOpen, historyHydrated, projectId, saveHistory]);
-
-  // Mirror every change of the thread into the browser, so reopening the chat restores it even when
-  // the server store is down. Runs only after hydration, so it can never wipe a copy before reading it.
-  useEffect(() => {
-    if (!historyHydrated || !saveHistory) return;
-    writeLocalThread(projectId, messages);
-  }, [historyHydrated, messages, projectId, saveHistory]);
+  }, [chatOpen, projectId]);
 
   // Keep the newest turn in view, the way a terminal auto-scrolls as output arrives.
   useEffect(() => {
     const el = chatScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, asking, historyPending]);
+  }, [messages, asking]);
 
-  /** Flips the store-history choice. Turning it off also drops what was already stored. */
+  /** Applies only to conversations started after the preference changes. */
   function toggleSaveHistory() {
     const next = !saveHistory;
     writeHistoryPref(next);
+    toast.show(next ? "New conversations will auto-save." : "New conversations will stay temporary until you save them.", "success");
+  }
 
-    if (next) {
-      setHistoryHydrated(false);
-      toast.show("AI history on — conversations are kept for 7 days.", "success");
+  function startNewConversation() {
+    const now = new Date().toISOString();
+    const conversation: ChatConversation = {
+      id: newConversationId(),
+      title: "New conversation",
+      messages: [],
+      saved: false,
+      autoSave: saveHistory,
+      loaded: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    setConversations((current) => [...current, conversation]);
+    setActiveConversationId(conversation.id);
+    setQuestion("");
+    setStatus("");
+  }
+
+  async function openConversation(conversationId: string) {
+    const conversation = conversations.find((item) => item.id === conversationId);
+    if (!conversation) return;
+    if (!conversation.saved || conversation.loaded) {
+      setActiveConversationId(conversationId);
+      setStatus("");
       return;
     }
 
-    void apiFetch(`/api/rag/history?projectId=${encodeURIComponent(projectId)}`, { method: "DELETE" });
-    writeLocalThread(projectId, []);
-    setHistoryRestored(null);
-    toast.show("AI history off — stored conversations for this repo were forgotten.", "success");
+    setLoadingConversationId(conversationId);
+    const data = await apiFetch<{ conversation: { messages: ChatMessage[]; title: string; created_at: string; updated_at: string } }>(
+      `/api/rag/conversations/${encodeURIComponent(conversationId)}?projectId=${encodeURIComponent(projectId)}`,
+    );
+    setLoadingConversationId(null);
+    if (!data.success) {
+      toast.show(data.message || "Could not open conversation.", "error");
+      return;
+    }
+    updateConversation(conversationId, (current) => ({
+      ...current,
+      title: data.conversation.title,
+      messages: data.conversation.messages,
+      createdAt: data.conversation.created_at,
+      updatedAt: data.conversation.updated_at,
+      loaded: true,
+    }));
+    setActiveConversationId(conversationId);
+    setStatus("");
   }
 
-  /** Wipes the visible thread and, with it, anything stored for this repo. */
-  async function clearChat() {
-    setMessages([]);
-    writeLocalThread(projectId, []);
-    setHistoryRestored(null);
-    setHistoryHydrated(true);
-    const result = await apiFetch(`/api/rag/history?projectId=${encodeURIComponent(projectId)}`, { method: "DELETE" });
-    setStatus("");
-    if (result.success) {
-      toast.show(saveHistory ? "Chat cleared — the saved conversation was dropped too." : "Chat cleared.", "success");
-    } else {
-      toast.show(result.message || "Could not clear chat.", "error");
+  async function saveConversation(conversationId: string) {
+    const conversation = conversations.find((item) => item.id === conversationId);
+    if (!conversation || conversation.saved) return;
+    const data = await apiFetch<{ conversation: SavedConversationSummary }>("/api/rag/conversations", {
+      method: "POST",
+      body: JSON.stringify({
+        projectId,
+        conversationId,
+        title: titleFromTranscript(conversation.messages),
+        messages: conversation.messages,
+      }),
+    });
+    if (!data.success) {
+      toast.show(data.message || "Could not save conversation.", "error");
+      return;
     }
+    updateConversation(conversationId, (current) => ({
+      ...current,
+      title: data.conversation.title,
+      saved: true,
+      autoSave: false,
+      updatedAt: data.conversation.updated_at,
+    }));
+    toast.show("Conversation saved.", "success");
+  }
+
+  async function unsaveConversation(conversationId: string) {
+    const data = await apiFetch(`/api/rag/conversations/${encodeURIComponent(conversationId)}/unsave?projectId=${encodeURIComponent(projectId)}`, {
+      method: "POST",
+    });
+    if (!data.success) {
+      toast.show(data.message || "Could not unsave conversation.", "error");
+      return;
+    }
+    updateConversation(conversationId, (current) => ({ ...current, saved: false, autoSave: false, updatedAt: new Date().toISOString() }));
+    toast.show("Conversation unsaved. It stays available until this temporary session ends.", "success");
+  }
+
+  async function deleteConversation(conversationId: string) {
+    const conversation = conversations.find((item) => item.id === conversationId);
+    if (!conversation || !window.confirm(`Permanently delete “${conversation.title}”? This cannot be undone.`)) return;
+    const data = await apiFetch(`/api/rag/conversations/${encodeURIComponent(conversationId)}?projectId=${encodeURIComponent(projectId)}`, {
+      method: "DELETE",
+    });
+    if (!data.success) {
+      toast.show(data.message || "Could not delete conversation.", "error");
+      return;
+    }
+    setConversations((current) => current.filter((item) => item.id !== conversationId));
+    if (activeConversationId === conversationId) setActiveConversationId(null);
+    toast.show("Conversation permanently deleted.", "success");
+  }
+
+  async function renameConversation(conversationId: string) {
+    const conversation = conversations.find((item) => item.id === conversationId);
+    if (!conversation?.saved) return;
+    const title = window.prompt("Conversation title", conversation.title)?.trim();
+    if (!title || title === conversation.title) return;
+    if (title.length > 80) {
+      toast.show("Title must be 80 characters or fewer.", "error");
+      return;
+    }
+    const data = await apiFetch(`/api/rag/conversations/${encodeURIComponent(conversationId)}?projectId=${encodeURIComponent(projectId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    });
+    if (!data.success) {
+      toast.show(data.message || "Could not rename conversation.", "error");
+      return;
+    }
+    updateConversation(conversationId, (current) => ({ ...current, title, updatedAt: new Date().toISOString() }));
+  }
+
+  function closeChat() {
+    setChatOpen(false);
+    setConversations((current) => current.filter((conversation) => conversation.saved));
+    if (activeConversation && !activeConversation.saved) setActiveConversationId(null);
+    setQuestion("");
   }
 
   async function ask() {
     const text = question.trim();
     if (!text || asking) return;
 
-    const prior = messages.map(({ role, content: body }) => ({ role, content: body }));
+    let conversation = activeConversation;
+    if (!conversation) {
+      const now = new Date().toISOString();
+      conversation = {
+        id: newConversationId(),
+        title: "New conversation",
+        messages: [],
+        saved: false,
+        autoSave: saveHistory,
+        loaded: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setConversations((current) => [...current, conversation!]);
+      setActiveConversationId(conversation.id);
+    }
+
+    const target = conversation;
+    const prior = target.messages.map(({ role, content: body }) => ({ role, content: body }));
 
     setQuestion("");
     setAsking(true);
-    setMessages((prev) => [...prev, { role: "user", content: text }]);
+    updateConversation(target.id, (current) => ({
+      ...current,
+      messages: [...current.messages, { role: "user", content: text }],
+      title: current.title === "New conversation" ? titleFromTranscript([...current.messages, { role: "user", content: text }]) : current.title,
+      updatedAt: new Date().toISOString(),
+    }));
+    const shouldPersist = target.saved || target.autoSave;
 
     try {
       const data = await apiFetch<{ answer?: string; sources?: Source[]; message?: string; persisted?: boolean }>("/api/rag/query", {
         method: "POST",
-        body: JSON.stringify({ projectId, question: text, history: prior, persist: saveHistory }),
+        body: JSON.stringify({
+          projectId,
+          question: text,
+          history: prior,
+          conversationId: target.id,
+          turnId: newConversationId(),
+          persist: shouldPersist,
+        }),
       });
 
       if (data.success) {
-        setMessages((prev) => [...prev, { role: "assistant", content: data.answer || "", sources: data.sources }]);
-        // The server reports whether it really stored this turn; say so instead of implying a
-        // 7-day history that the store could not accept (it clears once a later turn does land).
-        setStatus((current) => {
-          if (!saveHistory) return current;
-          if (data.persisted === false) return "History not saved on the server — this thread is kept in this browser only.";
-          return current.startsWith("History not saved on the server") ? "" : current;
-        });
+        const nextMessages = [...target.messages, { role: "user" as const, content: text }, { role: "assistant" as const, content: data.answer || "", sources: data.sources }];
+        updateConversation(target.id, (current) => ({
+          ...current,
+          messages: [...current.messages, { role: "assistant", content: data.answer || "", sources: data.sources }],
+          title: current.title === "New conversation" ? titleFromTranscript(nextMessages) : current.title,
+          saved: shouldPersist && data.persisted === true ? true : data.persisted === false && shouldPersist ? false : current.saved,
+          autoSave: data.persisted === false && shouldPersist ? false : current.autoSave,
+          updatedAt: new Date().toISOString(),
+        }));
+        if (shouldPersist && data.persisted === false) setStatus("This exchange could not be saved. The transcript is still in this session; use Save to retry.");
+        else if (data.persisted) setStatus("");
       } else {
-        setMessages((prev) => [...prev, { role: "assistant", content: data.message || "Query failed" }]);
+        updateConversation(target.id, (current) => ({ ...current, messages: [...current.messages, { role: "assistant", content: data.message || "Query failed" }] }));
       }
     } catch {
-      setMessages((prev) => [...prev, { role: "assistant", content: "Query failed" }]);
+      updateConversation(target.id, (current) => ({ ...current, messages: [...current.messages, { role: "assistant", content: "Query failed" }] }));
     } finally {
       setAsking(false);
     }
