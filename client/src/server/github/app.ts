@@ -233,6 +233,24 @@ export type RepositoryCommit = {
   files: string[];
 };
 
+/** Git commit messages can be long; the model only needs the first paragraph plus any trailers. */
+const MAX_COMMIT_MESSAGE_CHARS = 2000;
+
+function normalizeCommit(commit: GitHubCommitListItem): RepositoryCommit {
+  const message = (commit.commit.message || "").slice(0, MAX_COMMIT_MESSAGE_CHARS);
+  return {
+    sha: commit.sha,
+    shortSha: commit.sha.slice(0, 7),
+    message,
+    headline: message.split("\n")[0]?.trim() || "(no message)",
+    authorName: commit.commit.author?.name || commit.author?.login || "Unknown",
+    authorLogin: commit.author?.login ?? null,
+    date: commit.commit.author?.date || "",
+    url: commit.html_url,
+    files: [],
+  };
+}
+
 export type AuthorizedRepoRow = {
   id: string;
   installation_id: string;
@@ -248,3 +266,37 @@ export type AuthorizedRepoRow = {
   html_url: string;
   clone_url: string;
 };
+
+/**
+ * Reads a repository's commit history through the GitHub App installation. The history is the
+ * corpus the commit finder searches; it is fetched separately for each question because the user
+ * may ask about a branch other than the default one.
+ */
+export async function listRepositoryCommits(
+  userId: string,
+  repoKey: string,
+  options: { branch?: string; perPage?: number; maxPages?: number } = {},
+): Promise<{ repo: AuthorizedRepoRow; branch: string; commits: RepositoryCommit[]; truncated: boolean } | null> {
+  const repo = (await getAuthorizedRepo(userId, repoKey)) as AuthorizedRepoRow | null;
+  if (!repo) return null;
+
+  const token = await installationToken(repo.github_installation_id);
+  const branch = options.branch || repo.default_branch;
+  const perPage = Math.min(Math.max(options.perPage ?? 100, 1), 100);
+  const maxPages = Math.min(Math.max(options.maxPages ?? 3, 1), 10);
+  const commits: RepositoryCommit[] = [];
+  let truncated = false;
+
+  for (let page = 1; page <= maxPages; page++) {
+    const batch = await github<GitHubCommitListItem[]>(
+      `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/commits?sha=${encodeURIComponent(branch)}&per_page=${perPage}&page=${page}`,
+      token,
+    );
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    commits.push(...batch.map(normalizeCommit));
+    if (batch.length < perPage) break;
+    if (page === maxPages) truncated = true;
+  }
+
+  return { repo, branch, commits, truncated };
+}
