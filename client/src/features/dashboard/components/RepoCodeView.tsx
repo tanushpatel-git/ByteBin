@@ -422,9 +422,14 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
 
   const saveHistory = useSyncExternalStore(subscribeHistoryPref, historyPrefSnapshot, historyPrefServerSnapshot);
 
-  // True only while the saved conversation is still being fetched — derived, so no render round trip.
-  // A thread already on screen never gets replaced by the placeholder mid-restore.
-  const historyPending = chatOpen && saveHistory && !historyHydrated && messages.length === 0;
+  const activeConversation = conversations.find((conversation) => conversation.id === activeConversationId) ?? null;
+  const messages = activeConversation?.messages ?? [];
+  const savedConversations = conversations.filter((conversation) => conversation.saved).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const unsavedConversations = conversations.filter((conversation) => !conversation.saved).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+  function updateConversation(conversationId: string, update: (conversation: ChatConversation) => ChatConversation) {
+    setConversations((current) => current.map((conversation) => (conversation.id === conversationId ? update(conversation) : conversation)));
+  }
 
   useEffect(() => {
     if (authReady && !user) {
