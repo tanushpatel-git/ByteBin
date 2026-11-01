@@ -84,3 +84,49 @@ function dedupeCommits(commits) {
   }
   return result;
 }
+
+/**
+ * Retrieval step. GitHub owns the commit history; this narrows it to the commits most likely to
+ * answer the question before the generation step. Lexical scoring picks a candidate pool cheaply,
+ * embeddings then re-rank that pool semantically. If embeddings are unavailable (missing key or a
+ * provider error) the lexical ordering is still a useful answer rather than a failed request.
+ */
+async function retrieveCommits(question, commits) {
+  const tokens = tokenize(question);
+  const lexical = commits
+    .map((commit) => ({ commit, score: lexicalScore(commit, tokens) }))
+    .sort((a, b) => b.score - a.score);
+
+  const candidates = dedupeCommits([
+    ...lexical.slice(0, MAX_EMBED_CANDIDATES).map((entry) => entry.commit),
+    ...commits.slice(0, 20),
+  ]);
+
+  try {
+    const vectors = [];
+    for (let i = 0; i < candidates.length; i += EMBEDDING_BATCH_SIZE) {
+      vectors.push(...await embedTexts(candidates.slice(i, i + EMBEDDING_BATCH_SIZE).map(commitText)));
+    }
+    if (vectors.length === candidates.length) {
+      const queryVector = await embedQuery(question);
+      return candidates
+        .map((commit, index) => ({ commit, score: cosine(queryVector, vectors[index]) }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, RETRIEVAL_LIMIT)
+        .map((entry) => entry.commit);
+    }
+  } catch (error) {
+    console.error('commit retrieval embeddings failed; using lexical ranking', error);
+  }
+
+  return dedupeCommits([
+    ...lexical.slice(0, RETRIEVAL_LIMIT).map((entry) => entry.commit),
+    ...commits.slice(0, 5),
+  ]).slice(0, RETRIEVAL_LIMIT);
+}
+
+function buildContext(commits) {
+  return commits
+    .map((commit, index) => `### Commit ${index + 1}\n${commitText(commit)}`)
+    .join('\n\n');
+}
