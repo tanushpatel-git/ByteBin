@@ -66,3 +66,37 @@ type RepoOption = {
   private: boolean;
   description: string | null;
 };
+
+function renderInline(text: string) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return <code key={index} className="rounded bg-[#efeee2] px-1 py-0.5 font-mono text-[0.92em] text-[#3b3d37]">{part.slice(1, -1)}</code>;
+    }
+    return <span key={index}>{part}</span>;
+  });
+}
+
+function AnswerText({ text }: { text: string }) {
+  return (
+    <div className="space-y-1.5 text-sm leading-6 text-[#3b3d37]">
+      {text.split("\n").map((line, index) => {
+        const trimmed = line.trim();
+        if (!trimmed) return <div key={index} className="h-2" />;
+        if (trimmed === "---") return <hr key={index} className="my-3 border-[#e4e3d8]" />;
+        if (trimmed.startsWith("### ")) return <h3 key={index} className="pt-2 text-[13px] font-semibold text-[#252721]">{renderInline(trimmed.slice(4))}</h3>;
+        if (trimmed.startsWith("## ")) return <h2 key={index} className="pt-2 text-sm font-semibold text-[#252721]">{renderInline(trimmed.slice(3))}</h2>;
+        if (trimmed.startsWith("# ")) return <h1 key={index} className="pt-2 text-base font-semibold text-[#252721]">{renderInline(trimmed.slice(2))}</h1>;
+        if (/^[-*]\s+/.test(trimmed)) {
+          return (
+            <div key={index} className="flex gap-2 pl-1">
+              <span className="mt-[9px] size-1 shrink-0 rounded-full bg-[#93a97e]" />
+              <span>{renderInline(trimmed.replace(/^[-*]\s+/, ""))}</span>
+            </div>
+          );
+        }
+        return <p key={index}>{renderInline(line)}</p>;
+      })}
+    </div>
+  );
+}
