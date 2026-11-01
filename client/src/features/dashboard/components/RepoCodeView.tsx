@@ -281,49 +281,18 @@ function clampChatWidth(width: number): number {
   return Math.min(Math.max(width, CHAT_MIN_WIDTH), max);
 }
 
-/**
- * Browser-side mirror of the conversation, one key per repo. The server store (Upstash) is the real
- * 7-day history; this copy is what lets "open the chat again" restore the thread even when that
- * store is unreachable, and it is dropped the moment history is turned off or the chat is cleared.
- */
-const localThreadKey = (projectId: string) => `bytebin.rag.thread:${projectId}`;
-const LOCAL_THREAD_LIMIT = 40;
-
-function readLocalThread(projectId: string): ChatMessage[] {
-  try {
-    const raw = window.localStorage.getItem(localThreadKey(projectId));
-    if (!raw) return [];
-
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-
-    const turns = parsed.filter((entry): entry is ChatMessage => {
-      if (!entry || typeof entry !== "object") return false;
-      const { role, content } = entry as Partial<ChatMessage>;
-      return (role === "user" || role === "assistant") && typeof content === "string" && content.trim().length > 0;
-    });
-
-    // Newest turns are the ones that carry the conversation, so those are the ones kept.
-    return turns.slice(-LOCAL_THREAD_LIMIT);
-  } catch {
-    return [];
-  }
+function newConversationId(): string {
+  return crypto.randomUUID();
 }
 
-/** Mirrors the thread (bounded, same trim the server applies) — an empty list removes the key. */
-function writeLocalThread(projectId: string, messages: ChatMessage[]): void {
-  try {
-    if (messages.length === 0) {
-      window.localStorage.removeItem(localThreadKey(projectId));
-      return;
-    }
-    const turns = messages
-      .slice(-LOCAL_THREAD_LIMIT)
-      .map((entry) => ({ ...entry, content: entry.content.slice(0, 8000) }));
-    window.localStorage.setItem(localThreadKey(projectId), JSON.stringify(turns));
-  } catch {
-    // Blocked or full storage only costs the browser copy; the in-memory thread still works.
-  }
+function titleFromTranscript(messages: ChatMessage[]): string {
+  const first = messages.find((message) => message.role === "user")?.content.trim();
+  return first ? first.split(/\r?\n/, 1)[0].trim().slice(0, 80) || "New conversation" : "New conversation";
+}
+
+function updatedTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 const editKey = (groupKey: string, path: string) => `${groupKey}\u0000${path}`;
