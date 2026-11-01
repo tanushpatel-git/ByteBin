@@ -636,3 +636,41 @@ The client production build should list:
 
 ---
 
+## 13. Limits and known behavior
+
+- **Latest window only:** the query route scans at most 300 commits per request (`3 pages × 100`). Older commits are not searched unless the page/window is increased.
+- **File enrichment is bounded:** only up to 12 likely commits get changed-file data. Commit messages and dates are still available for all scanned commits.
+- **In-memory retrieval:** commit embeddings are computed for the current request only. They are not stored in PostgreSQL and are not re-used between questions.
+- **Single-turn:** the current implementation does not keep conversation history for commit questions. Each question is independent.
+- **Answer quality depends on commit messages:** if commit messages are vague (for example, "update"), lexical and semantic matching has less signal. Changed files help when they are available.
+- **Backend dependency:** the UI cannot produce an AI answer unless the gateway and `llms-service` are running and `GROQ_API_KEY` is configured.
+- **Rate limits:** the gateway's `push` scope limits requests; GitHub App installation tokens are subject to GitHub's API rate limits.
+
+---
+
+## 14. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| "Connect GitHub first" | No GitHub App installation for the user. | Connect GitHub from `/dashboard/git` and install the app on a repo. |
+| "No repositories available" | Installation exists but no repositories are exposed. | Update the installation's repository access in GitHub. |
+| "Repository not found" | The `github_repos` row is stale or belongs to another user. | Reconnect GitHub and reload. |
+| "Could not reach the commit finder service" | Gateway or `llms-service` is down, or `BACKEND_URL` is wrong. | Start both services and check `BACKEND_URL` / `LLMS_SERVICE_URL`. |
+| "commit query failed" | Missing `GROQ_API_KEY`, Groq error, or embedding failure plus no fallback. | Check `llms-service` logs and environment variables. |
+| Commit list does not scroll | Lenis is capturing wheel events. | Keep `data-lenis-prevent` on the recent-commits scroll container. |
+| Scrollbar is not visible | The site hides scrollbars globally. | Keep the `git-workspace-scroll` class on the internal scroll container. |
+| No relevant commits found | The feature is outside the latest 300 commits, or commit messages are vague. | Increase `maxPages` (up to 3) or improve commit messages. |
+
+---
+
+## 15. Summary
+
+The Git Commit Finding feature adds a dashboard section that:
+
+- uses the existing GitHub App connection and authorization helpers
+- fetches real commit history from GitHub on the server
+- enriches likely commits with changed files
+- forwards the history to a gateway-protected LangChain/Groq endpoint
+- retrieves relevant commits with lexical and optional embedding ranking
+- returns a readable commit-level answer
+- keeps the recent-commits panel independently scrollable so the page does not grow with commit count
