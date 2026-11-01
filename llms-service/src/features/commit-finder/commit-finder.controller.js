@@ -52,3 +52,35 @@ function lexicalScore(commit, tokens) {
   }
   return score;
 }
+
+function commitText(commit) {
+  return [
+    `Commit #${commit.shortSha}`,
+    `Date: ${commit.date || 'unknown'}`,
+    `Author: ${commit.author}`,
+    `Message: ${commit.message || '(no message)'}`,
+    `Files changed: ${commit.files.length > 0 ? commit.files.join(', ') : 'not provided'}`,
+    `Link: ${commit.url || 'not provided'}`,
+  ].join('\n');
+}
+
+function cosine(a, b) {
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
+}
+
+function dedupeCommits(commits) {
+  const seen = new Set();
+  const result = [];
+  for (const commit of commits) {
+    if (seen.has(commit.sha)) continue;
+    seen.add(commit.sha);
+    result.push(commit);
+  }
+  return result;
+}
