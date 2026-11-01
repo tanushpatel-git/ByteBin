@@ -100,3 +100,31 @@ function AnswerText({ text }: { text: string }) {
     </div>
   );
 }
+
+function CommitCard({ commit }: { commit: CommitQueryCommit }) {
+  const sha = shortSha(commit);
+  const files = Array.isArray(commit.files) ? commit.files : [];
+
+  return (
+    <a href={commit.url} target="_blank" rel="noreferrer" className={styles.commitCard}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className={styles.commitSha}>#{sha}</span>
+        <span className={styles.commitMeta}><CalendarDays size={11} />{formatDate(commit.date)}</span>
+        <span className={styles.commitMeta}><User size={11} />{commit.author || "Unknown"}</span>
+        <ExternalLink size={11} className="ml-auto text-[#8a8c83]" />
+      </div>
+      <p className={styles.commitMessage}>{headline(commit)}</p>
+      {files.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {files.slice(0, 5).map((file) => (
+            <span key={file} className="inline-flex items-center gap-1 rounded border border-[#e4e3d8] bg-[#fbfaf3] px-1.5 py-0.5 font-mono text-[9px] text-[#666960]">
+              <FileCode2 size={9} />
+              {file}
+            </span>
+          ))}
+          {files.length > 5 && <span className="text-[9px] text-[#8a8c83]">+{files.length - 5} more</span>}
+        </div>
+      )}
+    </a>
+  );
+}
