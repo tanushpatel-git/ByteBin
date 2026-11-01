@@ -5,6 +5,7 @@ const swaggerSpec = require('./lib/swagger')
 const codePush = require('./features/code-push/code-push.route')
 const codeUpdate = require('./features/code-update/code-update.route')
 const rag = require('./features/rag/rag.route')
+const commitFinder = require('./features/commit-finder/commit-finder.route')
 // A code push replaces a repo's whole file set, which is far larger than Express's 100kb default.
 const JSON_BODY_LIMIT = process.env.JSON_BODY_LIMIT || '10mb'
 const app = express()
@@ -25,6 +26,7 @@ app.use(express.urlencoded({ extended: true, limit: JSON_BODY_LIMIT }))
 app.use('/api/push', codePush);
 app.use('/api/update', codeUpdate);
 app.use('/api/rag', rag);
+app.use('/api/commit', commitFinder);
 
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
     customSiteTitle: 'ByteBin LLMs Service API Docs'
