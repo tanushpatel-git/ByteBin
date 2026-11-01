@@ -249,6 +249,25 @@ type ChatMessage = {
   sources?: Source[];
 };
 
+type ChatConversation = {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  saved: boolean;
+  autoSave: boolean;
+  loaded: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type SavedConversationSummary = {
+  id: string;
+  project_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+};
+
 /** Where the "save my AI history" choice lives, so it survives a reload like any other preference. */
 const HISTORY_PREF_KEY = "bytebin.rag.saveHistory";
 
