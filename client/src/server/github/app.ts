@@ -209,3 +209,42 @@ export async function readRepositoryFile(userId: string, repoKey: string, path: 
   if (file.encoding !== "base64" || file.size > 1_000_000) throw new Error("This file cannot be previewed (binary or larger than 1 MB)");
   return Buffer.from(file.content.replace(/\n/g, ""), "base64").toString("utf8");
 }
+
+type GitHubCommitListItem = {
+  sha: string;
+  html_url: string;
+  commit: { message: string; author: { name: string; email?: string; date: string } | null };
+  author: { login: string } | null;
+};
+
+type GitHubCommitDetail = GitHubCommitListItem & {
+  files?: Array<{ filename: string }>;
+};
+
+export type RepositoryCommit = {
+  sha: string;
+  shortSha: string;
+  message: string;
+  headline: string;
+  authorName: string;
+  authorLogin: string | null;
+  date: string;
+  url: string;
+  files: string[];
+};
+
+export type AuthorizedRepoRow = {
+  id: string;
+  installation_id: string;
+  github_installation_id: string;
+  repo_id: number;
+  full_name: string;
+  owner: string;
+  name: string;
+  private: boolean;
+  default_branch: string;
+  description: string | null;
+  language: string | null;
+  html_url: string;
+  clone_url: string;
+};
