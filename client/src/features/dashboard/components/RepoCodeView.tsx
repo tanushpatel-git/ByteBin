@@ -406,10 +406,11 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
   const [treeFilter, setTreeFilter] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
   const [chatWidth, setChatWidth] = useState(CHAT_DEFAULT_WIDTH);
-  const [historyRestored, setHistoryRestored] = useState<"server" | "local" | null>(null);
   const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [historyHydrated, setHistoryHydrated] = useState(false);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [loadingConversations, setLoadingConversations] = useState(false);
+  const [loadingConversationId, setLoadingConversationId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [indexing, setIndexing] = useState(false);
   const [status, setStatus] = useState("");
