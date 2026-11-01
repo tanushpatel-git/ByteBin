@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { serverEnv } from "@/lib/env";
 import { readBearerToken, resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
 import { findProjectByIdForUser } from "@/server/db/project.repository";
-import { loadChatHistory, MAX_MESSAGE_CHARS, sanitizeHistory } from "@/server/db/chat-history.repository";
-import { publishChatHistorySave } from "@/server/kafka/producer";
+import { MAX_MESSAGE_CHARS, sanitizeHistory } from "@/server/db/chat-history.repository";
+import { appendConversationTurn, getSavedConversation, isUuid, type ConversationSource } from "@/server/db/conversation.repository";
 
 export const dynamic = "force-dynamic";
 
