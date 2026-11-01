@@ -1184,42 +1184,67 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
                 {indexing ? <LoaderCircle className={styles.spin} size={12} /> : <Sparkles size={12} />}
                 {indexing ? "Indexing…" : "Index"}
               </button>
-              <button className={styles.chatIconButton} type="button" onClick={() => setChatOpen(false)} aria-label="Close chat">
+              <button className={styles.chatIconButton} type="button" onClick={closeChat} aria-label="Close chat">
                 <X size={13} />
               </button>
             </div>
           </div>
           {status && <div className="shrink-0 border-b border-[#deded1] bg-white/40 px-3 py-1.5 text-[10px] text-[#55584f]">{status}</div>}
-          {historyRestored && saveHistory && messages.length > 0 && (
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#deded1] bg-[#eef1e4] px-3 py-1.5 text-[10px] text-[#55584f]">
-              <span className="min-w-0 truncate">
-                {historyRestored === "server"
-                  ? "Saved conversation restored — kept for 7 days in ByteBin's store, per user & per repo."
-                  : "Conversation restored from this browser — the server store didn't answer, so it's only kept on this device."}
-              </span>
-              <button
-                type="button"
-                className="grid size-4 shrink-0 place-items-center rounded text-[#77796f] hover:bg-[#e2e7d3] hover:text-[#33352e]"
-                onClick={() => setHistoryRestored(null)}
-                aria-label="Dismiss"
-                title="Dismiss"
-              >
-                <X size={11} />
-              </button>
+          <section className="max-h-52 shrink-0 overflow-y-auto border-b border-[#deded1] bg-white/35 px-3 py-2" aria-label="Conversation history">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-[9px] font-semibold uppercase tracking-[.5px] text-[#77796f]">Conversations</p>
+              <span className="text-[9px] text-[#8a8c83]">Auto-save affects new chats only</span>
             </div>
-          )}
+            <div className="mb-2">
+              <p className="mb-1 text-[9px] font-semibold uppercase tracking-[.45px] text-[#55584f]">Saved · {savedConversations.length}</p>
+              {loadingConversations && savedConversations.length === 0 ? (
+                <p className="px-1 py-1 text-[10px] text-[#8a8c83]">Loading saved conversations…</p>
+              ) : savedConversations.length === 0 ? (
+                <p className="px-1 py-1 text-[10px] text-[#8a8c83]">No saved conversations yet.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {savedConversations.map((conversation) => (
+                    <li key={conversation.id} className={`flex items-center gap-1 rounded-md px-1 py-1 ${activeConversationId === conversation.id ? "bg-[#e2e7d3]" : "hover:bg-[#efeee2]"}`}>
+                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void openConversation(conversation.id)} disabled={loadingConversationId === conversation.id}>
+                        <span className="block truncate text-[10px] font-medium text-[#33352e]">{loadingConversationId === conversation.id ? "Opening…" : conversation.title}</span>
+                        <span className="block text-[9px] text-[#8a8c83]">Updated {updatedTime(conversation.updatedAt)}</span>
+                      </button>
+                      <button type="button" className={styles.chatIconButton} onClick={() => void renameConversation(conversation.id)} title="Rename conversation" aria-label={`Rename ${conversation.title}`} disabled={asking}><Pencil size={11} /></button>
+                      <button type="button" className={styles.chatIconButton} onClick={() => void unsaveConversation(conversation.id)} title="Unsave; keep temporarily in this session" aria-label={`Unsave ${conversation.title}`} disabled={asking}><BookmarkMinus size={12} /></button>
+                      <button type="button" className={styles.chatIconButton} onClick={() => void deleteConversation(conversation.id)} title="Permanently delete" aria-label={`Delete ${conversation.title}`} disabled={asking}><Trash2 size={12} /></button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <p className="mb-1 text-[9px] font-semibold uppercase tracking-[.45px] text-[#55584f]">Unsaved · {unsavedConversations.length}</p>
+              {unsavedConversations.length === 0 ? (
+                <p className="px-1 py-1 text-[10px] text-[#8a8c83]">Temporary conversations disappear when this panel closes.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {unsavedConversations.map((conversation) => (
+                    <li key={conversation.id} className={`flex items-center gap-1 rounded-md px-1 py-1 ${activeConversationId === conversation.id ? "bg-[#e2e7d3]" : "hover:bg-[#efeee2]"}`}>
+                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void openConversation(conversation.id)}>
+                        <span className="block truncate text-[10px] font-medium text-[#33352e]">{conversation.title}</span>
+                        <span className="block text-[9px] text-[#8a8c83]">Updated {updatedTime(conversation.updatedAt)}</span>
+                      </button>
+                      <button type="button" className={`${styles.chatHeadButton} h-6`} onClick={() => void saveConversation(conversation.id)} disabled={asking} title="Save this transcript">
+                        <BookmarkPlus size={11} /> Save
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
 
           <div ref={chatScrollRef} className={styles.chatScroll} data-lenis-prevent>
-            {historyPending ? (
-              <p className={styles.chatEmpty}>Loading saved conversation…</p>
-            ) : messages.length === 0 ? (
+            {messages.length === 0 ? (
               <div className={styles.chatEmpty}>
                 <p className="mb-1.5 font-semibold text-[#3a3c35]">Ask about this repo</p>
                 <p>
-                  Answers use the indexed code, and the conversation keeps its thread — ask a follow-up and it remembers what came before.
-                  {saveHistory
-                    ? " History is on, so this thread is kept for 7 days."
-                    : " History is off, so nothing is kept once you close the tab."}
+                  Start a new chat or open one above. Saved chats persist across refreshes; unsaved chats stay in memory until this panel closes.
                 </p>
               </div>
             ) : (
