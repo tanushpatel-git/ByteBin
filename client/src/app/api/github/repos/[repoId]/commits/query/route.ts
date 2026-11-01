@@ -91,6 +91,54 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ rep
       });
     }
 
+    let filesBySha: Record<string, string[]> = {};
+    try {
+      filesBySha = await loadCommitFiles(user.id, repoId, pickCommitsToEnrich(question, commits));
+    } catch (error) {
+      // Changed-file enrichment is a bonus; the commit messages still answer the question.
+      console.error("Could not enrich commits with changed files", error);
+    }
+    const enriched = commits.map((commit) => ({
+      sha: commit.sha,
+      shortSha: commit.shortSha,
+      message: commit.message,
+      author: commit.authorName,
+      date: commit.date,
+      url: commit.url,
+      files: filesBySha[commit.sha] ?? commit.files,
+    }));
+
+    const backendUrl = serverEnv.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8008";
+    let upstream: Response;
+    try {
+      upstream = await fetch(`${backendUrl}/api/commit/query`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ repo: history.repo.full_name, question, commits: enriched }),
+      });
+    } catch {
+      return NextResponse.json({ success: false, message: "Could not reach the commit finder service" }, { status: 502 });
+    }
+
+    const payload = (await upstream.json().catch(() => null)) as
+      | { success?: boolean; answer?: string; commits?: unknown; message?: string }
+      | null;
+    if (!upstream.ok || !payload || payload.success === false) {
+      return NextResponse.json(
+        { success: false, message: payload?.message || "Commit search failed" },
+        { status: upstream.status || 502 },
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      answer: typeof payload.answer === "string" ? payload.answer : "",
+      repo: history.repo,
+      branch: history.branch,
+      scanned: commits.length,
+      truncated: history.truncated,
+      commits: Array.isArray(payload.commits) ? payload.commits : enriched.slice(0, 16),
+    });
   } catch (error) {
     return serverError(error);
   }
