@@ -233,4 +233,32 @@ export function CommitFinder() {
     setError("");
   };
 
+  const submit = async () => {
+    if (!repoId || !question.trim() || asking) return;
+    setAsking(true);
+    setError("");
+    setAnswer("");
+    setCommits([]);
+    try {
+      const result = await askCommitFinder(repoId, question.trim(), branch.trim() || undefined);
+      if (result.success) {
+        setAnswer(result.answer || "");
+        setCommits(result.commits ?? []);
+        setScanned(result.scanned ?? 0);
+        setTruncated(Boolean(result.truncated));
+      } else {
+        setError(result.message || "Commit search failed.");
+      }
+    } catch {
+      setError("Commit search failed. Check that the commit finder service is running and try again.");
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const retryHistory = () => {
+    if (!repoId) return;
+    setHistoryRefreshKey((current) => current + 1);
+  };
+
 }
