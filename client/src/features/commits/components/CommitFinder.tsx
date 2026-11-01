@@ -128,3 +128,17 @@ function CommitCard({ commit }: { commit: CommitQueryCommit }) {
     </a>
   );
 }
+
+function RecentCommitCard({ commit }: { commit: RepositoryCommit }) {
+  return (
+    <a href={commit.url} target="_blank" rel="noreferrer" className={styles.commitCard}>
+      <div className="flex items-center gap-2">
+        <GitCommitHorizontal size={13} className="text-[#77796f]" />
+        <span className={styles.commitSha}>#{shortSha(commit)}</span>
+        <span className={`${styles.commitMeta} ml-auto`}>{formatDate(commit.date)}</span>
+      </div>
+      <p className={styles.commitMessage}>{headline(commit)}</p>
+      <p className="mt-1 text-[10px] text-[#77796f]">{commit.authorName}</p>
+    </a>
+  );
+}
