@@ -1157,26 +1157,22 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
                 className={styles.historyToggle}
                 aria-pressed={saveHistory}
                 onClick={toggleSaveHistory}
-                title={
-                  saveHistory
-                    ? "History on — this conversation is kept for 7 days after you close the tab"
-                    : "History off — this conversation is forgotten when you close the tab"
-                }
+                title="Sets the default for new chats only. Existing saved conversations are never changed."
               >
                 <span className={`${styles.historyTrack} ${saveHistory ? "bg-[#788064]" : "bg-[#c9cbb8]"}`}>
                   <span className={`${styles.historyThumb} ${saveHistory ? "left-[11px]" : "left-[2px]"}`} />
                 </span>
-                {saveHistory ? "Saved" : "Forget"}
+                {saveHistory ? "Auto-save" : "Manual"}
               </button>
               <button
                 type="button"
                 className={styles.chatIconButton}
-                onClick={() => void clearChat()}
+                onClick={startNewConversation}
                 disabled={asking}
-                title="Clear this conversation"
-                aria-label="Clear conversation"
+                title="Start a new conversation"
+                aria-label="New conversation"
               >
-                <Trash2 size={13} />
+                <MessageSquarePlus size={13} />
               </button>
               <button
                 type="button"
