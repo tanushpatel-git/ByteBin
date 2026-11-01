@@ -5,7 +5,7 @@ const app = require("./src/app")
 const connectDb = require("./src/lib/mongoDb")
 const { initSchema } = require("./src/lib/postgres")
 
-connectDb()
+connectDb().catch((e) => console.error('mongo init failed', e))
 initSchema().catch((e) => console.error('postgres init failed', e))
 const PORT = process.env.PORT || 8009
 
