@@ -1289,9 +1289,9 @@ export function RepoCodeView({ projectId, initialSub }: { projectId: string; ini
             <div className={styles.chatFootRow}>
               <span
                 className={styles.chatHint}
-                title={saveHistory ? "Kept in Upstash for 7 days" : "Not stored anywhere after you close the tab"}
+                title={activeConversation?.saved ? "Saved permanently until you unsave or delete it" : activeConversation?.autoSave ? "This new conversation will be saved after its first successful answer" : "Temporary: not written to the database"}
               >
-                {saveHistory ? "History on · kept 7 days" : "History off · forgotten on close"}
+                {activeConversation?.saved ? "Saved conversation" : activeConversation?.autoSave ? "Auto-save after first answer" : "Temporary conversation"}
               </span>
               <button type="button" className={styles.askButton} onClick={() => void ask()} disabled={asking || !question.trim()}>
                 {asking ? <LoaderCircle className={styles.spin} size={12} /> : <Send size={12} />}
