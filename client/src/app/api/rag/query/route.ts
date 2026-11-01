@@ -40,21 +40,23 @@ export async function POST(req: NextRequest) {
     const project = await findProjectByIdForUser(user.id, projectId);
     if (!project) return NextResponse.json({ success: false, message: "Repo not found" }, { status: 404 });
 
-    // A client that states its conversation (even an empty, just-cleared one) is authoritative; one
-    // that sends no history at all — an older caller — falls back to the stored copy. Both paths run
-    // through the same sanitizer before anything reaches the model.
-    const clientSentHistory = Array.isArray(body?.history);
-    let history = sanitizeHistory(body?.history);
-    if (!clientSentHistory) {
-      try {
-        history = await loadChatHistory(user.id, projectId);
-      } catch (error) {
-        // A history outage must cost context, not an answer: the question still goes to the model.
-        console.error("Could not load stored chat history; answering without it", error);
-      }
+    const persist = body?.persist === true;
+    if (persist && (!isUuid(body?.conversationId) || !isUuid(body?.turnId))) {
+      return NextResponse.json({ success: false, message: "Valid conversationId and turnId required for saved chats" }, { status: 400 });
     }
 
-    const persist = body?.persist !== false;
+    // The active transcript is authoritative when supplied. If an older client omits it, a saved
+    // conversation ID loads its own messages; history is never inferred from a repo-wide singleton.
+    const clientSentHistory = Array.isArray(body?.history);
+    let history = sanitizeHistory(body?.history);
+    if (!clientSentHistory && isUuid(body?.conversationId)) {
+      try {
+        const conversation = await getSavedConversation(user.id, projectId, body.conversationId);
+        history = sanitizeHistory(conversation?.messages);
+      } catch (error) {
+        console.error("Could not load the requested conversation; answering without saved context", error);
+      }
+    }
 
     let upstream: Response;
     try {
