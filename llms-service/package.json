@@ -24,10 +24,10 @@
     "langchain": "^1.5.18",
     "mongoose": "^9.7.3",
     "pg": "^8.23.1",
-    "swagger-jsdoc": "^6.3.0",
+    "swagger-jsdoc": "^1.2.1",
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "^1.0.2"
   }
 }
