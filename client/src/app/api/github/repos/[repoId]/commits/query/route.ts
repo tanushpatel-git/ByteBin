@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readBearerToken, resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
-import { listRepositoryCommits, loadCommitFiles, type RepositoryCommit } from "@/server/github/app";
+import { listRepositoryCommits, loadCommitDetails, type CommitEnrichment, type RepositoryCommit } from "@/server/github/app";
 import { serverEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -91,21 +91,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ rep
       });
     }
 
-    let filesBySha: Record<string, string[]> = {};
+    let detailsBySha: Record<string, CommitEnrichment> = {};
     try {
-      filesBySha = await loadCommitFiles(user.id, repoId, pickCommitsToEnrich(question, commits));
+      detailsBySha = await loadCommitDetails(user.id, repoId, pickCommitsToEnrich(question, commits));
     } catch (error) {
-      // Changed-file enrichment is a bonus; the commit messages still answer the question.
+      // Changed-file and diff enrichment is a bonus; the commit messages still answer the question.
       console.error("Could not enrich commits with changed files", error);
     }
     const enriched = commits.map((commit) => ({
       sha: commit.sha,
       shortSha: commit.shortSha,
       message: commit.message,
+      description: commit.description,
       author: commit.authorName,
       date: commit.date,
       url: commit.url,
-      files: filesBySha[commit.sha] ?? commit.files,
+      files: detailsBySha[commit.sha]?.files ?? commit.files,
+      diffSummary: detailsBySha[commit.sha]?.diffSummary ?? "",
     }));
 
     const backendUrl = serverEnv.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8008";
@@ -121,7 +123,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ rep
     }
 
     const payload = (await upstream.json().catch(() => null)) as
-      | { success?: boolean; answer?: string; commits?: unknown; message?: string }
+      | {
+          success?: boolean;
+          answer?: string;
+          commits?: unknown;
+          retrieval?: unknown;
+          usage?: unknown;
+          cost?: unknown;
+          message?: string;
+        }
       | null;
     if (!upstream.ok || !payload || payload.success === false) {
       return NextResponse.json(
@@ -138,6 +148,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ rep
       scanned: commits.length,
       truncated: history.truncated,
       commits: Array.isArray(payload.commits) ? payload.commits : enriched.slice(0, 16),
+      retrieval: payload.retrieval,
+      usage: payload.usage,
+      cost: payload.cost,
     });
   } catch (error) {
     return serverError(error);
