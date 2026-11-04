@@ -280,12 +280,12 @@ A code id can contain a space (`Bytebin/my project`). Left unquoted, a shell wou
 arguments and `byte push` would fail. Handled in three places:
 
 - **CLI prompt/help** — the prompt and example show the quoted form (`"Bytebin/project-alpha/src"`).
-- **`parseCodeId()`** — strips a surviving pair of surrounding `"`/`'` so a quoted literal still
-  parses. (The shell normally strips quotes from argv, so both the quoted and bare forms work.)
+- `parseCodeId()` — strips a surviving pair of surrounding `"`/`'` so a quoted literal still
+parses. (The shell normally strips quotes from argv, so both the quoted and bare forms work.)
 - **Dashboard UI** — `shellCodeId()` in `LibraryPanel.tsx` quotes the code id for anything
-  terminal-facing: the `byte push …` hints and the **copy** button now emit the shell-safe quoted
-  form. Displayed code ids match exactly what gets copied. A code id with no spaces is shown and
-  copied unchanged.
+terminal-facing: the `byte push …` hints and the **copy** button now emit the shell-safe quoted
+form. Displayed code ids match exactly what gets copied. A code id with no spaces is shown and
+copied unchanged.
 
 Names travel only through JSON bodies and Mongo query fields (never URL path segments), so no
 percent-encoding is needed server-side.
@@ -295,6 +295,7 @@ percent-encoding is needed server-side.
 ## 7. Files changed
 
 Modified:
+
 - `byte/bin/cli.js`
 - `client/src/app/api/auth/logout/route.ts` (`scope: "all"` also revokes CLI tokens)
 - `client/src/app/api/repo/createRepo/route.ts`
