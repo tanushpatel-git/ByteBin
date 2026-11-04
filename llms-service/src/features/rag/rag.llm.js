@@ -27,10 +27,18 @@ async function embedQuery(text) {
   return emb.embedQuery(text);
 }
 
-async function chat(messages) {
+async function chatWithUsage(messages) {
   const model = getChatModel();
   const res = await model.invoke(messages);
-  return typeof res.content === 'string' ? res.content : JSON.stringify(res.content);
+  return {
+    content: typeof res.content === 'string' ? res.content : JSON.stringify(res.content),
+    usage: res.usage_metadata ?? res.response_metadata?.tokenUsage ?? null,
+  };
 }
 
-module.exports = { getChatModel, getEmbeddings, embedTexts, embedQuery, chat };
+async function chat(messages) {
+  const { content } = await chatWithUsage(messages);
+  return content;
+}
+
+module.exports = { getChatModel, getEmbeddings, embedTexts, embedQuery, chat, chatWithUsage };
