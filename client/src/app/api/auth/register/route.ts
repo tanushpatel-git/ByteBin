@@ -6,6 +6,7 @@ import { readRefreshCookie, serverError, sessionPayload } from "@/server/auth/re
 import { emailMayBeRegistered, recordRegisteredEmail } from "@/server/auth/email-bloom";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { clientIp, enforceRateLimit } from "@/server/auth/rate-limit";
+import { queueWelcomeEmail } from "@/server/email";
 import { nanoid } from "nanoid";
 
 const EMAIL_TAKEN = { success: false, message: "An account with that email already exists." };
@@ -65,6 +66,8 @@ export async function POST(req: NextRequest) {
     }
 
     await recordRegisteredEmail(normalizedEmail);
+
+    queueWelcomeEmail({ userId: user.id, to: user.email, name: user.name });
 
     const session = await startSession(toSessionUser(user), req);
 
