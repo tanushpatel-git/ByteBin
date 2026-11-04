@@ -37,7 +37,7 @@ const styles = {
   editor: "git-workspace-scroll min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre-wrap bg-[#fbfaf3] p-4 font-mono text-[11px]",
   aiPanel: "flex w-[380px] min-h-0 shrink-0 flex-col overflow-hidden border-l border-[#e8e7dc] bg-[#f6f5ec]",
   aiHeader: "px-3 py-2 border-b border-[#e8e7dc] text-xs font-semibold text-[#77796f] flex items-center gap-2",
-  aiMessages: "min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3",
+  aiMessages: "git-workspace-scroll min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3",
   aiInput: "shrink-0 border-t border-[#e8e7dc] p-3",
   aiInputBox: "w-full p-2 text-[11px] rounded-md border border-[#deded1] bg-white/60 resize-none",
 };
@@ -334,20 +334,20 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
             <MessageSquare size={14} />
             AI Assistant {indexed && <span className="ml-auto text-[10px] text-[#4d5440]">RAG connected</span>}
           </div>
-          <div ref={aiScrollRef} className={styles.aiMessages}>
+          <div ref={aiScrollRef} className={styles.aiMessages} data-lenis-prevent>
             {aiMessages.length === 0 && (
               <div className="text-[11px] text-[#666960]">
-                1) Click "Index for AI" to let RAG understand this repo
+                1) Click &quot;Index for AI&quot; to let RAG understand this repo
                 <br />
-                2) Select a file and describe the change you want
+                2) Chat about the code, or describe a change to the selected file
                 <br />
-                3) Review the diff and apply, then push to GitHub
+                3) When AI proposes a change, review the diff, apply, then push
               </div>
             )}
             {aiMessages.map((msg, idx) => (
               <div key={idx} className={msg.role === "user" ? "text-right" : ""}>
-                <div className={`inline-block max-w-[90%] p-2 rounded-lg text-[11px] ${msg.role === "user" ? "bg-[#252721] text-white" : "bg-white border border-[#deded1] text-[#252721]"}`}>
-                  {msg.content}
+                <div className={`rounded-lg p-2 text-[11px] ${msg.role === "user" ? "inline-block max-w-[90%] bg-[#252721] text-white" : "block w-full border border-[#deded1] bg-white text-[#252721]"}`}>
+                  {msg.role === "user" ? msg.content : <AiMarkdown content={msg.content} />}
                 </div>
               </div>
             ))}
