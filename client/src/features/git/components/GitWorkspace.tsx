@@ -60,6 +60,7 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
   const [pushing, setPushing] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
   const aiScrollRef = useRef<HTMLDivElement>(null);
+  const loadedPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     const el = aiScrollRef.current;
@@ -87,18 +88,31 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
     createWorkspace();
   }, [createWorkspace]);
 
-  const loadFile = async (file: any) => {
+  const loadFile = async (file: { path: string }, options: { force?: boolean } = {}) => {
+    const force = options.force === true;
+    const sameFile = selectedFile?.path === file.path;
     setSelectedFile(file);
-    if (stagedChanges[file.path] !== undefined) {
+
+    if (!force && stagedChanges[file.path] !== undefined) {
       setFileContent(stagedChanges[file.path]);
+      loadedPathRef.current = null;
       return;
     }
+
+    // Re-clicking the file that is already open is a no-op — its content is already in the editor,
+    // so there is no reason to hit the backend again.
+    if (!force && sameFile && loadedPathRef.current === file.path) return;
+
     try {
       const result = await apiFetch<any>(`/api/github/repos/${encodeURIComponent(repoId)}/file?path=${encodeURIComponent(file.path)}&branch=${encodeURIComponent(workspace?.branch || "")}`);
       if (result.success) {
         setFileContent(result.content || "");
+        loadedPathRef.current = file.path;
+      } else {
+        loadedPathRef.current = null;
       }
     } catch (e) {
+      loadedPathRef.current = null;
       console.error(e);
     }
   };
@@ -304,7 +318,7 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
                     delete next[selectedFile.path];
                     return next;
                   });
-                  loadFile(selectedFile);
+                  loadFile(selectedFile, { force: true });
                 }}
                 className="text-[10px] text-[#7a3e2c] hover:underline"
               >
