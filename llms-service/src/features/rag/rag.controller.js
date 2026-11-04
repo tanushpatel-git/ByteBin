@@ -288,24 +288,75 @@ ${context || '(no additional context available)'}
 Current file content:
 ${fileContent}`;
 
-    const messages = [
-      { role: 'system', content: instructions },
-      ...sanitizeHistory(history),
-      { role: 'user', content: instruction },
-    ];
+  const messages = [
+    { role: 'system', content: instructions },
+    ...sanitizeHistory(history),
+    { role: 'user', content: instruction },
+  ];
 
-    const answer = await chat(messages);
-    let updated = typeof answer === 'string' ? answer : '';
-    updated = updated.replace(/^```[a-zA-Z]*\n?/, '').replace(/\n?```$/, '');
-    if (updated.trim() === fileContent.trim()) {
-      updated = fileContent;
+  const answer = await chat(messages);
+  let updated = typeof answer === 'string' ? answer : '';
+  updated = updated.replace(/^```[a-zA-Z]*\n?/, '').replace(/\n?```$/, '');
+  if (updated.trim() === fileContent.trim()) {
+    updated = fileContent;
+  }
+
+  return { filePath, originalContent: fileContent, updatedContent: updated };
+}
+
+async function editRepoFile(req, res) {
+  try {
+    const { projectId, filePath, fileContent, instruction, history, topK = 8 } = req.body || {};
+    const ownerId = req.user.userId;
+    if (!projectId || !filePath || !instruction) {
+      return res.status(400).json({ message: 'projectId, filePath and instruction required' });
+    }
+    if (typeof fileContent !== 'string') {
+      return res.status(400).json({ message: 'fileContent is required' });
     }
 
-    res.json({ success: true, filePath, originalContent: fileContent, updatedContent: updated });
+    const result = await performEdit({ projectId, ownerId, filePath, fileContent, instruction, history, topK });
+    res.json({ success: true, ...result });
   } catch (err) {
     console.error('editRepoFile error', err);
     res.status(500).json({ message: 'edit failed', error: err.message });
   }
 }
 
-module.exports = { indexRepo, queryRepo, editRepoFile };
+/**
+ * One conversational endpoint for the repository chat. It decides whether the user wants code
+ * changed: if not, it answers like a normal assistant; if so, it proposes an edit for the
+ * selected file (or asks which file to edit when none is selected).
+ */
+async function chatRepo(req, res) {
+  try {
+    const { projectId, message, history, filePath, fileContent, topK = 5 } = req.body || {};
+    const ownerId = req.user.userId;
+    if (!projectId || typeof message !== 'string' || !message.trim()) {
+      return res.status(400).json({ message: 'projectId and message required' });
+    }
+
+    const wantsChange = await detectChangeIntent(message, history);
+
+    if (!wantsChange) {
+      const { answer, sources } = await answerRepoQuestion({ projectId, ownerId, question: message, history, topK });
+      return res.json({ success: true, mode: 'chat', answer, sources });
+    }
+
+    if (!filePath || typeof fileContent !== 'string') {
+      return res.json({
+        success: true,
+        mode: 'clarify',
+        answer: "I can make that change. Select the file you want me to edit (or tell me its path) and I'll propose the edit.",
+      });
+    }
+
+    const edit = await performEdit({ projectId, ownerId, filePath, fileContent, instruction: message, history, topK: 8 });
+    return res.json({ success: true, mode: 'edit', ...edit });
+  } catch (err) {
+    console.error('chatRepo error', err);
+    res.status(500).json({ message: 'chat failed', error: err.message });
+  }
+}
+
+module.exports = { indexRepo, queryRepo, editRepoFile, chatRepo };
