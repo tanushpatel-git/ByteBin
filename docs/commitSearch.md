@@ -701,11 +701,24 @@ cd llms-service
 node --check src/features/commit-finder/commit-finder.controller.js
 node --check src/features/commit-finder/commit-finder.middleware.js
 node --check src/features/commit-finder/commit-finder.route.js
+node --check src/features/commit-finder/commit-search.js
+node --check src/features/commit-finder/commit-embedding-store.js
+npm test
 
 cd ../api-gateway
 node --check src/features/commit/commit.controller.js
 node --check src/features/commit/commit.route.js
 ```
+
+Retrieval quality/cost check:
+
+```bash
+cd llms-service
+node eval/commit-search/run.js --store db --reset-cache --modes hybrid --repeats 2
+node eval/commit-search/run.js --store db --modes hybrid --repeats 1 --answers --judge
+```
+
+The first command measures cold and warm retrieval quality; the second adds answer citation/judge metrics. Results are written to `llms-service/eval/commit-search/last-run.json`.
 
 The client production build should list:
 
@@ -720,12 +733,16 @@ The client production build should list:
 ## 13. Limits and known behavior
 
 - **Latest window only:** the query route scans at most 300 commits per request (`3 pages × 100`). Older commits are not searched unless the page/window is increased.
-- **File enrichment is bounded:** only up to 12 likely commits get changed-file data. Commit messages and dates are still available for all scanned commits.
-- **In-memory retrieval:** commit embeddings are computed for the current request only. They are not stored in PostgreSQL and are not re-used between questions.
+- **File enrichment is bounded:** only up to 12 likely commits get commit-detail data. Commit messages and dates are still available for all scanned commits. Diff summaries are bounded to 5 files, 700 characters, 4 lines per file, and 120 characters per line.
+- **Persisted embeddings:** commit vectors are cached in PostgreSQL by `(repo, sha, model)`. A commit is embedded once and reused across questions; new commits are embedded on first use. Candidate batches are persisted as they succeed.
+- **Candidate pool is bounded:** top 80 BM25 plus the 20 newest commits. A commit outside that pool cannot be recovered by vector ranking.
+- **Cold-start cost:** the first question for a repository pays the embedding latency and tokens for the candidate pool; later questions reuse the cache.
 - **Single-turn:** the current implementation does not keep conversation history for commit questions. Each question is independent.
-- **Answer quality depends on commit messages:** if commit messages are vague (for example, "update"), lexical and semantic matching has less signal. Changed files help when they are available.
+- **Answer quality depends on commit messages:** if commit messages are vague (for example, "update"), lexical and semantic matching has less signal. Changed files and diff summaries help when they are available.
 - **Backend dependency:** the UI cannot produce an AI answer unless the gateway and `llms-service` are running and `GROQ_API_KEY` is configured.
-- **Rate limits:** the gateway's `push` scope limits requests; GitHub App installation tokens are subject to GitHub's API rate limits.
+- **Rate limits:** the gateway's `push` scope limits requests; GitHub App installation tokens are subject to GitHub's API rate limits. Gemini's free embedding tier allows about 100 items per minute, and Groq's free generation tier is token-per-minute limited. The eval harness retries with backoff; production should use paid quotas or a smaller batch/context.
+
+Measured cold/warm, lexical/vector/hybrid, and answer-quality results are in [`docs/commitSearchRetrieval.md`](./commitSearchRetrieval.md).
 
 ---
 
@@ -750,8 +767,9 @@ The Git Commit Finding feature adds a dashboard section that:
 
 - uses the existing GitHub App connection and authorization helpers
 - fetches real commit history from GitHub on the server
-- enriches likely commits with changed files
+- enriches likely commits with descriptions, changed files, and bounded diff summaries
 - forwards the history to a gateway-protected LangChain/Groq endpoint
-- retrieves relevant commits with lexical and optional embedding ranking
-- returns a readable commit-level answer
+- retrieves relevant commits with BM25, persisted embeddings, vector similarity, and RRF fusion
+- caches commit vectors in PostgreSQL so repeat questions do not re-embed the same commits
+- returns a readable commit-level answer with retrieval, usage, and cost metadata
 - keeps the recent-commits panel independently scrollable so the page does not grow with commit count
