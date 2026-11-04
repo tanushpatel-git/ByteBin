@@ -406,6 +406,11 @@ async function ensureFreshToken(creds, authBase) {
     return creds.accessToken;
   }
 
+  // The CLI token's own seven-day window is terminal once it lapses; a refresh would 401 anyway.
+  if (creds.cliExpiresAt && Date.now() >= creds.cliExpiresAt) {
+    return null;
+  }
+
   // Preferred flow: exchange the stable CLI token for a fresh 15-minute access token. Nothing is
   // rotated — the server slides the token's own seven-day expiry on every use — so a response that
   // is lost in flight cannot deaden the credentials we stored.
