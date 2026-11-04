@@ -4,6 +4,7 @@ import { clearRefreshCookie, setRefreshCookie } from "@/server/auth/session";
 import { startSession } from "@/server/auth/start-session";
 import { readRefreshCookie, sessionPayload } from "@/server/auth/request";
 import { clientIp, enforceRateLimit } from "@/server/auth/rate-limit";
+import { queueWelcomeEmail } from "@/server/email";
 import { verifyFirebaseIdToken } from "@/lib/firebase/verify";
 import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
 import { nanoid } from "nanoid";
@@ -50,6 +51,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (!user) return NextResponse.json({ success: false, message: "We couldn’t create your account." }, { status: 500 });
+
+    if (!existing) {
+      queueWelcomeEmail({ userId: user.id, to: user.email, name: user.name });
+    }
 
     const session = await startSession(toSessionUser(user), req);
 
