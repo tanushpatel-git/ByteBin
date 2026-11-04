@@ -205,39 +205,74 @@ async function queryRepo(req, res) {
   }
 }
 
-async function editRepoFile(req, res) {
+/**
+ * Decides whether the latest message asks for a code change or is just a question/greeting.
+ * A failed or unparseable classification fails closed (no edit) so a bad model response can
+ * never silently modify a repository.
+ */
+async function detectChangeIntent(message, history) {
   try {
-    const { projectId, filePath, fileContent, instruction, history, topK = 8 } = req.body || {};
-    const ownerId = req.user.userId;
-    if (!projectId || !filePath || !instruction) {
-      return res.status(400).json({ message: 'projectId, filePath and instruction required' });
-    }
-    if (typeof fileContent !== 'string') {
-      return res.status(400).json({ message: 'fileContent is required' });
-    }
+    const result = await chat([
+      {
+        role: 'system',
+        content: `You classify the latest message from a user working inside a code repository. Decide whether they are asking you to modify, create, delete, fix, refactor, rename or otherwise change code in the repository, or whether they are only asking a question or chatting.
 
-    let context = '';
-    try {
-      const qVec = await embedQuery(instruction);
-      const result = await pool.query(
-        'SELECT file_path, chunk_text, embedding FROM code_embeddings WHERE project_id = $1 AND owner_id = $2',
-        [projectId, ownerId]
-      );
-      const scored = result.rows.map((r) => ({
-        file_path: r.file_path,
-        chunk_text: r.chunk_text,
-        score: cosine(qVec, r.embedding),
-      }));
-      scored.sort((a, b) => b.score - a.score);
-      const top = scored.slice(0, topK).filter((t) => t.file_path !== filePath);
-      if (top.length > 0) {
-        context = top.map((t, i) => `### Related chunk ${i + 1} (${t.file_path})\n${t.chunk_text}`).join('\n\n');
-      }
-    } catch (e) {
-      console.error('editRepoFile context retrieval failed', e);
-    }
+Reply with ONLY compact JSON and nothing else:
+{"wantsChange": true}  // the user wants code changed
+{"wantsChange": false} // questions, explanations, greetings, thanks, casual conversation, or anything that does not ask for a code change
 
-    const instructions = `You are an expert software engineer. Your task is to modify the provided file according to the user's instruction.
+Do not include markdown fences or commentary.`,
+      },
+      ...sanitizeHistory(history),
+      { role: 'user', content: message },
+    ]);
+
+    const match = String(result).match(/\{[\s\S]*\}/);
+    if (!match) return false;
+    return JSON.parse(match[0]).wantsChange === true;
+  } catch (err) {
+    console.error('detectChangeIntent error', err);
+    return false;
+  }
+}
+
+/** Answers a question or casual message, using repository context when it is available. */
+async function answerRepoQuestion({ projectId, ownerId, question, history, topK = 5 }) {
+  let top = [];
+  try {
+    top = await retrieveScored(projectId, ownerId, question, topK);
+  } catch (err) {
+    // An index may not exist yet; casual conversation should still work without one.
+    console.error('answerRepoQuestion retrieval failed', err);
+  }
+
+  const context = formatContext(top);
+  const instructions = `You are a friendly, helpful coding assistant working inside a code repository. Answer the user's message directly. Use the provided repository context when it is relevant; if the context does not contain the answer, say so honestly instead of inventing details. For greetings, thanks, or casual messages, reply naturally and briefly. Respond in well-structured Markdown and use code blocks where helpful.
+
+Repository context:
+${context || '(no repository context is available yet)'}`;
+
+  const messages = [
+    { role: 'system', content: instructions },
+    ...sanitizeHistory(history),
+    { role: 'user', content: question },
+  ];
+
+  const answer = await chat(messages);
+  return { answer, sources: top.map((t) => ({ file_path: t.file_path, score: t.score })) };
+}
+
+/** Produces the complete updated content for a single file. */
+async function performEdit({ projectId, ownerId, filePath, fileContent, instruction, history, topK = 8 }) {
+  let context = '';
+  try {
+    const top = await retrieveScored(projectId, ownerId, instruction, topK, filePath);
+    if (top.length > 0) context = formatContext(top);
+  } catch (e) {
+    console.error('performEdit context retrieval failed', e);
+  }
+
+  const instructions = `You are an expert software engineer. Your task is to modify the provided file according to the user's instruction.
 
 Rules:
 - Return ONLY the complete updated file content. Do not include explanations, markdown code fences, diffs, or extra commentary.
