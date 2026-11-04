@@ -361,13 +361,40 @@ The controller returns:
       "sha": "full sha",
       "shortSha": "abcdef1",
       "message": "...",
+      "description": "...",
+      "diffSummary": "src/auth.ts (+20/-2)",
       "author": "...",
       "date": "...",
       "url": "https://github.com/...",
       "files": ["src/auth.ts"]
     }
   ],
-  "scanned": 300
+  "scanned": 300,
+  "retrieval": {
+    "mode": "hybrid-rrf",
+    "milliseconds": 6,
+    "embeddingMilliseconds": 4,
+    "corpus": 300,
+    "candidates": 100,
+    "topK": 16,
+    "bm25Candidates": 80,
+    "newestCandidates": 20,
+    "fusionK": 60,
+    "weights": { "bm25": 1, "vector": 1 },
+    "cache": { "hits": 80, "misses": 0, "embedded": 0, "hitRate": 1, "degraded": false },
+    "embedding": { "model": "gemini-embedding-001", "estimatedTokens": 0 }
+  },
+  "usage": { "input_tokens": 2500, "output_tokens": 500 },
+  "cost": {
+    "currency": "USD",
+    "embeddingTokens": 0,
+    "chatInputTokens": 2500,
+    "chatOutputTokens": 500,
+    "embeddingUsd": 0,
+    "chatInputUsd": 0.000375,
+    "chatOutputUsd": 0.0003,
+    "totalUsd": 0.000675
+  }
 }
 ```
 
@@ -458,12 +485,17 @@ Response:
       "sha": "full sha",
       "shortSha": "abcdef1",
       "message": "...",
+      "description": "...",
+      "diffSummary": "src/auth.ts (+20/-2)",
       "author": "...",
       "date": "...",
       "url": "...",
       "files": ["src/auth.ts"]
     }
-  ]
+  ],
+  "retrieval": { "...": "retrieval metadata" },
+  "usage": { "...": "generation token usage" },
+  "cost": { "...": "estimated embedding and generation cost" }
 }
 ```
 
@@ -480,6 +512,8 @@ Gateway request is the same as the LLM-service request:
       "sha": "full sha",
       "shortSha": "abcdef1",
       "message": "...",
+      "description": "...",
+      "diffSummary": "src/auth.ts (+20/-2)",
       "author": "...",
       "date": "...",
       "url": "...",
@@ -496,6 +530,8 @@ Validation:
 - `commits` required, `1..500`
 
 The gateway applies the existing `push` token-bucket scope to protect the LLM cost surface.
+
+The LLM service returns the same `commits`, `retrieval`, `usage`, and `cost` fields shown in section 7.3.
 
 ---
 
@@ -600,8 +636,20 @@ GitHub installation tokens are created only inside the Next.js server layer from
 | `GROQ_CHAT_MODEL` | Optional. Default: `openai/gpt-oss-120b`. |
 | `GEMINI_API_KEY` | Optional but recommended; used for semantic commit retrieval. |
 | `GEMINI_EMBED_MODEL` | Optional. Default: `gemini-embedding-001`. |
+| `COMMIT_SEARCH_MODE` | Optional. `hybrid` (default), `vector`, or `bm25`. |
+| `COMMIT_BM25_K1` / `COMMIT_BM25_B` | Optional. BM25 saturation and length normalization. Defaults `1.2` / `0.75`. |
+| `COMMIT_BM25_RANK_LIMIT` | Optional. BM25 candidates for fusion. Default `80`. |
+| `COMMIT_NEWEST_CANDIDATES` | Optional. Newest commits added to the candidate pool. Default `20`. |
+| `COMMIT_RETRIEVAL_LIMIT` | Optional. Commits passed to generation. Default `16`. |
+| `COMMIT_RRF_K` | Optional. RRF rank constant. Default `60`. |
+| `COMMIT_BM25_WEIGHT` / `COMMIT_VECTOR_WEIGHT` | Optional. RRF weights. Defaults `1` / `1`. |
+| `COMMIT_EMBED_BATCH_SIZE` | Optional. Commits embedded per provider call. Default `32`. |
+| `COMMIT_EMBED_PRICE_PER_MTOK` | Optional. Embedding price for cost estimates. Default `0.15`. |
+| `GROQ_INPUT_PRICE_PER_MTOK` / `GROQ_OUTPUT_PRICE_PER_MTOK` | Optional. Generation prices for cost estimates. Defaults `0.15` / `0.60`. |
 
 If `GEMINI_API_KEY` is missing or the embedding call fails, commit search still works using lexical ranking. If `GROQ_API_KEY` is missing, the generation call fails.
+
+See [`docs/commitSearchRetrieval.md`](./commitSearchRetrieval.md) for the full tuning and eval reference.
 
 ---
 
