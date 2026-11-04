@@ -1,0 +1,36 @@
+{
+  "repo": "tanushpatel/ByteBin",
+  "description": "Real questions about this repository's own history. Expected SHAs are commit prefixes resolved against the local git corpus.",
+  "questions": [
+    {
+      "id": "commit-finder-api",
+      "question": "Where is the commit finder API registered in the LLM service?",
+      "expectedShas": ["f114c08", "cecf13c", "02155cc"]
+    },
+    {
+      "id": "commit-file-enrichment",
+      "question": "How does the commit finder load the files changed by a commit?",
+      "expectedShas": ["69edf2e", "e627345"]
+    },
+    {
+      "id": "github-oauth-routes",
+      "question": "Where are the GitHub OAuth and app API routes implemented?",
+      "expectedShas": ["3d6e1a1"]
+    },
+    {
+      "id": "bin-index-figure",
+      "question": "How is the landing page bin index figure drawn?",
+      "expectedShas": ["333d37d", "8f9d69e", "ddae7d0"]
+    },
+    {
+      "id": "reel-entrance",
+      "question": "Where is the reel entrance animation choreographed?",
+      "expectedShas": ["dce13c0", "f76212c", "66204b1"]
+    },
+    {
+      "id": "git-workspace-tree",
+      "question": "How does the git workspace load a repository's file tree?",
+      "expectedShas": ["8b9662e", "dfe4ea1"]
+    }
+  ]
+}
