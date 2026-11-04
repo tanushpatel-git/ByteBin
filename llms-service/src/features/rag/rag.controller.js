@@ -151,27 +151,41 @@ function sanitizeHistory(history) {
   return turns.slice(-MAX_HISTORY_MESSAGES);
 }
 
+/**
+ * Loads and ranks the repository chunks most relevant to `queryText`. Returns at most `topK`
+ * chunks, optionally excluding the file currently being edited so its new content does not
+ * compete with the surrounding codebase for context.
+ */
+async function retrieveScored(projectId, ownerId, queryText, topK = 5, excludeFilePath = null) {
+  const qVec = await embedQuery(queryText);
+  const result = await pool.query(
+    'SELECT file_path, chunk_text, embedding FROM code_embeddings WHERE project_id = $1 AND owner_id = $2',
+    [projectId, ownerId]
+  );
+
+  const scored = result.rows.map((r) => ({
+    file_path: r.file_path,
+    chunk_text: r.chunk_text,
+    score: cosine(qVec, r.embedding),
+  }));
+  scored.sort((a, b) => b.score - a.score);
+  return scored
+    .filter((t) => !excludeFilePath || t.file_path !== excludeFilePath)
+    .slice(0, topK);
+}
+
+function formatContext(chunks) {
+  return chunks.map((t, i) => `### Chunk ${i + 1} (${t.file_path})\n${t.chunk_text}`).join('\n\n');
+}
+
 async function queryRepo(req, res) {
   try {
     const { projectId, question, topK = 5, history } = req.body || {};
     const ownerId = req.user.userId;
     if (!projectId || !question) return res.status(400).json({ message: 'projectId and question required' });
 
-    const qVec = await embedQuery(question);
-    const result = await pool.query(
-      'SELECT file_path, chunk_text, embedding FROM code_embeddings WHERE project_id = $1 AND owner_id = $2',
-      [projectId, ownerId]
-    );
-
-    const scored = result.rows.map((r) => ({
-      file_path: r.file_path,
-      chunk_text: r.chunk_text,
-      score: cosine(qVec, r.embedding),
-    }));
-    scored.sort((a, b) => b.score - a.score);
-    const top = scored.slice(0, topK);
-
-    const context = top.map((t, i) => `### Chunk ${i + 1} (${t.file_path})\n${t.chunk_text}`).join('\n\n');
+    const top = await retrieveScored(projectId, ownerId, question, topK);
+    const context = formatContext(top);
     const instructions = `You are a helpful assistant answering questions about a codebase. Use the provided context to answer. If the answer is not in the context, say you don't know. Earlier turns of this conversation are included below so you can follow along — treat them as background and answer the latest question.\nRespond in well-structured Markdown: use headings, bullet lists, and code blocks where helpful.\n\nContext:\n${context}`;
 
     // Prior turns go between the instructions and the new question, so every answer stays aware of
