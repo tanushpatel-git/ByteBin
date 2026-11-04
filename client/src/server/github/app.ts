@@ -218,7 +218,12 @@ type GitHubCommitListItem = {
 };
 
 type GitHubCommitDetail = GitHubCommitListItem & {
-  files?: Array<{ filename: string }>;
+  files?: Array<{
+    filename: string;
+    additions?: number;
+    deletions?: number;
+    patch?: string;
+  }>;
 };
 
 export type RepositoryCommit = {
@@ -226,6 +231,7 @@ export type RepositoryCommit = {
   shortSha: string;
   message: string;
   headline: string;
+  description: string;
   authorName: string;
   authorLogin: string | null;
   date: string;
@@ -238,11 +244,13 @@ const MAX_COMMIT_MESSAGE_CHARS = 2000;
 
 function normalizeCommit(commit: GitHubCommitListItem): RepositoryCommit {
   const message = (commit.commit.message || "").slice(0, MAX_COMMIT_MESSAGE_CHARS);
+  const [firstLine, ...rest] = message.split("\n");
   return {
     sha: commit.sha,
     shortSha: commit.sha.slice(0, 7),
     message,
-    headline: message.split("\n")[0]?.trim() || "(no message)",
+    headline: firstLine?.trim() || "(no message)",
+    description: rest.join("\n").trim(),
     authorName: commit.commit.author?.name || commit.author?.login || "Unknown",
     authorLogin: commit.author?.login ?? null,
     date: commit.commit.author?.date || "",
@@ -301,21 +309,55 @@ export async function listRepositoryCommits(
   return { repo, branch, commits, truncated };
 }
 
+export type CommitEnrichment = {
+  files: string[];
+  diffSummary: string;
+};
+
+const MAX_DIFF_FILES = 5;
+const MAX_DIFF_CHARS = 700;
+const MAX_DIFF_LINES_PER_FILE = 4;
+const MAX_DIFF_LINE_CHARS = 120;
+
 /**
- * The commits list endpoint does not include changed files. Files make a "where was this
- * implemented" answer much more useful, so a bounded set of likely commits is enriched with a
- * detail request each. Failures are treated as "files unavailable" rather than failing the search.
+ * The commits list endpoint does not include changed files. Files and a bounded diff summary make a
+ * "where/how was this implemented" answer much more useful, so a bounded set of likely commits is
+ * enriched with a detail request each. Failures are treated as "not available".
  */
-export async function loadCommitFiles(
+function summarizeDiff(files: NonNullable<GitHubCommitDetail["files"]>): string {
+  const parts: string[] = [];
+  let remaining = MAX_DIFF_CHARS;
+
+  for (const file of files.slice(0, MAX_DIFF_FILES)) {
+    let part = `${file.filename} (+${file.additions ?? 0}/-${file.deletions ?? 0})`;
+    if (file.patch) {
+      const lines = file.patch
+        .split("\n")
+        .filter((line) => (line.startsWith("+") || line.startsWith("-")) && !line.startsWith("+++") && !line.startsWith("---"))
+        .slice(0, MAX_DIFF_LINES_PER_FILE)
+        .map((line) => line.slice(0, MAX_DIFF_LINE_CHARS));
+      if (lines.length > 0) part += `: ${lines.join(" | ")}`;
+    }
+    if (part.length > remaining) part = part.slice(0, remaining);
+    if (!part) break;
+    parts.push(part);
+    remaining -= part.length + 2;
+    if (remaining <= 0) break;
+  }
+
+  return parts.join("; ").slice(0, MAX_DIFF_CHARS);
+}
+
+export async function loadCommitDetails(
   userId: string,
   repoKey: string,
   shas: string[],
-): Promise<Record<string, string[]>> {
+): Promise<Record<string, CommitEnrichment>> {
   const repo = await getAuthorizedRepo(userId, repoKey);
   if (!repo) return {};
 
   const token = await installationToken(repo.github_installation_id);
-  const filesBySha: Record<string, string[]> = {};
+  const detailsBySha: Record<string, CommitEnrichment> = {};
   const unique = [...new Set(shas)].slice(0, 20);
 
   for (let i = 0; i < unique.length; i += 5) {
@@ -325,12 +367,22 @@ export async function loadCommitFiles(
           `/repos/${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.name)}/commits/${encodeURIComponent(sha)}`,
           token,
         );
-        filesBySha[sha] = (detail.files || []).map((file) => file.filename).slice(0, 40);
+        const files = (detail.files || []).map((file) => file.filename).slice(0, 40);
+        detailsBySha[sha] = { files, diffSummary: summarizeDiff(detail.files || []) };
       } catch {
-        filesBySha[sha] = [];
+        detailsBySha[sha] = { files: [], diffSummary: "" };
       }
     }));
   }
 
-  return filesBySha;
+  return detailsBySha;
+}
+
+export async function loadCommitFiles(
+  userId: string,
+  repoKey: string,
+  shas: string[],
+): Promise<Record<string, string[]>> {
+  const details = await loadCommitDetails(userId, repoKey, shas);
+  return Object.fromEntries(Object.entries(details).map(([sha, detail]) => [sha, detail.files]));
 }
