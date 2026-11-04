@@ -11,7 +11,7 @@ import {
   rmSync,
 } from "node:fs";
 
-import { join, relative, dirname } from "node:path";
+import { join, relative } from "node:path";
 
 import { createInterface } from "node:readline/promises";
 
@@ -271,8 +271,31 @@ function loadConfig() {
 // expiry another seven days forward, so an actively used CLI stays logged in and an idle one
 // expires on its own. Older files may still hold a `refreshToken` (the bb_refresh cookie path);
 // that flow is kept as a fallback until the next `byte login` replaces it.
+//
+// The credential is written to two places:
+//   - `<cwd>/.byte/index.json` under the `auth` key — the project-local copy, alongside the
+//     staged file list, so the project remembers its own login.
+//   - `~/.bytebin/credentials.json` — a home-directory fallback shared by every project.
+// Whichever copy expires later is used, so a project never falls back to a stale token.
 
-function loadCredentials() {
+const AUTH_INDEX_KEY = "auth";
+
+// Create `.byte/` with a self-ignoring `.gitignore` so the token-bearing index can never be
+// committed, even in a project whose root .gitignore knows nothing about `.byte`.
+function ensureStagingDir() {
+  const dir = join(process.cwd(), ".byte");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try { chmodSync(dir, 0o700); } catch { /* best effort */ }
+
+  const ignorePath = join(dir, ".gitignore");
+  if (!existsSync(ignorePath)) {
+    try { writeFileSync(ignorePath, "*\n", { mode: 0o600 }); } catch { /* read-only checkout */ }
+  }
+
+  return dir;
+}
+
+function readHomeCredentials() {
   try {
     if (!existsSync(CREDENTIALS_PATH)) return null;
     const raw = JSON.parse(readFileSync(CREDENTIALS_PATH, "utf8"));
@@ -282,14 +305,59 @@ function loadCredentials() {
   }
 }
 
+// Read the `auth` block out of the project's `.byte/index.json` staging file.
+function readProjectAuth() {
+  const index = readJson(getStagingPath());
+  const auth = index && typeof index === "object" ? index[AUTH_INDEX_KEY] : null;
+  return auth && typeof auth === "object" ? auth : null;
+}
+
+// Merge the credential into `.byte/index.json` without disturbing the staged `files` list.
+function writeProjectAuth(creds) {
+  ensureStagingDir();
+  const path = getStagingPath();
+  const current = readJson(path);
+  const hasCurrent = current && typeof current === "object";
+  const next = hasCurrent ? { ...current } : {};
+
+  if (creds) {
+    next[AUTH_INDEX_KEY] = creds;
+  } else if (hasCurrent && AUTH_INDEX_KEY in next) {
+    delete next[AUTH_INDEX_KEY];
+  } else {
+    // Nothing to clean and no staging file to rewrite.
+    return;
+  }
+
+  writeFileSync(path, JSON.stringify(next, null, 2), { mode: 0o600 });
+  try { chmodSync(path, 0o600); } catch { /* best effort on platforms without chmod */ }
+}
+
+function credentialExpiry(creds) {
+  return Number(creds?.cliExpiresAt) || Number(creds?.expiresAt) || 0;
+}
+
+// Prefer whichever store has the longest-lived credential: the project-local copy in
+// `.byte/index.json` or the home-directory fallback shared by every project.
+function loadCredentials() {
+  const local = readProjectAuth();
+  const home = readHomeCredentials();
+  if (!local) return home;
+  if (!home) return local;
+  return credentialExpiry(local) >= credentialExpiry(home) ? local : home;
+}
+
 function saveCredentials(creds) {
   mkdirSync(CREDENTIALS_DIR, { recursive: true, mode: 0o700 });
   writeFileSync(CREDENTIALS_PATH, JSON.stringify(creds, null, 2), { mode: 0o600 });
   try { chmodSync(CREDENTIALS_PATH, 0o600); } catch { /* best effort on platforms without chmod */ }
+  // The home copy above is the fallback; a read-only project must not fail the whole login.
+  try { writeProjectAuth(creds); } catch { /* fall back to the home copy */ }
 }
 
 function clearCredentials() {
   try { rmSync(CREDENTIALS_PATH, { force: true }); } catch { /* already gone */ }
+  try { writeProjectAuth(null); } catch { /* no project staging file to clean */ }
 }
 
 // Pull the bb_refresh cookie value out of an axios Set-Cookie header (one or more cookies).
@@ -775,16 +843,24 @@ function addCommand(paths) {
   }
 
   const stagingPath = getStagingPath();
-  mkdirSync(dirname(stagingPath), { recursive: true });
+  ensureStagingDir();
+
+  // Preserve any other keys already in the file — notably the `auth` credential written by
+  // `byte login` — so staging files never signs the project out.
+  const existing = readJson(stagingPath);
+  const next = existing && typeof existing === "object" ? { ...existing } : {};
+  next.files = staged;
 
   writeFileSync(
     stagingPath,
     JSON.stringify(
-      { files: staged },
+      next,
       null,
       2
-    )
+    ),
+    { mode: 0o600 }
   );
+  try { chmodSync(stagingPath, 0o600); } catch { /* best effort on platforms without chmod */ }
 
   console.log(
     `Staged ${staged.length} file(s)`
@@ -1374,7 +1450,7 @@ function showHelp() {
   );
 
   console.log(
-    "      Sign in and store credentials in ~/.bytebin/credentials.json"
+    "      Sign in and save a 7-day session in .byte/index.json"
   );
 
   console.log("");
