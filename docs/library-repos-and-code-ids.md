@@ -211,58 +211,65 @@ The CLI does **not** share the browser's session machinery. The web flow's refre
 on every use, reuse-detection revokes the account on a stale replay, and a dashboard sign-in
 supersedes every other session — three separate ways `byte push` kept getting logged out. Instead:
 
-- **`byte login`** — prompts for email + password (or `--email`/`--password`), `POST`s to
-  **`/api/auth/cli/login`** (rate-limited with the same buckets as the web login), and stores the
-  result in `~/.bytebin/credentials.json` with mode `0600` (directory `0700`). The file holds the
-  15-minute access token, the long-lived **`cliToken`**, both expiries, the auth URL, and the user
-  record — no cookie, ever. The route sets no cookie and supersedes nothing, so a CLI login and a
-  web login coexist. Logging in again from the same machine best-effort-revokes the token it
-  replaces. Credentials are deliberately kept out of `.byterc.json` so a shared or committed config
-  file can never leak a token.
-- **The `cliToken`** is an opaque 384-bit token, stored server-side as a SHA-256 hash in the
-  **`cli_tokens`** table, created with a 7-day expiry. It is **never rotated**: every successful
-  refresh slides `expires_at` a fresh seven days forward (one atomic `UPDATE` that validates and
-  slides together). An actively used CLI therefore never expires; an untouched one lapses on its own
-  after a week. Web "log out everywhere" (`scope: "all"`) revokes CLI tokens too.
-- **`byte logout`** — best-effort `POST /api/auth/cli/logout` with the stored token (the old cookie
-  route is used for pre-`cliToken` credentials files), then deletes the credentials file.
-- **`byte whoami`** — prints the signed-in user, plus a note when the CLI session or access token
-  has expired.
-- **`byte push` / `byte update`** — resolve identity as the login session → error prompting
-  `byte login`. With a session, the CLI sends `Authorization: Bearer <token>` and no longer prompts
-  for a user id. Before each request it exchanges the `cliToken` at **`/api/auth/cli/refresh`** for
-  a fresh access token when the old one is expired or within 60 s of expiring (the exchange slides
-  the CLI token's expiry at the same time), and tells you to log in again if the refresh fails.
-  Older credentials files with a `refreshToken` still fall back to the old cookie route until the
-  next `byte login`. A legacy `--id <userId>` path exists but is gated behind `BYTE_ALLOW_LEGACY_ID=1`.
+- `byte login` — prompts for email + password (or `--email`/`--password`), `POST`s to
+`/api/auth/cli/login` (rate-limited with the same buckets as the web login), and stores the
+result in `~/.bytebin/credentials.json` with mode `0600` (directory `0700`). The file holds the
+15-minute access token, the long-lived `cliToken`, both expiries, the auth URL, and the user
+record — no cookie, ever. The route sets no cookie and supersedes nothing, so a CLI login and a
+web login coexist. Logging in again from the same machine best-effort-revokes the token it
+replaces. Credentials are deliberately kept out of `.byterc.json` so a shared or committed config
+file can never leak a token.
+- **The** `cliToken` is an opaque 384-bit token, stored server-side as a SHA-256 hash in the
+`cli_tokens` table, created with a 7-day expiry. It is **never rotated**: every successful
+refresh slides `expires_at` a fresh seven days forward (one atomic `UPDATE` that validates and
+slides together). An actively used CLI therefore never expires; an untouched one lapses on its own
+after a week. Web "log out everywhere" (`scope: "all"`) revokes CLI tokens too.
+- `byte logout` — best-effort `POST /api/auth/cli/logout` with the stored token (the old cookie
+route is used for pre-`cliToken` credentials files), then deletes the credentials file.
+- `byte whoami` — prints the signed-in user, plus a note when the CLI session or access token
+has expired.
+- `byte push` **/** `byte update` — resolve identity as the login session → error prompting
+`byte login`. With a session, the CLI sends `Authorization: Bearer <token>` and no longer prompts
+for a user id. Before each request it exchanges the `cliToken` at `/api/auth/cli/refresh` for
+a fresh access token when the old one is expired or within 60 s of expiring (the exchange slides
+the CLI token's expiry at the same time), and tells you to log in again if the refresh fails.
+Older credentials files with a `refreshToken` still fall back to the old cookie route until the
+next `byte login`. A legacy `--id <userId>` path exists but is gated behind `BYTE_ALLOW_LEGACY_ID=1`.
 
 ### How push authenticates end-to-end
 
-0. When the stored access token is stale, the CLI exchanges its long-lived `cliToken` at
+1. When the stored access token is stale, the CLI exchanges its long-lived `cliToken` at
+
    `POST /api/auth/cli/refresh` for a new one (that call also slides the `cli_tokens` expiry). The
-   `cliToken` itself never travels to the gateway — only the short-lived JWT does.
-1. The CLI holds a JWT access token (15 min, `type: "access"`, signed with `JWT_SECRET`).
-2. The **API gateway** relays the caller's `Authorization` header to llms-service
+     `cliToken` itself never travels to the gateway — only the short-lived JWT does.
+2. The CLI holds a JWT access token (15 min, `type: "access"`, signed with `JWT_SECRET`).
+3. The **API gateway** relays the caller's `Authorization` header to llms-service
+
    (`api-gateway/.../code-push.controller.js` and `code-update.controller.js`, via the existing
-   `lib/authorization.js` helper).
-3. **llms-service** verifies the token in a new `src/lib/auth.middleware.js` (mirrors
+     `lib/authorization.js` helper).
+4. **llms-service** verifies the token in a new `src/lib/auth.middleware.js` (mirrors
+
    `blog-service/auth.middleware.js`), sets `req.user = { userId, role }`, and the controllers use
-   `req.user.userId` as `ownerId`. A body `userId`/`id` remains only as a legacy fallback.
-4. The `RepoDesign` model in llms-service was **aligned to `ownerId: String`** to match file-service
+     `req.user.userId` as `ownerId`. A body `userId`/`id` remains only as a legacy fallback.
+5. The `RepoDesign` model in llms-service was **aligned to** `ownerId: String` to match file-service
+
    (both read/write the same `repodesigns` collection). It previously declared `ownerId: ObjectId`,
-   which threw a `CastError` on a Postgres UUID. The `mongoose.Types.ObjectId.isValid()` check was
-   removed from the push/update middlewares — a UUID is not, and should not be, a Mongo ObjectId.
+     which threw a `CastError` on a Postgres UUID. The `mongoose.Types.ObjectId.isValid()` check was
+     removed from the push/update middlewares — a UUID is not, and should not be, a Mongo ObjectId.
 
 This makes push work for every logged-in user, not just Mongo-ObjectId ones.
 
 > **Setup gotcha (caused real 401s).** llms-service reads `JWT_SECRET` **at require time** —
 > `auth.middleware.js` captures it into a top-level `const`. So two things must hold:
+>
 > 1. `llms-service/.env` must define `JWT_SECRET` with the **same value** as `client/.env`
+>
 >    (copy it; `.env.example` only has a placeholder).
 > 2. `server.js` must call `dotenv.config()` **before** `require("./src/app")`. A late `config()`
+>
 >    leaves `JWT_SECRET` undefined, `jwt.verify` throws, and every push returns
->    `401 Invalid or expired token` even for a perfectly valid login. (Fixed; blog-service already
->    did it in the right order.)
+>      `401 Invalid or expired token` even for a perfectly valid login. (Fixed; blog-service already
+>      did it in the right order.)
 >
 > Also note access tokens live only **15 minutes** — a stale token yields the same 401. The CLI
 > refreshes automatically on the next push, so re-run the push rather than re-login.
