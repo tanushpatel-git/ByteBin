@@ -553,6 +553,7 @@ async function loginCommand(extra) {
     saveCredentials(saved);
 
     console.log(`Logged in as ${user.email || email}`);
+    console.log("Session saved in .byte/index.json (valid for 7 days, renewed on each use).");
   } catch (error) {
     console.error(`Login failed: ${error.response ? `HTTP ${error.response.status}` : error.message}`);
     process.exit(1);
@@ -609,8 +610,13 @@ async function whoamiCommand() {
   // access-token note, which only promises a refresh that would fail the same way.
   if (creds.cliExpiresAt && Date.now() >= creds.cliExpiresAt) {
     console.log("CLI session expired; run 'byte login' again.");
-  } else if (creds.expiresAt && Date.now() >= creds.expiresAt) {
-    console.log("Access token expired; it will be refreshed on the next push/update.");
+  } else {
+    if (creds.cliExpiresAt) {
+      console.log(`Session valid until ${new Date(creds.cliExpiresAt).toLocaleString()} (renews on each use).`);
+    }
+    if (creds.expiresAt && Date.now() >= creds.expiresAt) {
+      console.log("Access token expired; it will be refreshed on the next push/update.");
+    }
   }
 }
 
