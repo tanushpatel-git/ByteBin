@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/http/api-client";
+import { AiMarkdown } from "@/components/AiMarkdown";
 
 const styles = {
   container: "flex h-[calc(100dvh-105px)] min-h-0 flex-col overflow-hidden bg-[#fbfaf3] max-[850px]:h-[calc(100dvh-88px)] max-[560px]:h-[calc(100dvh-82px)]",
@@ -164,36 +165,36 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
 
   const askAI = async () => {
     if (!aiPrompt.trim() || aiLoading) return;
-    if (!selectedFile) {
-      setAiMessages((prev) => [...prev, { role: "assistant", content: "Select a file first, then ask AI to modify it." }]);
-      return;
-    }
-    const prompt = aiPrompt;
+    const prompt = aiPrompt.trim();
+    const history = aiMessages.map((msg) => ({ role: msg.role, content: msg.content }));
     setAiPrompt("");
-    setAiMessages((prev) => [...prev, { role: "user", content: `Modify ${selectedFile.path}: ${prompt}` }]);
+    setAiMessages((prev) => [...prev, { role: "user", content: prompt }]);
     setAiLoading(true);
     try {
-      const result = await apiFetch<any>(`/api/git-workspace/${encodeURIComponent(repoId)}/ai/edit`, {
+      const result = await apiFetch<any>(`/api/git-workspace/${encodeURIComponent(repoId)}/ai/chat`, {
         method: "POST",
         body: JSON.stringify({
-          filePath: selectedFile.path,
-          fileContent: stagedChanges[selectedFile.path] ?? fileContent,
-          instruction: prompt,
+          message: prompt,
+          history,
+          filePath: selectedFile?.path,
+          fileContent: selectedFile ? stagedChanges[selectedFile.path] ?? fileContent : undefined,
         }),
       });
-      if (result.success && result.updatedContent) {
+      if (result.success && result.mode === "edit" && result.updatedContent) {
         setPendingChange({
-          filePath: selectedFile.path,
-          originalContent: result.originalContent ?? (stagedChanges[selectedFile.path] ?? fileContent),
+          filePath: result.filePath ?? selectedFile?.path,
+          originalContent: result.originalContent ?? (selectedFile ? stagedChanges[selectedFile.path] ?? fileContent : ""),
           proposedContent: result.updatedContent,
         });
         setShowDiff(true);
         setAiMessages((prev) => [...prev, { role: "assistant", content: "I've proposed changes. Review the diff and apply to stage them for pushing." }]);
+      } else if (result.success) {
+        setAiMessages((prev) => [...prev, { role: "assistant", content: result.answer || result.message || "I'm not sure how to respond to that." }]);
       } else {
-        setAiMessages((prev) => [...prev, { role: "assistant", content: result.message || "AI edit failed." }]);
+        setAiMessages((prev) => [...prev, { role: "assistant", content: result.message || "Something went wrong." }]);
       }
     } catch (e) {
-      setAiMessages((prev) => [...prev, { role: "assistant", content: "Error occurred while generating changes." }]);
+      setAiMessages((prev) => [...prev, { role: "assistant", content: "Error occurred while generating a response." }]);
     } finally {
       setAiLoading(false);
     }
@@ -363,7 +364,7 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
               rows={3}
               value={aiPrompt}
               onChange={(e) => setAiPrompt(e.target.value)}
-              placeholder={selectedFile ? `Ask AI to modify ${selectedFile.path}...` : "Select a file first..."}
+              placeholder={selectedFile ? `Ask about ${selectedFile.path}, or describe a change...` : "Ask anything about this repo, or describe a change..."}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -371,9 +372,9 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
                 }
               }}
             />
-            <button onClick={askAI} disabled={aiLoading || !aiPrompt.trim() || !selectedFile} className="mt-2 w-full px-3 py-1.5 rounded-md bg-[#252721] text-white text-[11px] hover:bg-[#3b3d35] disabled:opacity-50">
+            <button onClick={askAI} disabled={aiLoading || !aiPrompt.trim()} className="mt-2 w-full px-3 py-1.5 rounded-md bg-[#252721] text-white text-[11px] hover:bg-[#3b3d35] disabled:opacity-50">
               <Sparkles size={12} className="inline mr-1" />
-              Propose Change with RAG
+              Ask AI
             </button>
           </div>
         </div>
