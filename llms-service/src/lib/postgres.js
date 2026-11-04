@@ -4,6 +4,20 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL || process.env.POSTGRES_URL,
 });
 
+async function ensureCommitEmbeddingSchema() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS commit_embeddings (
+      repo TEXT NOT NULL,
+      sha TEXT NOT NULL,
+      model TEXT NOT NULL,
+      embedding JSONB NOT NULL,
+      embedded_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (repo, sha)
+    );
+    CREATE INDEX IF NOT EXISTS idx_commit_embeddings_repo ON commit_embeddings(repo);
+  `);
+}
+
 async function initSchema() {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS code_embeddings (
@@ -18,6 +32,7 @@ async function initSchema() {
     );
     CREATE INDEX IF NOT EXISTS idx_code_embeddings_project ON code_embeddings(project_id);
   `);
+  await ensureCommitEmbeddingSchema();
 }
 
-module.exports = { pool, initSchema };
+module.exports = { pool, initSchema, ensureCommitEmbeddingSchema };
