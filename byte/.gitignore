@@ -1,3 +1,5 @@
 node_modules
 .env
 somesomethign
+# Staging file also stores the project login session — never commit it.
+.byte/
