@@ -1,6 +1,6 @@
 const express = require('express');
 const authMiddleware = require('../../lib/auth.middleware');
-const { indexRepo, queryRepo, editRepoFile } = require('./rag.controller');
+const { indexRepo, queryRepo, editRepoFile, chatRepo } = require('./rag.controller');
 const { indexValidation, queryValidation } = require('./rag.middleware');
 
 const router = express.Router();
@@ -66,5 +66,39 @@ router.post("/index", authMiddleware, indexValidation, indexRepo);
  */
 router.post('/query', authMiddleware, queryValidation, queryRepo);
 router.post('/edit', authMiddleware, editRepoFile);
+
+/**
+ * @openapi
+ * /api/rag/chat:
+ *   post:
+ *     summary: Chat inside a repo — answers questions, or proposes an edit when a change is requested
+ *     tags: [RAG]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [projectId, message]
+ *             properties:
+ *               projectId:
+ *                 type: string
+ *               message:
+ *                 type: string
+ *               history:
+ *                 type: array
+ *               filePath:
+ *                 type: string
+ *                 description: Currently selected file; required for an edit.
+ *               fileContent:
+ *                 type: string
+ *                 description: Current content of the selected file; required for an edit.
+ *     responses:
+ *       200:
+ *         description: 'Returns mode chat with an answer, mode clarify with an answer, or mode edit with updatedContent.'
+ */
+router.post('/chat', authMiddleware, chatRepo);
 
 module.exports = router;
