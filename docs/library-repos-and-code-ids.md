@@ -321,6 +321,7 @@ Modified:
 - `llms-service/package.json` (+ jsonwebtoken)
 
 New:
+
 - `client/src/app/api/auth/cli/login/route.ts`
 - `client/src/app/api/auth/cli/refresh/route.ts`
 - `client/src/app/api/auth/cli/logout/route.ts`
@@ -403,74 +404,97 @@ and rows then cleaned up.
 
 ## 9. Known caveats / open items
 
-- **Pushing to a sub that does not exist yet returns `404`.** The push matches
-  `collections_files.sub_url` without creating it. Fix would be to create the sub on first push.
-  **Not done yet.**
-- **Legacy `--id` fallback.** Passing `--id <userId>` to push/update still works without a token but
-  is **off by default**: it trusts a client-supplied userId, so it now requires
-  `BYTE_ALLOW_LEGACY_ID=1` in the environment. The token path always wins when logged in.
-- **CLI sessions are not in the sessions UI.** `/api/auth/sessions` lists `refresh_tokens` only, so
-  a `cli_token` row does not appear as a device. It is still revoked by web "log out everywhere" and
-  by `byte logout`; only the *listing* is missing. **Not done yet.**
-- **Old credentials files fall back to the cookie flow.** A `credentials.json` written before the
-  `cliToken` flow has no `cliToken`, so `ensureFreshToken` uses the legacy
-  `bb_refresh` rotation path until the next `byte login` replaces the file. That path can still be
-  killed by a web sign-in (supersede) — re-login once to move to the new flow.
-- **Orphan cleanup is a delete on a GET.** It only runs when Mongo reports a complete view, but it is
-  still a write side-effect on a read endpoint (self-healing, consistent with the schema replay style).
-- **A main create always mints a fresh row.** Creating a sub *before* its main therefore leaves two
-  `projects` rows with the same `(user_id, name)` (pre-existing). The `sub_repo` helpers update by
-  `(user_id, name)`, so both rows track the same subs and the list shows the repo twice until the
-  duplicate is removed. The normal flow creates the main first, so this only arises from the unusual
-  sub-first path. **Not done yet.**
-- **`sub_repo` sync is a write on a GET.** Same self-healing-on-read trade-off as orphan cleanup
-  (guarded by the same Mongo-trust check).
-- **Live Mongo inspection done.** Sub-repo sync was verified end-to-end against the running services
-  (create → delete sub → delete last sub → drift self-heal → delete main); see §8.
+Pushing to a sub that does not exist yet returns 404. The push matches  
+collections_files.sub_url without creating it. Fix would be to create the sub on first push.  
+Not done yet.
+
+Legacy --id fallback. Passing --id <userId> to push/update still works without a token but  
+is off by default: it trusts a client-supplied userId, so it now requires  
+BYTE_ALLOW_LEGACY_ID=1 in the environment. The token path always wins when logged in.
+
+CLI sessions are not in the sessions UI. /api/auth/sessions lists refresh_tokens only, so  
+a cli_token row does not appear as a device. It is still revoked by web "log out everywhere" and  
+by byte logout; only the listing is missing. Not done yet.
+
+Old credentials files fall back to the cookie flow. A credentials.json written before the  
+cliToken flow has no cliToken, so ensureFreshToken uses the legacy  
+bb_refresh rotation path until the next byte login replaces the file. That path can still be  
+killed by a web sign-in (supersede) — re-login once to move to the new flow.
+
+Orphan cleanup is a delete on a GET. It only runs when Mongo reports a complete view, but it is  
+still a write side-effect on a read endpoint (self-healing, consistent with the schema replay style).
+
+A main create always mints a fresh row. Creating a sub before its main therefore leaves two  
+projects rows with the same (user_id, name) (pre-existing). The sub_repo helpers update by  
+(user_id, name), so both rows track the same subs and the list shows the repo twice until the  
+duplicate is removed. The normal flow creates the main first, so this only arises from the unusual  
+sub-first path. Not done yet.
+
+sub_repo sync is a write on a GET. Same self-healing-on-read trade-off as orphan cleanup  
+(guarded by the same Mongo-trust check).
+
+Live Mongo inspection done. Sub-repo sync was verified end-to-end against the running services  
+(create → delete sub → delete last sub → drift self-heal → delete main); see §8.
 
 ---
 
 ## 10. How to cross-check
 
 **Auth / push:**
+
 1. `byte login` → enter email + password → `Logged in as <email>`. Confirm `~/.bytebin/credentials.json`
+
    exists and is mode `0600`, and that it now holds a `cliToken` (no `refreshToken`).
 2. Confirm a row appeared in Postgres: `SELECT user_id, expires_at FROM cli_tokens;` — `expires_at`
+
    is ~7 days out.
 3. `byte whoami` → shows the signed-in user.
 4. `byte add .` then `byte push "Bytebin/Array"` → no `400 "Invalid user id"` and no Mongo
+
    `CastError`; the push reaches llms-service and updates the repo.
 5. `byte push "Bytebin/Array/Sliding Window"` → pushes to the `Sliding Window` sub.
 6. **Sliding expiry:** rewind the row (`UPDATE cli_tokens SET expires_at = now() + interval '30 seconds';`),
+
    wait for the stored access token to lapse (or set `expiresAt` in credentials.json to `0`), then
-   `byte push` again → succeeds, and the row's `expires_at` is back to ~7 days out.
+     `byte push` again → succeeds, and the row's `expires_at` is back to ~7 days out.
 7. Expire/delete the credentials file → `byte push` → `Not logged in. Run 'byte login' first`.
 8. `byte logout` → credentials file removed, `byte whoami` → `Not logged in`, and the row shows
+
    `revoked_at` set with reason `logout`. A subsequent `byte push` fails with
-   `Your session has expired` if credentials are restored from a backup.
+     `Your session has expired` if credentials are restored from a backup.
 
 **Library / code ids:**
+
 1. Create a main repo → the code id appears in the list and in the create dialog, with a copy button.
 2. Expand it → **Add sub repo** → create `Sliding Window` → it appears under **SUB REPOS** with code
+
    id `Bytebin/Array/Sliding Window`. No duplicate `Array` row is created.
 3. Delete a sub → only that sub disappears; the main repo and its code survive.
 4. Delete the main repo → the repo and all its subs disappear from the Library, and its Postgres row
+
    is gone.
 5. Orphan: delete a Mongo repo document behind the app's back → load / press **Refresh** → the stale
+
    row disappears from the Library (and is deleted from `projects`).
 
 **Code viewer:**
+
 1. A repo with code shows an **eye** on its row; a repo with no code shows the copy button instead.
 2. Click the eye → full-screen `/code/<projectId>` (no dashboard sidebar): file tree pinned on the left
+
    (main + subs), the first file's code on the right; click any file to switch.
 3. Edit a file → it gets a dot in the tree and an **Unsaved changes** pill; the top bar shows
+
    **Push code (n)**. Scroll a long file → only the code pane moves; the left tree stays put.
 4. Click **Push code** → the changed group(s) push, the edits clear, and the toast shows success; the
+
    Mongo document's `files`/`commitMessage`/`updatedAt` change (verify with the file-service
-   `getRepoByProjectId`). A push you don't own is `404`; no session → `401`; empty/invalid files → `400`.
+     `getRepoByProjectId`). A push you don't own is `404`; no session → `401`; empty/invalid files → `400`.
 5. Click **Commit & PR** in the code bar → a right panel shows the AI commit message and PR description
+
    for the current group (main or sub); after a push it reflects the newly generated text.
 6. **Back to library** returns to `/dashboard/library`.
 7. Click the eye on a sub card → same page with `?sub=<name>`, that sub's first file preselected.
 8. Open a project id that is not yours → 404 (no code leaks); with no session → redirect to login
+
    (`/login?redirect=/code/<id>`).
