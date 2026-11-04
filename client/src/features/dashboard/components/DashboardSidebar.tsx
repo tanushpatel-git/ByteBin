@@ -17,8 +17,6 @@ const navigation = [
   { label: "Git Control", icon: GitBranch, href: "/dashboard/git" },
   { label: "Git Commit Finding", icon: GitCommitHorizontal, href: "/dashboard/commits" },
   { label: "Library", icon: PlusCircle, href: "/dashboard/library" },
-  { label: "Model Library", icon: Box },
-  { label: "Saved Reports", icon: FileText },
   { label: "Settings", icon: Settings, href: "/dashboard/settings" },
 ];
 const recent = [{ title: "Customer Churn Prediction", meta: "Apr 28, 2025  ·  12 models" }, { title: "House Price Regression", meta: "Apr 26, 2025  ·  8 models" }, { title: "Titanic Classification", meta: "Apr 24, 2025  ·  6 models" }, { title: "Employee Attrition", meta: "Apr 22, 2025  ·  10 models" }];
@@ -27,5 +25,5 @@ export function DashboardSidebar() {
   const pathname = usePathname();
   const isGitWorkspace = pathname.startsWith("/dashboard/git/") && pathname !== "/dashboard/git/idea";
 
-  return <aside className={`${styles.sidebar}${isGitWorkspace ? " !h-[calc(100dvh-62px)] !min-h-0" : ""}`}><div className={styles.sideLinks}>{navigation.map(({ label, icon: Icon, href }) => href ? <Link key={label} href={href} className={pathname === href ? styles.selectedSide : ""}><Icon size={18} strokeWidth={1.7} /><span>{label}</span></Link> : <button key={label} type="button" disabled><Icon size={18} strokeWidth={1.7} /><span>{label}</span></button>)}</div><div className={styles.recent}><p>RECENT ANALYSES</p>{recent.map((item, i) => <button key={item.title} type="button"><span className={styles.recentIcon}>{i === 0 ? <BarChart3 size={15} /> : <FileText size={15} />}</span><span><b>{item.title}</b><small>{item.meta}</small></span>{i === 0 && <i />}</button>)}</div><div className={styles.sidebarNote}><span>“Better models<br />Better decisions”</span><div aria-hidden="true">✦</div></div></aside>;
+  return <aside className={`${styles.sidebar}${isGitWorkspace ? "!h-[calc(100dvh-62px)] !min-h-0" : ""}`}><div className={styles.sideLinks}>{navigation.map(({ label, icon: Icon, href }) => href ? <Link key={label} href={href} className={pathname === href ? styles.selectedSide : ""}><Icon size={18} strokeWidth={1.7} /><span>{label}</span></Link> : <button key={label} type="button" disabled><Icon size={18} strokeWidth={1.7} /><span>{label}</span></button>)}</div><div className={styles.recent}><p>RECENT ANALYSES</p>{recent.map((item, i) => <button key={item.title} type="button"><span className={styles.recentIcon}>{i === 0 ? <BarChart3 size={15} /> : <FileText size={15} />}</span><span><b>{item.title}</b><small>{item.meta}</small></span>{i === 0 && <i />}</button>)}</div><div className={styles.sidebarNote}><span>“Make Your Life Well<br />By Doing what your life”</span><div aria-hidden="true">✦</div></div></aside>;
 }
