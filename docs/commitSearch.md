@@ -78,14 +78,17 @@ api-gateway  (POST /api/commit/query)
   v
 llms-service (POST /api/commit/query)
   |
-  |  lexical prefilter
-  |  Gemini embeddings re-rank (optional)
+  |  BM25 lexical ranking
+  |  persisted commit embeddings + vector ranking
+  |  Reciprocal Rank Fusion
   |  LangChain ChatGroq generation
   v
 Answer + retrieved commits
 ```
 
 GitHub is only called from the Next.js server layer. The browser never receives a GitHub installation token, and the backend service never needs direct GitHub credentials.
+
+The retrieval changes, evaluation harness, and measured results are documented in [`docs/commitSearchRetrieval.md`](./commitSearchRetrieval.md).
 
 ---
 
@@ -110,7 +113,7 @@ GitHub is only called from the Next.js server layer. The browser never receives 
 
 | File | Purpose |
 | --- | --- |
-| `client/src/server/github/app.ts` | Added `listRepositoryCommits()`, `loadCommitFiles()`, and normalized commit types. |
+| `client/src/server/github/app.ts` | Added `listRepositoryCommits()`, `loadCommitDetails()`, `loadCommitFiles()`, commit descriptions, changed-file stats, bounded diff summaries, and normalized commit types. |
 
 ### Gateway
 
@@ -126,6 +129,16 @@ GitHub is only called from the Next.js server layer. The browser never receives 
 | `llms-service/src/features/commit-finder/commit-finder.route.js` | Express route + Swagger documentation for `/api/commit/query`. |
 | `llms-service/src/features/commit-finder/commit-finder.middleware.js` | Request validation. |
 | `llms-service/src/features/commit-finder/commit-finder.controller.js` | Retrieval, prompt construction, LangChain/Groq call, response. |
+| `llms-service/src/features/commit-finder/commit-search.js` | BM25 ranking, vector ranking, RRF fusion, sanitizing, embedding text, and retrieval config. |
+| `llms-service/src/features/commit-finder/commit-embedding-store.js` | Persisted embedding cache (PostgreSQL + memory), cache-aware vector loading, batch writes. |
+
+### Retrieval evaluation
+
+| File | Purpose |
+| --- | --- |
+| `llms-service/eval/commit-search/cases.json` | Real questions and expected commit prefixes. |
+| `llms-service/eval/commit-search/run.js` | Corpus export, retrieval modes, metrics, optional answer/judge evaluation. |
+| `llms-service/test/commit-search.test.js` | Unit tests for sanitizing, BM25, vector ranking, RRF, embedding text, and config. |
 
 ---
 
@@ -135,11 +148,15 @@ GitHub is only called from the Next.js server layer. The browser never receives 
 | --- | --- |
 | `client/src/features/dashboard/components/DashboardSidebar.tsx` | Added the `Git Commit Finding` navigation item and `GitCommitHorizontal` icon. |
 | `client/src/features/git/components/GitWorkspace.tsx` | Added a `Find Commit` button that opens `/dashboard/commits?repo=<repoId>`. |
-| `client/src/server/github/app.ts` | Added commit-history and commit-file helpers on top of the existing GitHub App client. |
+| `client/src/server/github/app.ts` | Added commit-history helpers, commit descriptions, changed-file stats, bounded diff summaries, and normalized commit types. |
+| `client/src/app/api/github/repos/[repoId]/commits/query/route.ts` | Sends descriptions/diff summaries and passes retrieval metadata, usage, and cost through. |
+| `client/src/features/commits/api/commits.ts` | Types for descriptions, diff summaries, retrieval metadata, usage, and cost. |
+| `llms-service/src/lib/postgres.js` | Added the `commit_embeddings` table and startup schema creation. |
+| `llms-service/src/features/rag/rag.llm.js` | Added `chatWithUsage()` so generation token usage can be reported. |
 | `api-gateway/src/app.js` | Registered `/api/commit`. |
 | `llms-service/src/app.js` | Registered `/api/commit`. |
 
-No PostgreSQL or MongoDB schema changes were required.
+The only schema change is `commit_embeddings`, which persists vectors keyed by repo and SHA so questions do not re-embed the same commits.
 
 ---
 
@@ -205,7 +222,7 @@ The Next.js route:
 1. Authenticates the user.
 2. Verifies the repo belongs to that user.
 3. Fetches up to **300 commits** from the branch (`3` pages of `100`).
-4. Picks up to **12 commits** to enrich with changed-file data:
+4. Picks up to **12 commits** to enrich with commit-detail data:
    - commits whose messages lexically match the question
    - plus the newest 6 commits as a fallback
 5. Calls GitHub's commit-detail endpoint for those SHAs:
@@ -214,14 +231,14 @@ The Next.js route:
 GET /repos/:owner/:name/commits/:sha
 ```
 
-6. Adds the changed file names to the payload.
+6. Adds the commit description, changed file names, additions/deletions, and a bounded diff summary to the payload.
 7. Forwards the question and commit history to:
 
 ```text
 POST ${BACKEND_URL}/api/commit/query
 ```
 
-8. Returns the AI answer and the commits used for it.
+8. Returns the AI answer and the commits used for it, plus retrieval/usage/cost metadata.
 
 The backend URL is the gateway (`http://localhost:8008` by default), not `llms-service` directly.
 
@@ -241,6 +258,8 @@ Each commit is normalized and bounded:
 
 - `sha` is required.
 - message is capped at 2,000 characters.
+- description is capped at 1,000 characters.
+- diff summary is capped at 1,000 characters.
 - file list is capped at 40 files.
 - author, date, and URL are stringified and bounded.
 - Duplicate SHAs are removed.
@@ -257,24 +276,36 @@ The route rejects:
 
 The commit history is the retrieval corpus. The controller uses a hybrid retrieval step:
 
-1. **Lexical prefilter**
+1. **Sanitize and dedupe.** Each commit is normalized once, with bounded message, description, diff summary, and files.
+
+2. **BM25 lexical ranking**
    - The question is tokenized.
    - English stop words such as "where", "did", "implemented", and "code" are removed.
-   - Commits are scored by occurrences of the remaining tokens in their message, author, and files.
+   - Commits are scored by BM25 over the headline (3×), description (2×), changed files (2×), and bounded diff summary (1×).
    - The top 80 lexical matches plus the 20 newest commits form the candidate pool.
 
-2. **Semantic re-rank (optional)**
-   - The candidate commits are embedded with the existing RAG embedding helper:
+3. **Persisted vector ranking**
+   - Candidate commits are embedded with the existing RAG embedding helper:
 
 ```js
 const { embedTexts, embedQuery, chat } = require('../rag/rag.llm');
 ```
 
-   - The question is embedded and compared to the candidate vectors with cosine similarity.
+   - Vectors are loaded from PostgreSQL by `(repo, sha, model)`; only cache misses are embedded.
+   - Embedding batches are persisted as they succeed, so a later failure does not discard earlier work.
+   - The question is embedded once and compared to the candidate vectors with cosine similarity.
+
+4. **Reciprocal Rank Fusion**
+   - BM25 and vector rankings are fused with RRF (`k = 60`, equal weights by default).
    - The top 16 commits are selected for the prompt.
 
-3. **Fallback**
-   - If the embedding provider is unavailable or returns an unexpected number of vectors, the controller logs the failure and uses the lexical ranking instead. The request still succeeds.
+5. **Fallback**
+   - If the embedding provider is unavailable or returns empty/unusable vectors, the controller logs the failure and uses the lexical ranking instead. The request still succeeds.
+   - If the embedding cache read/write fails, the request still uses fresh vectors and logs the cache problem.
+
+The retrieval response includes metadata: mode, timings, candidate counts, cache hits/misses/embedded, embedding tokens, and cost.
+
+The eval harness and measured results are in [`docs/commitSearchRetrieval.md`](./commitSearchRetrieval.md).
 
 ### 6.3 Prompt
 
@@ -284,8 +315,10 @@ The selected commits are formatted as Markdown context:
 Commit #<short sha>
 Date: ...
 Author: ...
-Message: ...
+Message: <headline>
+Description: <bounded commit body>
 Files changed: ...
+Diff summary: ...
 Link: ...
 ```
 
