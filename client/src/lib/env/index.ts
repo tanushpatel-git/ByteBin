@@ -41,6 +41,14 @@ export const serverEnv = {
   get BACKEND_URL() {
     return readOptional("BACKEND_URL") || readOptional("NEXT_PUBLIC_BACKEND_URL");
   },
+  /** Standalone email-service origin. */
+  get EMAIL_SERVICE_URL() {
+    return readOptional("EMAIL_SERVICE_URL") || "http://localhost:8012";
+  },
+  /** Shared secret for server-to-server calls to email-service. */
+  get EMAIL_SERVICE_API_KEY() {
+    return readOptional("EMAIL_SERVICE_API_KEY");
+  },
   /** Emergency switch: when `"true"`, every token bucket allows the request unconditionally. */
   get RATE_LIMIT_DISABLED() {
     return readOptional("RATE_LIMIT_DISABLED") === "true";
