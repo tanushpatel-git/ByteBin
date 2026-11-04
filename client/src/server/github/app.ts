@@ -149,7 +149,7 @@ export async function hasInstallations(userId: string) {
 }
 
 export async function getAuthorizedRepo(userId: string, repoId: string) {
-  return queryOne<any>(
+  return queryOne<AuthorizedRepoRow>(
     `SELECT r.*, i.installation_id AS github_installation_id FROM github_repos r
       JOIN github_installations i ON i.id = r.installation_id
       WHERE i.user_id = $1 AND r.id = $2`, [userId, repoId]);
@@ -178,7 +178,7 @@ export async function loadRepositoryTree(userId: string, repoKey: string, branch
   // GitHub truncates recursive tree responses for very large repositories. Walk each directory
   // tree separately in that case so the UI still receives every file instead of a partial prefix.
   const files: TreeEntry[] = [];
-  let pending: Array<{ sha: string; path: string }> = [{ sha: ref, path: "" }];
+  const pending: Array<{ sha: string; path: string }> = [{ sha: ref, path: "" }];
   while (pending.length) {
     const currentBatch = pending.splice(0, 20);
     const results = await Promise.all(currentBatch.map(async (directory) => {
