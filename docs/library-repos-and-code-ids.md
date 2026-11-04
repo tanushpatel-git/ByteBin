@@ -1,17 +1,17 @@
 # Library — repos, code ids, sub repos
 
-A cross-check reference for the Library work (dashboard + Postgres/Mongo linkage + `byte push`).
-Each section lists what changed and **where**, so behaviour can be verified against the code.
+A cross-check reference for the Library work (dashboard + Postgres/Mongo linkage + byte push).  
+Each section lists what changed and where, so behaviour can be verified against the code.
 
-Stack in play: `client` (Next.js), `api-gateway` (Express proxy), `file-service` (Express + Mongo),
-`llms-service` (code push + commit/PR messages), `byte` (CLI). Postgres owns account/repo identity;
-Mongo owns repo content.
+Stack in play: client (Next.js), api-gateway (Express proxy), file-service (Express + Mongo),  
+llms-service (code push + commit/PR messages), byte (CLI). Postgres owns account/repo identity;  
+Mongo owns repo content. Done By Tanush's Patel.
 
 ---
 
 ## 1. Data model
 
-**Postgres `projects`** (`client/src/server/db/schema.ts`)
+**Postgres** `projects` (`client/src/server/db/schema.ts`)
 
 | Column | Purpose |
 | --- | --- |
@@ -22,7 +22,7 @@ Mongo owns repo content.
 | `title_code` | **New.** The shareable code id (e.g. `Bytebin/day1/project1`). Added via `ALTER TABLE projects ADD COLUMN IF NOT EXISTS title_code`, so it applies to existing databases on boot. |
 | `sub_repo` | **New.** `text[]` of the sub repo names the main repo currently contains — `NULL` when none (or when every sub was removed), `{Sliding Window, Sub Array}` when there are. Added via `ALTER TABLE projects ADD COLUMN IF NOT EXISTS sub_repo text[]`. Kept in step by the create/delete routes and **self-healed from Mongo on list** (see §3). Sub code ids are still *derived* (`Bytebin/<main>/<sub>`), never stored. |
 
-**Mongo `RepoDesign`** (`file-service/src/features/repo_management/repoDesign.model.js`)
+**Mongo** `RepoDesign` (`file-service/src/features/repo_management/repoDesign.model.js`)
 
 - `ownerId` — Postgres user id (string).
 - `projectId` — Postgres `projects.id` (string). The link back to the account.
@@ -58,11 +58,11 @@ A sub repo no longer mints a second Postgres row for the same main name:
 - `findProjectByUserAndName()` in `client/src/server/db/project.repository.ts` looks up the main repo's row.
 - If `subFileName` is provided and that row exists, the route **reuses** it and skips `createProject`.
 - The row always stores the **main** code id (`Bytebin/day1`). A combined create — main *and* sub in one
-  request — and a sub that minted the row both get the main's id synthesized, never the sub's
-  (`Bytebin/day1/project1`). Without this, the row was stored blank (or, earlier, with the sub's id), so
-  the main and its sub both rendered `Bytebin/day1/project1/project1`.
+request — and a sub that minted the row both get the main's id synthesized, never the sub's
+(`Bytebin/day1/project1`). Without this, the row was stored blank (or, earlier, with the sub's id), so
+the main and its sub both rendered `Bytebin/day1/project1/project1`.
 - On every sub create, `appendProjectSubRepo()` adds the sub name to the row's `sub_repo` array
-  (idempotently), so Postgres reflects what the repo now contains.
+(idempotently), so Postgres reflects what the repo now contains.
 - Rollback on failure only deletes a row this request actually created.
 
 ---
@@ -107,10 +107,10 @@ same guard covers the `sub_repo` sync.
 → gateway `api-gateway/src/features/repo/repo.controller.js` → file service.
 
 - `mainFileName` only → deletes the whole Mongo document (subs included) **and** the Postgres row(s)
-  for that user/name (`deleteProjectsByUserAndName`).
+for that user/name (`deleteProjectsByUserAndName`).
 - `mainFileName` + `subFileName` → removes just that sub from `collections_files`, and drops the name
-  from the main repo's `sub_repo` array (`removeProjectSubRepo`, which collapses an emptied array back
-  to `NULL`). The main repo's Postgres row — and its code id — is left intact.
+from the main repo's `sub_repo` array (`removeProjectSubRepo`, which collapses an emptied array back
+to `NULL`). The main repo's Postgres row — and its code id — is left intact.
 
 **Backend semantics fix** `file-service/.../repoDelete.controller.js`:
 deleting a sub previously also deleted the *entire* document when it held only one sub — destroying the
@@ -126,10 +126,10 @@ no pushed code of its own.
 `client/src/features/dashboard/components/LibraryPanel.tsx`
 
 - **Code id + copy button** on every repo row (`Bytebin/day1`). When a repo or sub has code, an **eye**
-  button replaces the copy button on that row and opens the code viewer (§5.1); the copy button stays
-  for entries with no code yet.
+button replaces the copy button on that row and opens the code viewer (§5.1); the copy button stays
+for entries with no code yet.
 - **Expand** a repo → main code (one copyable block per file) and a **SUB REPOS** section. A repo or
-  sub with no code shows only its code id plus a `byte push <code-id>` hint. No starter templates.
+sub with no code shows only its code id plus a `byte push <code-id>` hint. No starter templates.
 - **Add sub repo** — inline form inside an expanded repo (name + optional description).
 - **Delete** — trash icon on each repo row (main) and on each sub card, each behind a confirm dialog.
 - **Refresh** — icon button in the toolbar re-fetches the list.
@@ -160,33 +160,33 @@ global Lenis smooth-scroll does not hijack them.)
 The code is **editable in the browser** and can be pushed back from the web app:
 
 - Each file is a textarea (line-number gutter, 2-space Tab, monospace). Edits are keyed by
-  `<group>⠂<path>` and held in memory; a file with unsaved edits shows a dot in the tree and an
-  **Unsaved changes** pill, and the top bar shows **Push code (n)** where `n` is the changed-file count.
+`<group>⠂<path>` and held in memory; a file with unsaved edits shows a dot in the tree and an
+**Unsaved changes** pill, and the top bar shows **Push code (n)** where `n` is the changed-file count.
 - **Push code** sends each changed file *group* — the main repo's files, or one sub repo's files — to
-  `POST /api/repo/[projectId]/push` with `{ subFileName?, files }` (whole-group file maps, matching the
-  CLI's per-repo/per-sub push). On success the group's edits clear and the code query is invalidated.
+`POST /api/repo/[projectId]/push` with `{ subFileName?, files }` (whole-group file maps, matching the
+CLI's per-repo/per-sub push). On success the group's edits clear and the code query is invalidated.
 - **Commit & PR** button in the code bar opens a right-hand panel showing, for the file's group (main
-  or sub), the **AI-generated commit message** and **PR description** from that group's last push. These
-  come from the repo document's `commitMessage`/`prDescription` (main) and each sub's own fields, so
-  after a push the invalidated query reloads them and the panel shows the new text. If a group has never
-  been pushed, the panel says so.
+or sub), the **AI-generated commit message** and **PR description** from that group's last push. These
+come from the repo document's `commitMessage`/`prDescription` (main) and each sub's own fields, so
+after a push the invalidated query reloads them and the panel shows the new text. If a group has never
+been pushed, the panel says so.
 - That route checks the caller owns the repo (`findProjectByIdForUser`), then relays to the gateway
-  `/api/push/execute` **with the caller's own bearer token**, so llms-service verifies identity itself.
-  The push regenerates the commit message + PR description (LLM) and writes `files` into Mongo.
+`/api/push/execute` **with the caller's own bearer token**, so llms-service verifies identity itself.
+The push regenerates the commit message + PR description (LLM) and writes `files` into Mongo.
 
 The code comes straight from Mongo, never through the client:
 
-- `RepoCodeView` → `useRepoCode` → `getRepoCode(projectId)` posts to **`/api/repo/[projectId]`**.
+- `RepoCodeView` → `useRepoCode` → `getRepoCode(projectId)` posts to `/api/repo/[projectId]`.
 - That route resolves the caller from the access token, looks the row up by `projectId` **and** the
-  signed-in user (`findProjectByIdForUser`), and only then asks the file service for the document. A
-  repo the caller does not own is a `404`, so code ids cannot be used to read someone else's repo.
+signed-in user (`findProjectByIdForUser`), and only then asks the file service for the document. A
+repo the caller does not own is a `404`, so code ids cannot be used to read someone else's repo.
 - Gateway: `GET /api/repo/getRepoByProjectId/:projectId` → file-service `repoGet.getRepoByProjectId`
-  (`RepoDesign.findOne({ projectId })`), which returns the whole document (`files` + every sub's
-  `files`, plus `commitMessage`/`prDescription` on the document and on each sub). Hooks/API:
-  `useRepoCode.ts`, `usePushRepoCode.ts`, `getRepoCode` + `pushRepoCode` +
-  `RepoCode`/`RepoCodeSubFile`/`PushRepoCodeInput` in `api/repo.ts`.
+(`RepoDesign.findOne({ projectId })`), which returns the whole document (`files` + every sub's
+`files`, plus `commitMessage`/`prDescription` on the document and on each sub). Hooks/API:
+`useRepoCode.ts`, `usePushRepoCode.ts`, `getRepoCode` + `pushRepoCode` +
+`RepoCode`/`RepoCodeSubFile`/`PushRepoCodeInput` in `api/repo.ts`.
 - `/code` is a protected page (added to `protectedRoutes` in `src/proxy.ts`), and the component also
-  redirects to `/login?redirect=/code/<id>` once auth is known and there is no user.
+redirects to `/login?redirect=/code/<id>` once auth is known and there is no user.
 
 ---
 
@@ -196,10 +196,10 @@ The code comes straight from Mongo, never through the client:
 
 - New `parseCodeId()` accepts `Bytebin/<main>[/<sub>]` **or** a bare `<main>[/<sub>]`.
 - `byte push` now prompts **"Enter the code ID (quote it if it has spaces…)"** when none is given.
-  Accepts a positional code id or `--code-id`.
+Accepts a positional code id or `--code-id`.
 - Help text and examples updated.
 - `byte update` now reuses `parseCodeId()` (it previously re-implemented parsing and only worked
-  with a `Bytebin/`-prefixed id).
+with a `Bytebin/`-prefixed id).
 
 ### CLI login (`byte login` / `logout` / `whoami`)
 
