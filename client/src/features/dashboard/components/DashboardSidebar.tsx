@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { BarChart3, Box, FileText, GitBranch, GitCommitHorizontal, Home, PlusCircle, Settings } from "lucide-react";
+import { BarChart3, FileText, GitBranch, GitCommitHorizontal, Home, PlusCircle, Settings } from "lucide-react";
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
 const styles = {
   sidebar: "sticky top-[62px] flex h-[calc(100vh-62px)] min-h-[650px] flex-col self-start border-r border-[#deded1] px-[17px] py-5 max-[1180px]:px-3 max-[850px]:hidden",
