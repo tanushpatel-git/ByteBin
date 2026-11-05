@@ -17,9 +17,7 @@ const styles = {
 
 type DashboardPrefs = {
   notificationsEnabled: boolean;
-  avatarData: string;
   updateNotifications: (enabled: boolean) => void;
-  updateAvatar: (avatar: string) => void;
 };
 
 const PrefsContext = createContext<DashboardPrefs | null>(null);
@@ -37,7 +35,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const authReady = useAppSelector(selectAuthReady);
   const router = useRouter();
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof window === "undefined" ? true : window.localStorage.getItem("bytebin:notifications-enabled") !== "false");
-  const [avatarData, setAvatarData] = useState(() => typeof window === "undefined" ? "" : window.localStorage.getItem("bytebin:profile-avatar") ?? "");
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
@@ -49,22 +46,17 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     window.localStorage.setItem("bytebin:notifications-enabled", String(enabled));
   }
 
-  function updateAvatar(avatar: string) {
-    setAvatarData(avatar);
-    window.localStorage.setItem("bytebin:profile-avatar", avatar);
-  }
-
   if (!authReady || !user) {
     return <SessionTransition state={authReady ? "redirecting" : "connecting"} />;
   }
 
   return (
-    <PrefsContext.Provider value={{ notificationsEnabled, avatarData, updateNotifications, updateAvatar }}>
+    <PrefsContext.Provider value={{ notificationsEnabled, updateNotifications }}>
       <div className={`${styles.app}${isGitWorkspace ? " h-dvh overflow-hidden" : ""}`}>
         <DashboardHeader
           name={user?.name || "Amaan"}
           email={user?.email}
-          avatarData={avatarData}
+          avatarData={user.avatarUrl}
           notificationsEnabled={notificationsEnabled}
           onNotificationsClick={() => setNotice(notificationsEnabled ? "Notification alerts are on. Manage them in Settings." : "Notification alerts are off. Manage them in Settings.")}
           onSettingsClick={() => router.push("/dashboard/settings")}
