@@ -49,6 +49,14 @@ export const serverEnv = {
   get EMAIL_SERVICE_API_KEY() {
     return readOptional("EMAIL_SERVICE_API_KEY");
   },
+  /** ImageKit server-side private key. Uploads are disabled when this is unset. */
+  get IMAGEKIT_PRIVATE_KEY() {
+    return readOptional("IMAGEKIT_PRIVATE_KEY");
+  },
+  /** Folder that receives every avatar upload. */
+  get IMAGEKIT_AVATAR_FOLDER() {
+    return readOptional("IMAGEKIT_AVATAR_FOLDER") || "/bytebin/avatars";
+  },
   /** Emergency switch: when `"true"`, every token bucket allows the request unconditionally. */
   get RATE_LIMIT_DISABLED() {
     return readOptional("RATE_LIMIT_DISABLED") === "true";
