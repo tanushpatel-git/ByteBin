@@ -6,7 +6,7 @@ import { signInThunk, signUpThunk } from "@/lib/store/auth-slice";
 import type { AuthMode, AuthFormValues } from "../types";
 import { AuthErrors, AuthField, validateAuthField, validateAuthForm } from "../lib/validation";
 
-const EMPTY_VALUES: AuthFormValues = { name: "", email: "", password: "", role: "guest" };
+const EMPTY_VALUES: AuthFormValues = { name: "", email: "", password: "", role: "student" };
 
 export function useAuthForm(mode: AuthMode) {
   const isRegister = mode === "register";
