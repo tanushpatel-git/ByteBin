@@ -129,6 +129,36 @@ export const updateRoleThunk = createAsyncThunk(
   },
 );
 
+export const uploadAvatarThunk = createAsyncThunk(
+  "auth/uploadAvatar",
+  async (file: File): Promise<AuthResult> => {
+    const body = new FormData();
+    body.append("file", file);
+
+    const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/profile/avatar", {
+      method: "POST",
+      body,
+    });
+
+    if (!result.success) return { success: false, message: result.message };
+
+    return adopt(result.user, result.accessToken);
+  },
+);
+
+export const removeAvatarThunk = createAsyncThunk(
+  "auth/removeAvatar",
+  async (): Promise<AuthResult> => {
+    const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/profile/avatar", {
+      method: "DELETE",
+    });
+
+    if (!result.success) return { success: false, message: result.message };
+
+    return adopt(result.user, result.accessToken);
+  },
+);
+
 export const updatePasswordThunk = createAsyncThunk(
   "auth/updatePassword",
   async (
