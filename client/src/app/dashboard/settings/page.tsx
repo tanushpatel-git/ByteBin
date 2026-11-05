@@ -7,14 +7,12 @@ import { useDashboardPrefs } from "@/features/dashboard/components/DashboardShel
 
 export default function SettingsPage() {
   const user = useAppSelector(selectAuthUser);
-  const { notificationsEnabled, avatarData, updateNotifications, updateAvatar } = useDashboardPrefs();
+  const { notificationsEnabled, updateNotifications } = useDashboardPrefs();
 
   return (
     <SettingsPanel
       key={user ? `${user.id}:${user.role}` : "loading"}
       user={user}
-      avatarData={avatarData}
-      onAvatarChange={updateAvatar}
       notificationsEnabled={notificationsEnabled}
       onNotificationsChange={updateNotifications}
     />
