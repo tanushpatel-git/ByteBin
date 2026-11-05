@@ -87,7 +87,7 @@ export async function createUser(user: NewUser): Promise<UserRow | null> {
   try {
     return await queryOne<UserRow>(
       `INSERT INTO users (name, email, password, role, merchant_code, firebase_uid, auth_provider)
-       VALUES ($1, $2, COALESCE($3, ''), COALESCE($4, 'guest'), $5, COALESCE($6, ''), COALESCE($7, 'password'))
+       VALUES ($1, $2, COALESCE($3, ''), COALESCE($4, 'student'), $5, COALESCE($6, ''), COALESCE($7, 'password'))
        RETURNING ${USER_COLUMNS}`,
       [
         user.name,
