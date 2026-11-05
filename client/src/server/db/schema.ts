@@ -19,14 +19,26 @@ export const SCHEMA_STATEMENTS: string[] = [
      email          text        NOT NULL,
      password       text        NOT NULL DEFAULT '',
      navy_code      text        NOT NULL DEFAULT '',
-     role           text        NOT NULL DEFAULT 'guest'
-                     CHECK (role IN ('guest', 'student', 'developer', 'merchant', 'navy', 'coastguard')),
+     role           text        NOT NULL DEFAULT 'student'
+                     CHECK (role IN ('student', 'developer')),
      merchant_code  text        NOT NULL,
      firebase_uid   text        NOT NULL DEFAULT '',
      auth_provider  text        NOT NULL DEFAULT 'password',
+     avatar_url     text        NOT NULL DEFAULT '',
+     avatar_file_id text        NOT NULL DEFAULT '',
      created_at     timestamptz NOT NULL DEFAULT now(),
      updated_at     timestamptz NOT NULL DEFAULT now()
    )`,
+
+  // Existing databases already have `users`, so the avatar columns are also added directly.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url text NOT NULL DEFAULT ''`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_file_id text NOT NULL DEFAULT ''`,
+
+  // Existing databases keep the old CHECK and any retired role values. Rewrite those rows to the
+  // default role, then replace the constraint so only the two supported roles remain.
+  `UPDATE users SET role = 'student', updated_at = now() WHERE role NOT IN ('student', 'developer')`,
+  `ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`,
+  `ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('student', 'developer'))`,
 
   // Emails are stored already lowercased by the callers, so a plain unique index is enough to make
   // "one account per address" a database guarantee instead of a check-then-insert race.
