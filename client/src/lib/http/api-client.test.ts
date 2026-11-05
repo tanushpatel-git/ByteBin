@@ -33,6 +33,18 @@ describe("apiFetch", () => {
     expect(headersOf(fetchMock.mock.calls[0]).get("Content-Type")).toBe("application/json");
   });
 
+  it("leaves the content type unset for FormData uploads", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(mockResponse({ success: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const body = new FormData();
+    body.append("file", new Blob(["avatar"], { type: "image/png" }), "avatar.png");
+
+    await apiFetch("/api/profile/avatar", { method: "POST", body });
+
+    expect(headersOf(fetchMock.mock.calls[0]).get("Content-Type")).toBeNull();
+  });
+
   it("sends the in-memory access token as a bearer header", async () => {
     setAuthSnapshot({ accessToken: "access-123", user: USER });
     const fetchMock = vi.fn().mockResolvedValue(mockResponse({ success: true }));
