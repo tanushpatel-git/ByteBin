@@ -357,7 +357,7 @@ two effects that used to sit in `AuthContext`:
   StrictMode's double-invoke cannot exchange the refresh cookie twice.
 
 `ready` stays `false` until bootstrap settles (`auth-slice.ts:100-106`), which is what keeps
-protected UI from flashing a guest state. Client components read the store through
+protected UI from flashing a signed-out state. Client components read the store through
 `useAppDispatch` / `useAppSelector` (`src/lib/store/hooks.ts:8-9`), and sign-out UI goes through
 `useSignOut` (`src/features/auth/hooks/useSignOut.ts:7`), which just dispatches `signOutThunk`
 and exposes a `pending` flag.
