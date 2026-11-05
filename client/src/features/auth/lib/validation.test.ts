@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateAuthField, validateAuthForm } from "./validation";
 
-const base = { name: "", email: "", password: "", role: "guest" };
+const base = { name: "", email: "", password: "", role: "student" };
 
 describe("validateAuthField — email", () => {
   it("accepts a normal address", () => {
@@ -56,16 +56,20 @@ describe("validateAuthField — name and role", () => {
   it("rejects a role outside the allowed set", () => {
     expect(validateAuthField("role", { ...base, role: "admin" }, true)).toMatch(/option that fits/i);
   });
+
+  it("rejects the retired guest role", () => {
+    expect(validateAuthField("role", { ...base, role: "guest" }, true)).toMatch(/option that fits/i);
+  });
 });
 
 describe("validateAuthForm", () => {
   it("collects every invalid field for register", () => {
-    const errors = validateAuthForm({ name: "A", email: "nope", password: "abc", role: "guest" }, true);
+    const errors = validateAuthForm({ name: "A", email: "nope", password: "abc", role: "student" }, true);
     expect(Object.keys(errors).sort()).toEqual(["email", "name", "password"]);
   });
 
   it("only checks email and password on login", () => {
-    const errors = validateAuthForm({ name: "", email: "dev@bytebin.dev", password: "bytebin2026", role: "guest" }, false);
+    const errors = validateAuthForm({ name: "", email: "dev@bytebin.dev", password: "bytebin2026", role: "student" }, false);
     expect(errors).toEqual({});
   });
 
