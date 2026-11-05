@@ -24,6 +24,7 @@ export type SessionUser = {
   role: string;
   navyCode: string;
   merchantCode: string;
+  avatarUrl: string;
   /** False when the account was created through Google/GitHub only and has no password yet. */
   hasPassword: boolean;
 };
