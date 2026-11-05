@@ -137,6 +137,27 @@ export async function updateUserRole(id: string, role: string): Promise<UserRow 
 }
 
 /**
+ * Stores the caller's new avatar location, returning the refreshed row or null when the id is
+ * malformed or the account no longer exists.
+ */
+export async function updateUserAvatar(
+  id: string,
+  avatar: { url: string; fileId: string },
+): Promise<UserRow | null> {
+  if (!isValidUuid(id)) return null;
+
+  return queryOne<UserRow>(
+    `UPDATE users
+        SET avatar_url = $2,
+            avatar_file_id = $3,
+            updated_at = now()
+      WHERE id = $1
+      RETURNING ${USER_COLUMNS}`,
+    [id, avatar.url, avatar.fileId],
+  );
+}
+
+/**
  * Writes a new password hash for the caller, returning the refreshed row or null when the id is
  * malformed or the account no longer exists. Used both to change an existing password and to add
  * one to a Google/GitHub-only account.
