@@ -265,7 +265,7 @@ process computes the same bit positions for the same email.
 |---|---|---|
 | `src/server/db/connect.ts` | `connectDb()` (Pool, memoised on `global`), `query`, `queryOne`, `withTransaction` | `connect.ts:56` |
 | `src/server/db/schema.ts` | `SCHEMA_STATEMENTS` — idempotent DDL for `users` and `refresh_tokens`, replayed on boot | `schema.ts:15` |
-| `src/server/db/user.repository.ts` | `findUserByEmail`, `findUserById`, `createUser`, `attachFirebaseIdentity`, `toSessionUser` (maps `id`/`navy_code`/`merchant_code` onto `SessionUser`) | `user.repository.ts:50` |
+| `src/server/db/user.repository.ts` | `findUserByEmail`, `findUserById`, `createUser`, `attachFirebaseIdentity`, `updateUserAvatar`, `toSessionUser` (maps `id`/`navy_code`/`merchant_code`/`avatar_url` onto `SessionUser`) | `user.repository.ts:50` |
 | `src/server/db/uuid.ts` | `isValidUuid()` — guards id parameters before they reach a `uuid` column | `uuid.ts:11` |
 | `src/server/cache/redis.ts` | `getRedisClient()` — raw Upstash client, `null` if unconfigured; `cacheGet` / `cacheSet` — no-ops if Redis is unset | `redis.ts:21`, `:25`, `:37` |
 | `src/server/cache/bloom.ts` | `bloomSizing`, `bloomProbes` — probe math shared by the email filter | `bloom.ts:24`, `:41` |
