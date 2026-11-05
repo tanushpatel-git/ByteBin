@@ -14,7 +14,7 @@ export const SESSION_CACHE_TTL = 3600;
 const loadUserById = cache(async (userId: string): Promise<SessionUser | null> => {
   const cacheKey = `user:${userId}`;
   const cached = await cacheGet<SessionUser>(cacheKey);
-  if (cached) return cached;
+  if (cached) return { ...cached, avatarUrl: cached.avatarUrl ?? "" };
 
   const user = await findUserById(userId);
   if (!user) return null;
