@@ -229,7 +229,7 @@ export const authReducer = authSlice.reducer;
 
 export const selectAuthUser = (state: { auth: AuthState }) => state.auth.user;
 
-/** False until the bootstrap settles, so chrome can hold off claiming the visitor is a guest. */
+/** False until the bootstrap settles, so chrome can hold off claiming the visitor is signed out. */
 export const selectAuthReady = (state: { auth: AuthState }) => state.auth.ready;
 
 export const selectPasswordStatus = (state: { auth: AuthState }) => state.auth.password.status;
