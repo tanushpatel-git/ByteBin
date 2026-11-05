@@ -19,8 +19,8 @@ const userSchema = new mongoose.Schema({
     },
     role: {
         type: String,
-        enum: ["merchant", "navy", "coastguard"],
-        default: "coastguard"
+        enum: ["student", "developer"],
+        default: "student"
     },
     merchantCode: {
         type: String,
