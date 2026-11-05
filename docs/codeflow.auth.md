@@ -567,9 +567,8 @@ another user's sessions, and a non-uuid id short-circuits to `false`
 `src/proxy.ts:15` is the Next 16 edge guard, registered by the file-name convention
 (`src/proxy.ts`, no config key needed).
 
-- `protectedRoutes = ["/dashboard", "/workspace"]` — `proxy.ts:5`
-- `guestOnlyRoutes = ["/login", "/register"]` — `proxy.ts:6`
-- `bypassPrefixes = ["/api", "/_next", "/favicon.ico"]` — `proxy.ts:7`
+- `protectedRoutes = ["/dashboard", "/workspace", "/code"]` — `proxy.ts:5`
+- `bypassPrefixes = ["/api", "/_next", "/favicon.ico"]` — `proxy.ts:6`
 
 It only checks for the **presence** of `bb_refresh`. It cannot verify a signature at the edge
 (no `node:crypto`, and the access token lives in the browser's memory anyway). Its whole job is
