@@ -10,6 +10,7 @@ export type SessionUser = {
   role: string;
   navyCode: string;
   merchantCode: string;
+  avatarUrl: string;
   /** False for accounts created through Google/GitHub only, so settings can offer to set a password. */
   hasPassword: boolean;
 };
@@ -25,11 +26,13 @@ export type UserRow = {
   merchant_code: string;
   firebase_uid: string;
   auth_provider: string;
+  avatar_url: string;
+  avatar_file_id: string;
   created_at: Date;
   updated_at: Date;
 };
 
-/** Everything needed to insert a user. `role` falls back to the column default, `guest`. */
+/** Everything needed to insert a user. `role` falls back to the column default, `student`. */
 export type NewUser = {
   name: string;
   email: string;
@@ -40,10 +43,10 @@ export type NewUser = {
   authProvider?: string;
 };
 
-const USER_COLUMNS = "id, name, email, password, navy_code, role, merchant_code, firebase_uid, auth_provider";
+const USER_COLUMNS = "id, name, email, password, navy_code, role, merchant_code, firebase_uid, auth_provider, avatar_url, avatar_file_id";
 
 /** Roles a signed-in visitor may pick from the dashboard. Mirror of `AUTH_ROLES` on the client. */
-const USER_ROLES = new Set(["guest", "student", "developer"]);
+const USER_ROLES = new Set(["student", "developer"]);
 
 /** Postgres raises this from a unique index. It is the only constraint error these paths expect. */
 const UNIQUE_VIOLATION = "23505";
@@ -60,6 +63,7 @@ export function toSessionUser(user: UserRow): SessionUser {
     role: user.role,
     navyCode: user.navy_code,
     merchantCode: user.merchant_code,
+    avatarUrl: user.avatar_url,
     hasPassword: Boolean(user.password),
   };
 }
