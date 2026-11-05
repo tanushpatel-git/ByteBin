@@ -398,7 +398,7 @@ they are still typing their email address for the first time.
 | `src/features/auth/lib/validation.ts` | `validateAuthField(field, values, isRegister)` | `validation.ts:20` |
 | | `validateAuthForm(values, isRegister)` | `validation.ts:59` |
 | | `AUTH_PATTERNS` (name/email/password regex) | `validation.ts:1` |
-| | `AUTH_ROLES = ["guest","student","developer"]` | `validation.ts:7` |
+| | `AUTH_ROLES = ["student","developer"]` | `validation.ts:7` |
 | `src/features/auth/lib/roles.ts` | `ROLE_OPTIONS` — label + hint per role | `roles.ts:9` |
 | `src/features/auth/lib/messages.ts` | `PAGE_ERRORS` (from `?error=`) | `messages.ts:4` |
 | | `SOCIAL_ERRORS` (Firebase codes → copy) | `messages.ts:17` |
