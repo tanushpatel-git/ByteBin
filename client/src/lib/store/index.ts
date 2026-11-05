@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
-import { authReducer } from "./auth-slice";
+import { authReducer, uploadAvatarThunk } from "./auth-slice";
 import { toastReducer } from "./toast-slice";
 import { pageTransitionReducer, navigateRegistered } from "./page-transition-slice";
 import { listenerMiddleware } from "./listeners";
@@ -13,11 +13,15 @@ export function makeStore() {
     },
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({
-        // The only non-serializable value we hold is the transition machine's navigate callback,
-        // which is registered once by <PageTransition> and is not state worth persisting or
-        // replaying. Everything else must stay strictly serialisable.
+        // The transition machine holds a navigate callback, and an avatar upload carries a File
+        // through the thunk lifecycle. Neither is state worth persisting or replaying.
         serializableCheck: {
-          ignoredActions: [navigateRegistered.type],
+          ignoredActions: [
+            navigateRegistered.type,
+            uploadAvatarThunk.pending.type,
+            uploadAvatarThunk.fulfilled.type,
+            uploadAvatarThunk.rejected.type,
+          ],
           ignoredPaths: ["pageTransition.navigate"],
         },
       }).prepend(listenerMiddleware.middleware),
