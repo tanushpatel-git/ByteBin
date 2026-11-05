@@ -12,7 +12,7 @@ type RolePickerProps = {
 export default function RolePicker({ value, error, onChange }: RolePickerProps) {
   return (
     <>
-      <fieldset className="m-0 grid grid-cols-3 gap-2 border-0 p-0 [@media(max-width:420px)]:grid-cols-1" aria-invalid={Boolean(error)}>
+      <fieldset className="m-0 grid grid-cols-2 gap-2 border-0 p-0 [@media(max-width:420px)]:grid-cols-1" aria-invalid={Boolean(error)}>
         <legend className="mb-2 text-[13px] font-medium text-[#55534d]">I am signing up as</legend>
 
         {ROLE_OPTIONS.map((option) => {
