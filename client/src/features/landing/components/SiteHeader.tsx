@@ -67,7 +67,7 @@ export default function Header() {
           ))}
 
           {/* Held back until the session bootstrap settles, otherwise a returning user sees the
-              guest CTAs flash before the store reports who they are. */}
+              signed-out CTAs flash before the store reports who they are. */}
           {!showAuthControls && (
             <span role="status" aria-live="polite" className="hidden items-center gap-2 py-2 text-[13px] text-[#77736a] lm-760:flex">
               <LoaderCircle size={15} className="animate-spin" />
