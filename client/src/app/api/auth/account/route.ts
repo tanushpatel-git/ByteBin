@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteUser, toSessionUser, updateUserRole } from "@/server/db/user.repository";
+import { deleteUser, findUserById, toSessionUser, updateUserRole } from "@/server/db/user.repository";
 import { resolveAccessTokenUser, serverError, sessionPayload, unauthorized } from "@/server/auth/request";
 import { clearRefreshCookie } from "@/server/auth/session";
 import { cacheDelete } from "@/server/cache/redis";
 import { signAccessToken, ACCESS_TOKEN_MAX_AGE } from "@/server/auth/access-token";
+import { deleteImage } from "@/server/imagekit/client";
 import { AUTH_ROLES, type AuthRole } from "@/features/auth/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -53,10 +54,17 @@ export async function DELETE(req: NextRequest) {
 
     if (!user) return unauthorized();
 
+    const current = await findUserById(user.id);
     const deletedId = await deleteUser(user.id);
 
     if (!deletedId) {
       return NextResponse.json({ success: false, message: "Account not found." }, { status: 404 });
+    }
+
+    if (current?.avatar_file_id) {
+      await deleteImage(current.avatar_file_id).catch((error) => {
+        console.error("Could not delete the account avatar from ImageKit", error);
+      });
     }
 
     await cacheDelete(`user:${user.id}`);
