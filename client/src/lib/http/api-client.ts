@@ -33,7 +33,8 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
 
 function request(path: string, init: RequestInit | undefined, accessToken: string | null): Promise<Response> {
   const headers = new Headers(init?.headers);
-  headers.set("Content-Type", "application/json");
+  const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
+  if (!isFormData) headers.set("Content-Type", "application/json");
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
 
   return fetch(path, {
