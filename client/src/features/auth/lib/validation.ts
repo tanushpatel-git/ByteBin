@@ -4,7 +4,7 @@ export const AUTH_PATTERNS = {
   password: /^(?=.*[A-Za-z])(?=.*\d)[^\s]{8,64}$/,
 } as const;
 
-export const AUTH_ROLES = ["guest", "student", "developer"] as const;
+export const AUTH_ROLES = ["student", "developer"] as const;
 
 export type AuthRole = (typeof AUTH_ROLES)[number];
 export type AuthField = "name" | "email" | "password" | "role";
