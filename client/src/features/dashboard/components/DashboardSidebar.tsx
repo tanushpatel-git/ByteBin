@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { BarChart3, FileText, GitBranch, GitCommitHorizontal, Home, PlusCircle, Settings } from "lucide-react";
+import { BarChart3, Compass, FileText, GitBranch, GitCommitHorizontal, Home, PlusCircle, Settings } from "lucide-react";
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
 const styles = {
   sidebar: "sticky top-[62px] flex h-[calc(100vh-62px)] min-h-[650px] flex-col self-start border-r border-[#deded1] px-[17px] py-5 max-[1180px]:px-3 max-[850px]:hidden",
@@ -16,6 +16,7 @@ const navigation = [
   { label: "Dashboard", icon: Home, href: "/dashboard" },
   { label: "Git Control", icon: GitBranch, href: "/dashboard/git" },
   { label: "Git Commit Finding", icon: GitCommitHorizontal, href: "/dashboard/commits" },
+  { label: "Seeking Control", icon: Compass, href: "/dashboard/seeking-control" },
   { label: "Library", icon: PlusCircle, href: "/dashboard/library" },
   { label: "Settings", icon: Settings, href: "/dashboard/settings" },
 ];
