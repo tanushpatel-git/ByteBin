@@ -266,4 +266,25 @@ export const SCHEMA_STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS notifications_user_id_created_at_idx ON notifications (user_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS notifications_created_at_idx ON notifications (created_at)`,
+
+  /**
+   * One row per connection request. `from_user_id` is the requester / student side and
+   * `to_user_id` is the merchant-code owner / developer side of that connection; the accounts'
+   * stored roles do not gate it. `UNIQUE (from_user_id, to_user_id)` makes "one request per pair"
+   * a database guarantee; a declined request is reopened by flipping the same row back to `pending`
+   * rather than inserting a duplicate. Requests are always resolved by the recipient, so the index
+   * on `to_user_id` serves the code owner's inbox.
+   */
+  `CREATE TABLE IF NOT EXISTS connection_requests (
+     id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+     from_user_id uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     to_user_id   uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     status       text        NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending', 'accepted', 'rejected')),
+     created_at   timestamptz NOT NULL DEFAULT now(),
+     updated_at   timestamptz NOT NULL DEFAULT now(),
+     UNIQUE (from_user_id, to_user_id)
+   )`,
+  `CREATE INDEX IF NOT EXISTS connection_requests_to_user_idx ON connection_requests (to_user_id, status)`,
+  `CREATE INDEX IF NOT EXISTS connection_requests_from_user_idx ON connection_requests (from_user_id, status)`,
 ];
