@@ -25,4 +25,5 @@ module.exports = {
   queryRepo: proxy('/api/rag/query'),
   editRepoFile: proxy('/api/rag/edit'),
   chatRepo: proxy('/api/rag/chat'),
+  purgeUserData: proxy('/api/rag/purge'),
 };
