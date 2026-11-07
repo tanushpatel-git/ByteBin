@@ -1,6 +1,7 @@
 import "server-only";
 
 import { query, queryOne } from "@/server/db/connect";
+import { hasAcceptedConnection, listAcceptedOwners } from "@/server/db/connection.repository";
 
 export type Project = {
   id: string;
@@ -12,9 +13,12 @@ export type Project = {
   sub_repo: string[] | null;
 };
 
-/** The shape the Library list needs — no owner, since it is always the caller's own repos. */
+/** The shape the Library list needs. `ownerId`/`ownerName` identify whose collection a row belongs to. */
 export type ProjectSummary = {
   id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerMerchantCode: string;
   name: string;
   repoUrl: string;
   titleCode: string;
@@ -42,14 +46,69 @@ export async function createProject(userId: string, name: string): Promise<Proje
 /** Every repo the user owns, newest first — the Library list. */
 export async function listProjectsForUser(userId: string): Promise<ProjectSummary[]> {
   const result = await query<ProjectSummary>(
-    `SELECT id, name, repo_url AS "repoUrl", title_code AS "titleCode", sub_repo AS "subRepo", created_at AS "createdAt"
-       FROM projects
-      WHERE user_id = $1
-      ORDER BY created_at DESC`,
+    `SELECT p.id,
+            p.user_id AS "ownerId",
+            u.name AS "ownerName",
+            u.merchant_code AS "ownerMerchantCode",
+            p.name,
+            p.repo_url AS "repoUrl",
+            p.title_code AS "titleCode",
+            p.sub_repo AS "subRepo",
+            p.created_at AS "createdAt"
+       FROM projects p
+       JOIN users u ON u.id = p.user_id
+      WHERE p.user_id = $1
+      ORDER BY p.created_at DESC`,
     [userId],
   );
 
   return result.rows;
+}
+
+/**
+ * Every repo the viewer may see: their own plus the repos of accounts that have accepted a
+ * connection request from them. Shared repos are read-only for the viewer.
+ */
+export async function listLibraryProjectsForUser(userId: string): Promise<ProjectSummary[]> {
+  const owners = await listAcceptedOwners(userId);
+  const ownerIds = [userId, ...owners.map((owner) => owner.id)];
+  const params = ownerIds.map((_, index) => `$${index + 1}`).join(", ");
+
+  const result = await query<ProjectSummary>(
+    `SELECT p.id,
+            p.user_id AS "ownerId",
+            u.name AS "ownerName",
+            u.merchant_code AS "ownerMerchantCode",
+            p.name,
+            p.repo_url AS "repoUrl",
+            p.title_code AS "titleCode",
+            p.sub_repo AS "subRepo",
+            p.created_at AS "createdAt"
+       FROM projects p
+       JOIN users u ON u.id = p.user_id
+      WHERE p.user_id IN (${params})
+      ORDER BY p.user_id = $1 DESC, p.created_at DESC`,
+    ownerIds,
+  );
+
+  return result.rows;
+}
+
+/**
+ * One project by id, readable by its owner or by an account with an accepted connection to that
+ * owner. Used for viewing code only; mutation routes keep using the owner-scoped lookup.
+ */
+export async function findProjectByIdForViewer(userId: string, projectId: string): Promise<Project | null> {
+  const project = await queryOne<Project & { owner_id?: string }>(
+    `SELECT ${PROJECT_COLUMNS} FROM projects WHERE id = $1`,
+    [projectId],
+  );
+
+  if (!project) return null;
+  if (project.user_id === userId) return project;
+
+  const allowed = await hasAcceptedConnection(userId, project.user_id);
+  return allowed ? project : null;
 }
 
 /**
