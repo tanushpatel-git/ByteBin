@@ -248,4 +248,22 @@ export const SCHEMA_STATEMENTS: string[] = [
      created_at             timestamptz NOT NULL DEFAULT now()
    )`,
   `CREATE INDEX IF NOT EXISTS git_push_history_workspace_id_idx ON git_push_history (workspace_id)`,
+
+  /**
+   * One row per notification delivered to a user. Rows older than 30 days are pruned lazily on
+   * read (and on insert), so the table never grows without bound. `source` records who generated it:
+   * ByteBin itself or another user.
+   */
+  `CREATE TABLE IF NOT EXISTS notifications (
+     id         uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+     user_id    uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     title      text        NOT NULL,
+     message    text        NOT NULL,
+     source     text        NOT NULL DEFAULT 'bytebin'
+                 CHECK (source IN ('bytebin', 'user')),
+     read       boolean     NOT NULL DEFAULT false,
+     created_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS notifications_user_id_created_at_idx ON notifications (user_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS notifications_created_at_idx ON notifications (created_at)`,
 ];
