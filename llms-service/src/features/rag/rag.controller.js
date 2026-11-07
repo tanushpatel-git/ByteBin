@@ -359,4 +359,67 @@ async function chatRepo(req, res) {
   }
 }
 
-module.exports = { indexRepo, queryRepo, editRepoFile, chatRepo };
+/**
+ * Removes everything this service owns for the signed-in user: their Mongo repo documents and the
+ * Postgres embedding rows. The identity comes from the verified access token, never the body, so a
+ * caller can only ever purge their own data.
+ *
+ * `code_embeddings` and `commit_embeddings` have no foreign key to `users`, so the auth service's
+ * cascade cannot reach them. `commit_embeddings` is keyed by the GitHub full name, so the user's
+ * linked repos are resolved before those rows are removed.
+ */
+async function purgeUserData(req, res) {
+  const ownerId = req.user.userId;
+
+  try {
+    const mongoResult = await RepoDesign.deleteMany({ ownerId });
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      const codeTable = await client.query("SELECT to_regclass('public.code_embeddings')::text AS regclass");
+      if (codeTable.rows[0]?.regclass) {
+        await client.query('DELETE FROM code_embeddings WHERE owner_id = $1', [ownerId]);
+      }
+
+      const commitTable = await client.query("SELECT to_regclass('public.commit_embeddings')::text AS regclass");
+      const repoTable = await client.query("SELECT to_regclass('public.github_repos')::text AS regclass");
+      const installationTable = await client.query("SELECT to_regclass('public.github_installations')::text AS regclass");
+
+      if (commitTable.rows[0]?.regclass && repoTable.rows[0]?.regclass && installationTable.rows[0]?.regclass) {
+        await client.query(
+          `DELETE FROM commit_embeddings
+            WHERE repo IN (
+              SELECT r.full_name
+                FROM github_repos r
+                JOIN github_installations i ON r.installation_id = i.id
+               WHERE i.user_id = $1
+            )`,
+          [ownerId],
+        );
+      }
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'User data purged successfully',
+      deletedRepos: mongoResult.deletedCount,
+    });
+  } catch (error) {
+    console.error('purgeUserData error', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Could not purge user data',
+    });
+  }
+}
+
+module.exports = { indexRepo, queryRepo, editRepoFile, chatRepo, purgeUserData };
