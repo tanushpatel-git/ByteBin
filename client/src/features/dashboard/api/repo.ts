@@ -32,6 +32,9 @@ export type LibrarySubFile = {
 
 export type LibraryRepo = {
   id: string;
+  ownerId: string;
+  ownerName: string;
+  ownerMerchantCode: string;
   name: string;
   /** The shareable code id, e.g. `Bytebin/project-alpha` — what `byte push` asks for. */
   codeId: string;
