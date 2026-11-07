@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { deleteUser, findUserById, toSessionUser, updateUserRole } from "@/server/db/user.repository";
-import { resolveAccessTokenUser, serverError, sessionPayload, unauthorized } from "@/server/auth/request";
+import { findUserById, toSessionUser, updateUserRole } from "@/server/db/user.repository";
+import {
+  readBearerToken,
+  resolveAccessTokenUser,
+  serverError,
+  sessionPayload,
+  unauthorized,
+} from "@/server/auth/request";
 import { clearRefreshCookie } from "@/server/auth/session";
 import { cacheDelete } from "@/server/cache/redis";
+import { AccountCleanupError, deleteAccount } from "@/server/account/delete-account";
 import { signAccessToken, ACCESS_TOKEN_MAX_AGE } from "@/server/auth/access-token";
 import { deleteImage } from "@/server/imagekit/client";
 import { AUTH_ROLES, type AuthRole } from "@/features/auth/lib/validation";
@@ -44,18 +51,29 @@ export async function PATCH(req: NextRequest) {
 }
 
 /**
- * Permanently delete the caller's account. The row delete cascades to `refresh_tokens`, so every
- * device session dies with it, and the Redis projection is dropped so the bearer token stops
- * resolving on the very next request instead of serving a stale user for the cache TTL.
+ * Permanently delete the caller's account across every store: Mongo repos, Postgres rows (including
+ * the llms-service embeddings that do not cascade), and the user's Redis keys. The Postgres row
+ * delete cascades to `refresh_tokens`, so every device session dies with it.
  */
 export async function DELETE(req: NextRequest) {
   try {
-    const user = await resolveAccessTokenUser(req);
+    const accessToken = readBearerToken(req);
+    const user = accessToken ? await resolveAccessTokenUser(req) : null;
 
-    if (!user) return unauthorized();
+    if (!user || !accessToken) return unauthorized();
 
     const current = await findUserById(user.id);
-    const deletedId = await deleteUser(user.id);
+
+    let deletedId: string | null;
+    try {
+      deletedId = await deleteAccount(user.id, user.email, accessToken);
+    } catch (error) {
+      // The account is still intact; ask the user to retry rather than leave orphaned data.
+      if (error instanceof AccountCleanupError) {
+        return NextResponse.json({ success: false, message: error.message }, { status: 502 });
+      }
+      throw error;
+    }
 
     if (!deletedId) {
       return NextResponse.json({ success: false, message: "Account not found." }, { status: 404 });
@@ -66,8 +84,6 @@ export async function DELETE(req: NextRequest) {
         console.error("Could not delete the account avatar from ImageKit", error);
       });
     }
-
-    await cacheDelete(`user:${user.id}`);
 
     const response = NextResponse.json({ success: true });
     return clearRefreshCookie(response);
