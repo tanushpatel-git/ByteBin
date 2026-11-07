@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronDown, Copy, Eye, FolderGit2, LoaderCircle, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useToast } from "@/lib/store/useToast";
+import { useAppSelector } from "@/lib/store/hooks";
+import { selectAuthUser } from "@/lib/store/auth-slice";
 import { type LibraryRepo, type LibrarySubFile } from "../api/repo";
 import { useCreateRepo } from "../hooks/useCreateRepo";
 import { useDeleteRepo } from "../hooks/useDeleteRepo";
@@ -171,6 +173,7 @@ export function LibraryPanel() {
   const reduceMotion = useReducedMotion();
   const router = useRouter();
   const toast = useToast();
+  const currentUser = useAppSelector(selectAuthUser);
   const { pending, create } = useCreateRepo();
   const { pending: deleting, remove } = useDeleteRepo();
   const { repos, loading, refreshing, refresh, addRepo, addSubToRepo, removeRepo, removeSubFromRepo } = useLibrary();
@@ -248,6 +251,9 @@ export function LibraryPanel() {
 
     addRepo({
       id: response.projectId ?? `local-${Date.now()}`,
+      ownerId: currentUser?.id ?? "",
+      ownerName: currentUser?.name ?? "",
+      ownerMerchantCode: currentUser?.merchantCode ?? "",
       name: input.mainFileName,
       codeId,
       repoUrl: input.subFileName ? codeId : (response.url ?? codeId),
@@ -436,6 +442,9 @@ export function LibraryPanel() {
                     </span>
                     <div className={styles.itemBody}>
                       <strong>{repo.name}</strong>
+                      {repo.ownerId !== currentUser?.id && (
+                        <span className="text-[10px] text-[#77796f]">Shared by {repo.ownerName}</span>
+                      )}
                       <code>{shellCodeId(repo.codeId)}</code>
                     </div>
                     <ChevronDown size={15} className={`${styles.chevron}${isOpen ? ` ${styles.chevronOpen}` : ""}`} />
@@ -454,16 +463,18 @@ export function LibraryPanel() {
                     ) : (
                       <CopyButton value={shellCodeId(repo.codeId)} label="code id" />
                     )}
-                    <button
-                      type="button"
-                      className={styles.iconButton}
-                      title={`Delete repo ${repo.name}`}
-                      aria-label={`Delete repo ${repo.name}`}
-                      onClick={() => void removeMain(repo)}
-                      disabled={deleting}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    {repo.ownerId === currentUser?.id && (
+                      <button
+                        type="button"
+                        className={styles.iconButton}
+                        title={`Delete repo ${repo.name}`}
+                        aria-label={`Delete repo ${repo.name}`}
+                        onClick={() => void removeMain(repo)}
+                        disabled={deleting}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                     <time className={styles.itemTime} dateTime={repo.createdAt}>
                       {formatCreated(repo.createdAt)}
                     </time>
@@ -503,16 +514,18 @@ export function LibraryPanel() {
                                   <CopyButton value={shellCodeId(sub.codeId)} label="sub code id" />
                                 )}
                               </span>
-                              <button
-                                type="button"
-                                className={styles.iconButton}
-                                title={`Delete sub repo ${sub.name}`}
-                                aria-label={`Delete sub repo ${sub.name}`}
-                                onClick={() => void removeSub(repo, sub)}
-                                disabled={deleting}
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              {repo.ownerId === currentUser?.id && (
+                                <button
+                                  type="button"
+                                  className={styles.iconButton}
+                                  title={`Delete sub repo ${sub.name}`}
+                                  aria-label={`Delete sub repo ${sub.name}`}
+                                  onClick={() => void removeSub(repo, sub)}
+                                  disabled={deleting}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
                             </span>
                           </div>
                           {sub.description && <p className={styles.subDesc}>{sub.description}</p>}
@@ -561,11 +574,11 @@ export function LibraryPanel() {
                           </button>
                         </div>
                       </div>
-                    ) : (
+                    ) : repo.ownerId === currentUser?.id ? (
                       <button className={styles.ghostButton} type="button" onClick={() => openAddSub(repo.id)} disabled={pending}>
                         <Plus size={13} /> Add sub repo
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 )}
               </li>
