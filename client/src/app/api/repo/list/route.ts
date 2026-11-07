@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
-import { listProjectsForUser } from "@/server/db/project.repository";
+import { listLibraryProjectsForUser } from "@/server/db/project.repository";
 import { getCachedLibraryFlags, setCachedLibraryFlags, type LibraryCodeFlags } from "@/server/cache/library";
 import { serverEnv } from "@/lib/env";
 
@@ -146,18 +146,31 @@ export async function GET(req: NextRequest) {
     if (!user) return unauthorized();
 
     const fresh = req.nextUrl.searchParams.get("fresh") === "1";
-    const [projects, mongoFlags] = await Promise.all([listProjectsForUser(user.id), loadLibraryFlags(user.id, fresh)]);
+    const projects = await listLibraryProjectsForUser(user.id);
 
-    const flags = mongoFlags.trusted ? mongoFlags.flags : null;
+    // Flags are cached per owner, so a shared repo's has-code state comes from its owner's cache
+    // rather than the viewer's. An incomplete read leaves hasCode unknown (false) for that owner.
+    const ownerIds = [...new Set(projects.map((project) => project.ownerId))];
+    const flagsByOwner = new Map<string, LibraryCodeFlags | null>();
+    await Promise.all(
+      ownerIds.map(async (ownerId) => {
+        const { flags, trusted } = await loadLibraryFlags(ownerId, fresh && ownerId === user.id);
+        flagsByOwner.set(ownerId, trusted ? flags : null);
+      }),
+    );
 
     const repos = projects.map((project) => {
       const codeId = project.titleCode || `Bytebin/${project.name}`;
-      const repoFlags = flags ? flags[project.name] : undefined;
+      const ownerFlags = flagsByOwner.get(project.ownerId) ?? null;
+      const repoFlags = ownerFlags ? ownerFlags[project.name] : undefined;
 
       const subNames = project.subRepo ?? [];
 
       return {
         id: project.id,
+        ownerId: project.ownerId,
+        ownerName: project.ownerName,
+        ownerMerchantCode: project.ownerMerchantCode,
         name: project.name,
         codeId,
         repoUrl: project.repoUrl || codeId,
