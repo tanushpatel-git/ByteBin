@@ -1,6 +1,6 @@
 const express = require('express');
 const authMiddleware = require('../../lib/auth.middleware');
-const { indexRepo, queryRepo, editRepoFile, chatRepo } = require('./rag.controller');
+const { indexRepo, queryRepo, editRepoFile, chatRepo, purgeUserData } = require('./rag.controller');
 const { indexValidation, queryValidation } = require('./rag.middleware');
 
 const router = express.Router();
@@ -100,5 +100,21 @@ router.post('/edit', authMiddleware, editRepoFile);
  *         description: 'Returns mode chat with an answer, mode clarify with an answer, or mode edit with updatedContent.'
  */
 router.post('/chat', authMiddleware, chatRepo);
+
+/**
+ * @openapi
+ * /api/rag/purge:
+ *   post:
+ *     summary: Delete every repo and embedding owned by the authenticated user
+ *     tags: [RAG]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Mongo repos and Postgres embeddings for the caller were removed
+ */
+
+// The identity is taken from the access token, so this only ever deletes the caller's own data.
+router.post('/purge', authMiddleware, purgeUserData);
 
 module.exports = router;
