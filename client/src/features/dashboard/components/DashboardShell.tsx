@@ -5,7 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useAppSelector } from "@/lib/store/hooks";
 import { selectAuthReady, selectAuthUser } from "@/lib/store/auth-slice";
 import { DashboardHeader } from "./DashboardHeader";
+import { useNotifications } from "../hooks/useNotifications";
 import { DashboardSidebar } from "./DashboardSidebar";
+import { NotificationModal } from "./NotificationModal";
 import { SessionTransition } from "./SessionTransition";
 
 const styles = {
@@ -36,6 +38,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [notificationsEnabled, setNotificationsEnabled] = useState(() => typeof window === "undefined" ? true : window.localStorage.getItem("bytebin:notifications-enabled") !== "false");
   const [notice, setNotice] = useState("");
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const { notifications } = useNotifications();
+  const hasUnread = notifications.some((item) => !item.read);
 
   useEffect(() => {
     if (authReady && !user) router.replace("/login?redirect=%2Fdashboard");
@@ -57,8 +62,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           name={user?.name || "Amaan"}
           email={user?.email}
           avatarData={user.avatarUrl}
-          notificationsEnabled={notificationsEnabled}
-          onNotificationsClick={() => setNotice(notificationsEnabled ? "Notification alerts are on. Manage them in Settings." : "Notification alerts are off. Manage them in Settings.")}
+           notificationsEnabled={notificationsEnabled}
+           hasUnread={hasUnread}
+           onNotificationsClick={() => setNotificationOpen(true)}
           onSettingsClick={() => router.push("/dashboard/settings")}
         />
         <div className={`${styles.frame}${isGitWorkspace ? " !h-[calc(100dvh-62px)] !min-h-0 overflow-hidden" : ""}`}>
@@ -66,6 +72,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <main className={`${styles.main}${isGitWorkspace ? " min-h-0 overflow-hidden" : ""}`}>{children}</main>
         </div>
         {notice && <button className={styles.toast} onClick={() => setNotice("")}>{notice}<span>×</span></button>}
+        {notificationOpen && <NotificationModal onClose={() => setNotificationOpen(false)} />}
       </div>
     </PrefsContext.Provider>
   );
