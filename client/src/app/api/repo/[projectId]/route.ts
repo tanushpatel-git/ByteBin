@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { serverEnv } from "@/lib/env";
 import { resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
-import { findProjectByIdForUser } from "@/server/db/project.repository";
+import { findProjectByIdForUser, findProjectByIdForViewer } from "@/server/db/project.repository";
 import { getCachedRepoCode, setCachedRepoCode } from "@/server/cache/library";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ proj
 
     const { projectId } = await params;
 
-    const project = await findProjectByIdForUser(user.id, projectId);
+    const project = await findProjectByIdForViewer(user.id, projectId);
     if (!project) {
       return NextResponse.json({ success: false, message: "Repo not found" }, { status: 404 });
     }
