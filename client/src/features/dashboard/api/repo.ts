@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/http/api-client";
+import { apiFetch, type ApiResponse } from "@/lib/http/api-client";
 
 export type CreateRepoInput = {
   mainFileName: string;
@@ -94,6 +94,40 @@ export async function getLibrary(fresh = false): Promise<LibraryResult> {
   const result = await apiFetch<{ repoCount: number; repos: LibraryRepo[] }>(`/api/repo/list${fresh ? "?fresh=1" : ""}`);
 
   return result.success ? { success: true, repoCount: result.repoCount, repos: result.repos } : result;
+}
+
+/** One of the owner's repos plus whether a specific connected viewer is allowed to see it. */
+export type RepoAccessEntry = {
+  id: string;
+  name: string;
+  titleCode: string;
+  allowed: boolean;
+};
+
+export type RepoAccessResult = { success: true; repos: RepoAccessEntry[] } | { success: false; message: string };
+
+/**
+ * The signed-in owner's repos with the visibility override for one connected viewer, used by Seeking
+ * Management. The route verifies the viewer is actually connected to the caller.
+ */
+export async function getRepoAccess(viewerId: string): Promise<RepoAccessResult> {
+  const result = await apiFetch<{ repos: RepoAccessEntry[] }>(
+    `/api/repo/access?viewerId=${encodeURIComponent(viewerId)}`,
+  );
+
+  return result.success ? { success: true, repos: result.repos } : result;
+}
+
+/** Turns one repo's visibility on or off for a connected viewer. */
+export async function setRepoAccess(input: {
+  viewerId: string;
+  projectId: string;
+  allowed: boolean;
+}): Promise<ApiResponse<{ projectId: string; allowed: boolean }>> {
+  return apiFetch<{ projectId: string; allowed: boolean }>("/api/repo/access", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
 }
 
 /**
