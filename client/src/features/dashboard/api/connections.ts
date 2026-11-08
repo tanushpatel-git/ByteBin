@@ -51,6 +51,11 @@ export function getConnectionRequests(): Promise<ApiResponse<ConnectionRequests>
   return apiFetch<ConnectionRequests>("/api/connections/requests");
 }
 
+/** Everyone connected to the signed-in owner — the accounts whose repo access can be managed. */
+export function getAcceptedViewers(): Promise<ApiResponse<{ viewers: ConnectionProfile[] }>> {
+  return apiFetch<{ viewers: ConnectionProfile[] }>("/api/connections/viewers");
+}
+
 export function respondToConnectionRequest(
   id: string,
   action: "accept" | "reject",
