@@ -32,6 +32,15 @@ export type ConnectionRequestRow = {
   updated_at: Date;
 };
 
+/** A merchant-code owner plus the viewer's existing request to them, resolved in one query. */
+export type MerchantProfileWithRequest = ConnectionProfile & {
+  request: { id: string; status: ConnectionStatus } | null;
+};
+
+export type CreateConnectionRequestResult =
+  | { outcome: "created" | "existing"; request: ConnectionRequestRow }
+  | { outcome: "self" | "not_found" };
+
 const REQUEST_COLUMNS = "id, from_user_id, to_user_id, status, created_at, updated_at";
 
 type JoinedRequestRow = {
