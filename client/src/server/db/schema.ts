@@ -287,4 +287,20 @@ export const SCHEMA_STATEMENTS: string[] = [
    )`,
   `CREATE INDEX IF NOT EXISTS connection_requests_to_user_idx ON connection_requests (to_user_id, status)`,
   `CREATE INDEX IF NOT EXISTS connection_requests_from_user_idx ON connection_requests (from_user_id, status)`,
+
+  /**
+   * Per-repo visibility overrides for connected viewers. A repo is visible to an accepted connection
+   * by default, so a row is only needed when the owner changes that: `allowed = false` hides the
+   * repo from that viewer, and `allowed = true` restores it. The composite primary key makes the
+   * (repo, viewer) pair unique, so toggling is a single upsert. Deleting the repo or either account
+   * removes the override with it.
+   */
+  `CREATE TABLE IF NOT EXISTS repo_access (
+     project_id uuid        NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+     viewer_id  uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     allowed    boolean     NOT NULL DEFAULT true,
+     updated_at timestamptz NOT NULL DEFAULT now(),
+     PRIMARY KEY (project_id, viewer_id)
+   )`,
+  `CREATE INDEX IF NOT EXISTS repo_access_viewer_id_idx ON repo_access (viewer_id)`,
 ];
