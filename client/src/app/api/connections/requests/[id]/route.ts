@@ -25,27 +25,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       );
     }
 
-    const request = await findConnectionRequestById(id);
-    if (!request) {
-      return NextResponse.json({ success: false, message: "That request no longer exists." }, { status: 404 });
-    }
-
-    if (request.to_user_id !== user.id) {
-      return NextResponse.json(
-        { success: false, message: "You can only respond to requests sent to you." },
-        { status: 403 },
-      );
-    }
-
-    if (request.status !== "pending") {
-      return NextResponse.json(
-        { success: false, message: "This request has already been handled." },
-        { status: 409 },
-      );
-    }
-
     const updated = await respondToConnectionRequest(id, user.id, status);
     if (!updated) {
+      const request = await findConnectionRequestById(id);
+      if (!request) {
+        return NextResponse.json({ success: false, message: "That request no longer exists." }, { status: 404 });
+      }
+
+      if (request.to_user_id !== user.id) {
+        return NextResponse.json(
+          { success: false, message: "You can only respond to requests sent to you." },
+          { status: 403 },
+        );
+      }
+
       return NextResponse.json(
         { success: false, message: "This request has already been handled." },
         { status: 409 },
