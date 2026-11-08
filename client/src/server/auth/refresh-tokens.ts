@@ -255,7 +255,15 @@ export async function revokeAllRefreshTokens(
   return result.rowCount ?? 0;
 }
 
-export async function listActiveSessions(userId: string): Promise<ActiveSession[]> {
+/**
+ * Every live session for the account, with the one matching `currentToken` flagged. The flag is
+ * computed inside the query (the token is hashed here, never stored raw), so listing sessions is one
+ * round trip instead of a session read followed by a separate "which one is current" lookup.
+ */
+export async function listActiveSessions(
+  userId: string,
+  currentToken?: string,
+): Promise<(ActiveSession & { current: boolean })[]> {
   if (!isValidUuid(userId)) return [];
 
   const result = await query<{
@@ -264,12 +272,18 @@ export async function listActiveSessions(userId: string): Promise<ActiveSession[
     created_at: Date;
     last_used_at: Date | null;
     expires_at: Date;
+    current: boolean;
   }>(
-    `SELECT id, device_info, created_at, last_used_at, expires_at
+    `SELECT id,
+            device_info,
+            created_at,
+            last_used_at,
+            expires_at,
+            COALESCE(token_hash = $2, false) AS current
        FROM refresh_tokens
       WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
       ORDER BY last_used_at DESC`,
-    [userId],
+    [userId, currentToken ? hashRefreshToken(currentToken) : null],
   );
 
   return result.rows.map((row) => ({
@@ -278,6 +292,7 @@ export async function listActiveSessions(userId: string): Promise<ActiveSession[
     createdAt: row.created_at.toISOString(),
     lastUsedAt: row.last_used_at ? row.last_used_at.toISOString() : null,
     expiresAt: row.expires_at.toISOString(),
+    current: row.current,
   }));
 }
 
