@@ -1,7 +1,7 @@
 import "server-only";
 
 import { query, queryOne } from "@/server/db/connect";
-import { hasAcceptedConnection, listAcceptedOwners } from "@/server/db/connection.repository";
+import { isValidUuid } from "@/server/db/uuid";
 
 export type Project = {
   id: string;
@@ -67,12 +67,14 @@ export async function listProjectsForUser(userId: string): Promise<ProjectSummar
 
 /**
  * Every repo the viewer may see: their own plus the repos of accounts that have accepted a
- * connection request from them. Shared repos are read-only for the viewer.
+ * connection request from them. Shared repos are read-only for the viewer, and the owner can hide
+ * any of them from a specific connection through `repo_access`.
+ *
+ * The connection and visibility checks are folded into the same query as the repo read, so opening
+ * the Library is one round trip rather than an owner lookup followed by a project lookup.
  */
 export async function listLibraryProjectsForUser(userId: string): Promise<ProjectSummary[]> {
-  const owners = await listAcceptedOwners(userId);
-  const ownerIds = [userId, ...owners.map((owner) => owner.id)];
-  const params = ownerIds.map((_, index) => `$${index + 1}`).join(", ");
+  if (!isValidUuid(userId)) return [];
 
   const result = await query<ProjectSummary>(
     `SELECT p.id,
@@ -86,9 +88,25 @@ export async function listLibraryProjectsForUser(userId: string): Promise<Projec
             p.created_at AS "createdAt"
        FROM projects p
        JOIN users u ON u.id = p.user_id
-      WHERE p.user_id IN (${params})
+      WHERE (
+        p.user_id = $1
+        OR (
+          EXISTS (
+            SELECT 1 FROM connection_requests cr
+             WHERE cr.from_user_id = $1
+               AND cr.to_user_id = p.user_id
+               AND cr.status = 'accepted'
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM repo_access ra
+             WHERE ra.project_id = p.id
+               AND ra.viewer_id = $1
+               AND ra.allowed = false
+          )
+        )
+      )
       ORDER BY p.user_id = $1 DESC, p.created_at DESC`,
-    ownerIds,
+    [userId],
   );
 
   return result.rows;
