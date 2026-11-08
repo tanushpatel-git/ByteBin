@@ -288,30 +288,40 @@ export async function respondToConnectionRequest(
   );
 }
 
-/** Accounts whose merchant codes the viewer has an accepted connection to (i.e. can view their libraries). */
-export async function listAcceptedOwners(viewerId: string): Promise<{ id: string; name: string }[]> {
-  if (!isValidUuid(viewerId)) return [];
+/**
+ * Everyone whose request the owner accepted — the accounts that can see the owner's repos. The owner
+ * manages per-repo visibility against this list in Seeking Management.
+ */
+export async function listAcceptedViewers(
+  ownerId: string,
+): Promise<ConnectionProfile[]> {
+  if (!isValidUuid(ownerId)) return [];
 
-  const result = await query<{ id: string; name: string }>(
-    `SELECT u.id, u.name
+  const result = await query<{
+    id: string;
+    name: string;
+    role: string;
+    merchant_code: string;
+    avatar_url: string;
+  }>(
+    `SELECT u.id,
+            u.name,
+            u.role,
+            u.merchant_code,
+            u.avatar_url
        FROM connection_requests cr
-       JOIN users u ON u.id = cr.to_user_id
-      WHERE cr.from_user_id = $1 AND cr.status = 'accepted'`,
-    [viewerId],
+       JOIN users u ON u.id = cr.from_user_id
+      WHERE cr.to_user_id = $1 AND cr.status = 'accepted'
+      ORDER BY u.name ASC`,
+    [ownerId],
   );
 
-  return result.rows;
+  return result.rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    merchantCode: row.merchant_code,
+    avatarUrl: row.avatar_url,
+  }));
 }
 
-/** True when `viewerId` has an accepted connection to `ownerId`. */
-export async function hasAcceptedConnection(viewerId: string, ownerId: string): Promise<boolean> {
-  if (!isValidUuid(viewerId) || !isValidUuid(ownerId)) return false;
-
-  const row = await queryOne<{ id: string }>(
-    `SELECT id FROM connection_requests
-      WHERE from_user_id = $1 AND to_user_id = $2 AND status = 'accepted'`,
-    [viewerId, ownerId],
-  );
-
-  return Boolean(row);
-}
