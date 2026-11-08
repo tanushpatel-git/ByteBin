@@ -131,48 +131,101 @@ export async function findConnectionRequestById(id: string): Promise<ConnectionR
 }
 
 /**
- * Creates the request, or reopens a previously declined one so the requester can try again. Returns
- * `created: true` only when a notification is owed — a pending or accepted request is returned as-is
- * and the caller must not notify the code owner a second time.
+ * Creates the request, or reopens a previously declined one so the requester can try again. The
+ * target lookup, self check and insert/upsert all happen in one statement: `outcome: "created"` is
+ * the only case where a notification is owed, while `"existing"` means a pending or accepted request
+ * already stands and the owner must not be notified twice.
  */
-export async function createConnectionRequest(
+export async function createConnectionRequestByMerchantCode(
   fromUserId: string,
-  toUserId: string,
-): Promise<{ request: ConnectionRequestRow; created: boolean } | null> {
-  if (!isValidUuid(fromUserId) || !isValidUuid(toUserId)) return null;
+  merchantCode: string,
+): Promise<CreateConnectionRequestResult> {
+  const code = merchantCode.trim();
+  if (!code || !isValidUuid(fromUserId)) return { outcome: "not_found" };
 
-  const inserted = await queryOne<ConnectionRequestRow>(
-    `INSERT INTO connection_requests (from_user_id, to_user_id)
-     VALUES ($1, $2)
-     ON CONFLICT (from_user_id, to_user_id) DO NOTHING
-     RETURNING ${REQUEST_COLUMNS}`,
-    [fromUserId, toUserId],
+  const row = await queryOne<{
+    outcome: "created" | "existing" | "self" | "not_found";
+    request_id: string | null;
+    request_status: ConnectionStatus | null;
+    from_user_id: string | null;
+    to_user_id: string | null;
+    created_at: Date | null;
+    updated_at: Date | null;
+  }>(
+    `WITH target AS (
+       SELECT id FROM users WHERE merchant_code = $2
+     ), upserted AS (
+       INSERT INTO connection_requests (from_user_id, to_user_id)
+       SELECT $1, id FROM target WHERE id <> $1
+       ON CONFLICT (from_user_id, to_user_id) DO UPDATE
+         SET status = 'pending',
+             updated_at = now()
+         WHERE connection_requests.status = 'rejected'
+       RETURNING ${REQUEST_COLUMNS}
+     ), existing AS (
+       SELECT ${REQUEST_COLUMNS}
+         FROM connection_requests
+        WHERE from_user_id = $1
+          AND to_user_id IN (SELECT id FROM target)
+          AND to_user_id <> $1
+          AND NOT EXISTS (SELECT 1 FROM upserted)
+     )
+     SELECT 'created' AS outcome,
+            id, status, from_user_id, to_user_id, created_at, updated_at
+       FROM upserted
+     UNION ALL
+     SELECT 'existing', id, status, from_user_id, to_user_id, created_at, updated_at
+       FROM existing
+     UNION ALL
+     SELECT 'self', NULL, NULL, NULL, NULL, NULL, NULL
+      WHERE EXISTS (SELECT 1 FROM target WHERE id = $1)
+     UNION ALL
+     SELECT 'not_found', NULL, NULL, NULL, NULL, NULL, NULL
+      WHERE NOT EXISTS (SELECT 1 FROM target)
+     LIMIT 1`,
+    [fromUserId, code],
   );
 
-  if (inserted) return { request: inserted, created: true };
+  if (!row) return { outcome: "not_found" };
+  if (row.outcome === "self" || row.outcome === "not_found") return { outcome: row.outcome };
 
-  const existing = await findConnectionRequestBetween(fromUserId, toUserId);
-  if (!existing) return null;
-  if (existing.status !== "rejected") return { request: existing, created: false };
+  if (
+    !row.request_id ||
+    !row.request_status ||
+    !row.from_user_id ||
+    !row.to_user_id ||
+    !row.created_at ||
+    !row.updated_at
+  ) {
+    return { outcome: "not_found" };
+  }
 
-  const reopened = await queryOne<ConnectionRequestRow>(
-    `UPDATE connection_requests
-        SET status = 'pending',
-            updated_at = now()
-      WHERE id = $1 AND status = 'rejected'
-      RETURNING ${REQUEST_COLUMNS}`,
-    [existing.id],
-  );
-
-  return { request: reopened ?? existing, created: Boolean(reopened) };
+  return {
+    outcome: row.outcome,
+    request: {
+      id: row.request_id,
+      from_user_id: row.from_user_id,
+      to_user_id: row.to_user_id,
+      status: row.request_status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    },
+  };
 }
 
-/** Everyone who has asked to connect with `userId` (the merchant-code owner's inbox), pending first. */
-export async function listIncomingConnectionRequests(userId: string): Promise<ConnectionRequest[]> {
-  if (!isValidUuid(userId)) return [];
+/**
+ * Both directions of the panel in one query: requests sent to `userId` (the merchant-code owner's
+ * inbox) and requests `userId` sent. `direction` tags each row; the split and the inbox's
+ * pending-first ordering happen here rather than in two separate round trips.
+ */
+export async function listConnectionRequests(
+  userId: string,
+): Promise<{ incoming: ConnectionRequest[]; outgoing: ConnectionRequest[] }> {
+  if (!isValidUuid(userId)) return { incoming: [], outgoing: [] };
 
-  const result = await query<JoinedRequestRow>(
-    `SELECT cr.id,
+  const result = await query<JoinedRequestRow & { direction: "incoming" | "outgoing" }>(
+    `SELECT 'incoming' AS direction,
+            cr.id,
             cr.status,
             cr.created_at,
             cr.updated_at,
