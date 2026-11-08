@@ -40,6 +40,15 @@ Route: `src/app/api/auth/me/route.ts` (force-dynamic)
 
 "Connect with session": after you have an access token (from refresh/login), calling `/api/auth/me` confirms the session/user is still valid and returns the canonical user state.
 
+## GET /api/auth/sessions (device list)
+Route: `src/app/api/auth/sessions/route.ts` (force-dynamic)
+1. `resolveAccessTokenUser(req)` authenticates the caller.
+2. `listActiveSessions(user.id, readRefreshCookie(req))` returns every live session for the account in **one query**.
+3. The `current` flag is computed inside that query as `COALESCE(token_hash = $2, false)`, where `$2` is the SHA-256 hash of the presented `bb_refresh` cookie. The raw token is never stored or compared.
+4. Response: `{ success:true, sessions:[{ id, deviceInfo, createdAt, lastUsedAt, expiresAt, current }] }`.
+
+There is no separate "which session is current" lookup any more (`findRefreshTokenSessionId` was removed); the route passes the cookie value straight to `listActiveSessions`, and the returned list marks "this device" itself.
+
 ## When does /api/auth/refresh run (everywhere)?
 `/api/auth/refresh` runs **whenever the client needs a fresh access token** because the current in-memory access token is missing/expired or rejected.
 
