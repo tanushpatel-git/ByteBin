@@ -115,18 +115,36 @@ export async function listLibraryProjectsForUser(userId: string): Promise<Projec
 /**
  * One project by id, readable by its owner or by an account with an accepted connection to that
  * owner. Used for viewing code only; mutation routes keep using the owner-scoped lookup.
+ *
+ * Ownership, connection and per-repo visibility are all decided by the one query, so the code
+ * viewer never needs a follow-up authorization read.
  */
 export async function findProjectByIdForViewer(userId: string, projectId: string): Promise<Project | null> {
-  const project = await queryOne<Project & { owner_id?: string }>(
-    `SELECT ${PROJECT_COLUMNS} FROM projects WHERE id = $1`,
-    [projectId],
+  if (!isValidUuid(userId) || !isValidUuid(projectId)) return null;
+
+  return queryOne<Project>(
+    `SELECT ${PROJECT_COLUMNS}
+       FROM projects p
+      WHERE p.id = $2
+        AND (
+          p.user_id = $1
+          OR (
+            EXISTS (
+              SELECT 1 FROM connection_requests cr
+               WHERE cr.from_user_id = $1
+                 AND cr.to_user_id = p.user_id
+                 AND cr.status = 'accepted'
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM repo_access ra
+               WHERE ra.project_id = p.id
+                 AND ra.viewer_id = $1
+                 AND ra.allowed = false
+            )
+          )
+        )`,
+    [userId, projectId],
   );
-
-  if (!project) return null;
-  if (project.user_id === userId) return project;
-
-  const allowed = await hasAcceptedConnection(userId, project.user_id);
-  return allowed ? project : null;
 }
 
 /**
