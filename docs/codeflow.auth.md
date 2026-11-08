@@ -551,9 +551,7 @@ The client clears its own half either way (`auth-slice.ts:79-82`).
 
 ### 5.8 Device sessions
 
-`GET /api/auth/sessions` (`sessions/route.ts:8`) returns `listActiveSessions(user.id)` plus a
-`current: boolean` computed by hashing the presented cookie and matching the row id
-(`sessions/route.ts:16-18`), so the UI can mark "this device".
+`GET /api/auth/sessions` (`sessions/route.ts:8`) calls `listActiveSessions(user.id, readRefreshCookie(req))`. The `current` flag is computed inside the same query — `COALESCE(token_hash = $2, false)`, with `$2` the SHA-256 hash of the presented cookie — so listing sessions is one round trip and the raw token is never compared or stored. There is no separate "which one is current" lookup (`findRefreshTokenSessionId` was removed).
 
 `DELETE /api/auth/sessions/[id]` (`sessions/[id]/route.ts:8`) calls
 `revokeSession(user.id, id)` — the `userId` comes from the caller's own token, so nobody can end
