@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { findRefreshTokenSessionId, listActiveSessions } from "@/server/auth/refresh-tokens";
+import { listActiveSessions } from "@/server/auth/refresh-tokens";
 import { readRefreshCookie, resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
 
 export const dynamic = "force-dynamic";
@@ -11,11 +11,9 @@ export async function GET(req: NextRequest) {
 
     if (!user) return unauthorized();
 
-    const sessions = await listActiveSessions(user.id);
+    const sessions = await listActiveSessions(user.id, readRefreshCookie(req));
 
-    const current = await findRefreshTokenSessionId(readRefreshCookie(req));
-
-    return NextResponse.json({ success: true, sessions: sessions.map((session) => ({ ...session, current: session.id === current })) });
+    return NextResponse.json({ success: true, sessions });
   } catch (error) {
     return serverError(error);
   }
