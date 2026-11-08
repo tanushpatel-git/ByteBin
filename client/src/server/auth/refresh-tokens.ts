@@ -307,13 +307,3 @@ export async function revokeSession(userId: string, sessionId: string, reason = 
   return (result.rowCount ?? 0) > 0;
 }
 
-/** The session row id for a presented cookie, so `/api/auth/sessions` can flag which one is current. */
-export async function findRefreshTokenSessionId(token: string | undefined): Promise<string | null> {
-  if (!token) return null;
-
-  const row = await queryOne<{ id: string }>("SELECT id FROM refresh_tokens WHERE token_hash = $1", [
-    hashRefreshToken(token),
-  ]);
-
-  return row?.id ?? null;
-}
