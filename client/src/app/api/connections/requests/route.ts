@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
-import { findUserByMerchantCode } from "@/server/db/user.repository";
 import {
-  createConnectionRequest,
-  listIncomingConnectionRequests,
-  listOutgoingConnectionRequests,
+  createConnectionRequestByMerchantCode,
+  listConnectionRequests,
 } from "@/server/db/connection.repository";
 import { createNotification } from "@/server/db/notification.repository";
 
@@ -20,10 +18,7 @@ export async function GET(req: NextRequest) {
     const user = await resolveAccessTokenUser(req);
     if (!user) return unauthorized();
 
-    const [incoming, outgoing] = await Promise.all([
-      listIncomingConnectionRequests(user.id),
-      listOutgoingConnectionRequests(user.id),
-    ]);
+    const { incoming, outgoing } = await listConnectionRequests(user.id);
 
     return NextResponse.json({ success: true, role: user.role, incoming, outgoing });
   } catch (error) {
