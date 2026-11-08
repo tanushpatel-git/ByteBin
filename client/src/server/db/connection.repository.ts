@@ -237,35 +237,34 @@ export async function listConnectionRequests(
        FROM connection_requests cr
        JOIN users u ON u.id = cr.from_user_id
       WHERE cr.to_user_id = $1
-      ORDER BY CASE WHEN cr.status = 'pending' THEN 0 ELSE 1 END, cr.created_at DESC`,
-    [userId],
-  );
-
-  return result.rows.map(toRequest);
-}
-
-/** Everyone `userId` (the requester) has asked to connect with, so the panel can show each status. */
-export async function listOutgoingConnectionRequests(userId: string): Promise<ConnectionRequest[]> {
-  if (!isValidUuid(userId)) return [];
-
-  const result = await query<JoinedRequestRow>(
-    `SELECT cr.id,
+     UNION ALL
+     SELECT 'outgoing' AS direction,
+            cr.id,
             cr.status,
             cr.created_at,
             cr.updated_at,
-            u.id            AS user_id,
-            u.name          AS user_name,
-            u.role          AS user_role,
-            u.merchant_code AS user_merchant_code,
-            u.avatar_url    AS user_avatar_url
+            u.id,
+            u.name,
+            u.role,
+            u.merchant_code,
+            u.avatar_url
        FROM connection_requests cr
        JOIN users u ON u.id = cr.to_user_id
-      WHERE cr.from_user_id = $1
-      ORDER BY cr.created_at DESC`,
+      WHERE cr.from_user_id = $1`,
     [userId],
   );
 
-  return result.rows.map(toRequest);
+  const incoming = result.rows.filter((row) => row.direction === "incoming");
+  const outgoing = result.rows.filter((row) => row.direction === "outgoing");
+
+  incoming.sort(
+    (a, b) =>
+      (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1) ||
+      b.created_at.getTime() - a.created_at.getTime(),
+  );
+  outgoing.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+
+  return { incoming: incoming.map(toRequest), outgoing: outgoing.map(toRequest) };
 }
 
 /**
