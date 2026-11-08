@@ -1,0 +1,155 @@
+%%{init: {"theme":"base","themeVariables":{"fontFamily":"Inter, ui-sans-serif, system-ui","fontSize":"13px","primaryColor":"#e0f2fe","primaryTextColor":"#0f172a","primaryBorderColor":"#0284c7","lineColor":"#64748b","secondaryColor":"#f3e8ff","tertiaryColor":"#dcfce7","clusterBkg":"#f8fafc","clusterBorder":"#cbd5e1"},"flowchart":{"curve":"basis","nodeSpacing":38,"rankSpacing":58,"htmlLabels":true}}}%%
+flowchart LR
+  User([👤 Signed-in ByteBin user])
+
+  subgraph CLIENT[🖥️ BYTEBIN · SEEKING CONTROL]
+    direction TB
+    Panel[🧭 Seeking Control<br/>/dashboard/seeking-control]
+    FindTab[🔎 Find by code]
+    RequestsTab[📨 Requests<br/>Received · Sent · Status filters]
+    LibrariesTab[📚 Connected libraries]
+    MgmtTab[🛡️ Seeking Management<br/>Connected users · Repo visibility]
+    Profile[👤 Profile preview<br/>Connection status]
+    RequestCards[📬 Request cards<br/>Accept · Reject]
+    LibraryCards[🗂️ Accepted owners + repositories<br/>Code availability]
+    Viewer[📄 Shared code viewer<br/>Read only · /code/:projectId]
+    ViewerPicker[👥 Connected-user picker<br/>Name · Merchant code]
+    AccessToggle[🔀 Repo access list<br/>Visible · Hidden switches]
+  end
+
+  subgraph API[⚡ NEXT.JS · AUTHENTICATED ROUTES]
+    direction TB
+    LookupAPI[🔎 GET /api/connections/lookup]
+    CreateAPI[➕ POST /api/connections/requests]
+    ListAPI[📨 GET /api/connections/requests]
+    RespondAPI[✅ PATCH /api/connections/requests/:id]
+    ViewersAPI[👥 GET /api/connections/viewers]
+    AccessAPI[🛡️ GET + PATCH /api/repo/access]
+    LibraryAPI[📚 GET /api/repo/list]
+    CodeAPI[📄 GET /api/repo/:projectId]
+  end
+
+  subgraph RULES[🛡️ SERVER · ACCESS + BUSINESS RULES]
+    direction TB
+    Auth[🔐 Verify ByteBin access token]
+    Merchant[🪪 Find merchant-code owner<br/>Reject unknown code or self lookup]
+    RequestRules[🔁 Create once · reopen declined request<br/>Do not duplicate pending or accepted]
+    ResponseRules[🛡️ Recipient only<br/>Pending requests only]
+    ViewerRules[👥 Accepted connections only]
+    AccessRules[🔀 Owner's repo + accepted viewer<br/>Default visible · allowed=false hides]
+    LibraryRules[🔗 Own repositories + accepted connections<br/>Exclude repos hidden from viewer]
+    CodeViewRules[🔎 Owner or accepted viewer<br/>Hidden repo = not found · read only]
+    CodeFlags[📊 Build hasCode flags<br/>Cache complete results]
+  end
+
+  subgraph DATA[🗄️ BYTEBIN · DATA STORES]
+    direction TB
+    Users[(👤 PostgreSQL · users<br/>Unique merchant code)]
+    Requests[(🔗 PostgreSQL · connection_requests<br/>from · to · status)]
+    RepoAccess[(🛡️ PostgreSQL · repo_access<br/>project · viewer · allowed)]
+    Projects[(📚 PostgreSQL · projects<br/>Owner · repo · sub-repos)]
+    Notifications[(🔔 PostgreSQL · notifications)]
+    Redis[(⚡ Upstash Redis<br/>Library flags · repo-code cache)]
+  end
+
+  subgraph CODE[📦 REPOSITORY CONTENT]
+    direction TB
+    FileService[🧰 ByteBin file service]
+    Mongo[(🍃 MongoDB · RepoDesign<br/>Main + sub-repository files)]
+  end
+
+  User --> Panel
+  Panel --> FindTab
+  Panel --> RequestsTab
+  Panel --> LibrariesTab
+  Panel --> MgmtTab
+
+  FindTab -->|1 · Search merchant code| LookupAPI
+  LookupAPI -->|2 · Authenticate| Auth
+  Auth --> Merchant
+  Merchant -->|3 · Resolve code owner + request| Users
+  Merchant -->|4 · Read current relationship| Requests
+  LookupAPI -->|5 · Safe profile + status| Profile
+  Profile -->|6 · Send request| CreateAPI
+  CreateAPI --> Auth
+  CreateAPI --> Merchant
+  Merchant --> RequestRules
+  RequestRules -->|7 · Insert pending / reopen declined| Requests
+  RequestRules -->|8 · Notify for new or reopened request| Notifications
+  CreateAPI -->|9 · Return status| Profile
+
+  RequestsTab -->|10 · Load both directions| ListAPI
+  ListAPI --> Auth
+  Auth -->|11 · Join request rows with profiles| Requests
+  ListAPI -->|12 · Incoming + outgoing| RequestCards
+  RequestCards -->|13 · Accept or reject| RespondAPI
+  RespondAPI --> Auth
+  Auth --> ResponseRules
+  ResponseRules -->|14 · Check recipient + pending state| Requests
+  ResponseRules -->|15 · Save accepted / rejected| Requests
+  ResponseRules -->|16 · Notify original requester| Notifications
+  RespondAPI -->|17 · Updated status; refresh list| RequestCards
+
+  LibrariesTab -->|18 · Load shared libraries| LibraryAPI
+  LibraryAPI --> Auth
+  Auth --> LibraryRules
+  LibraryRules -->|19 · Accepted viewer-to-owner links| Requests
+  LibraryRules -->|20 · Own + eligible project rows| Projects
+  LibraryRules -->|21 · Exclude hidden repos| RepoAccess
+  LibraryAPI --> CodeFlags
+  CodeFlags -->|22 · Cache hit| Redis
+  CodeFlags -->|23 · Cache miss: page repo summaries| FileService
+  FileService --> Mongo
+  Mongo -->|24 · Repo and sub-repo files| FileService
+  CodeFlags -->|25 · Cache complete flags| Redis
+  LibraryRules -->|26 · Eligible repositories| LibraryCards
+  CodeFlags -->|27 · hasCode status| LibraryCards
+
+  LibraryCards -->|28 · Open repository with code| Viewer
+  Viewer -->|29 · Request code| CodeAPI
+  CodeAPI --> Auth
+  Auth --> CodeViewRules
+  CodeViewRules -->|30 · Check project owner| Projects
+  CodeViewRules -->|31 · Verify accepted connection if shared| Requests
+  CodeViewRules -->|32 · Verify repo not hidden| RepoAccess
+  CodeAPI -->|33 · Use viewer cache when allowed| Redis
+  CodeAPI -->|34 · Fetch on cache miss or fresh read| FileService
+  FileService --> Mongo
+  Mongo -->|35 · Main + sub-repository content| FileService
+  FileService --> CodeAPI
+  CodeAPI -->|36 · Authorized repository code| Viewer
+
+  MgmtTab -->|37 · Load connected users| ViewersAPI
+  ViewersAPI --> Auth
+  Auth --> ViewerRules
+  ViewerRules -->|38 · Accepted connections| Requests
+  ViewersAPI -->|39 · Connected users| ViewerPicker
+  ViewerPicker -->|40 · Select a user| AccessAPI
+  AccessAPI --> Auth
+  Auth --> AccessRules
+  AccessRules -->|41 · Owner's repos + overrides| Projects
+  AccessRules -->|42 · Read visibility override| RepoAccess
+  AccessAPI -->|43 · Repo visibility list| AccessToggle
+  AccessToggle -->|44 · Toggle visible / hidden| AccessAPI
+  AccessRules -->|45 · Upsert allowed flag| RepoAccess
+  AccessAPI -->|46 · Updated switch + count| AccessToggle
+
+  classDef actor fill:#fff7ed,stroke:#f97316,stroke-width:2px,color:#7c2d12
+  classDef ui fill:#e0f2fe,stroke:#0284c7,stroke-width:1.5px,color:#0c4a6e
+  classDef api fill:#ffedd5,stroke:#ea580c,stroke-width:1.5px,color:#7c2d12
+  classDef rules fill:#ede9fe,stroke:#7c3aed,stroke-width:1.5px,color:#3b0764
+  classDef data fill:#dcfce7,stroke:#16a34a,stroke-width:1.5px,color:#14532d
+  classDef content fill:#ccfbf1,stroke:#0f766e,stroke-width:1.5px,color:#134e4a
+
+  class User actor
+  class Panel,FindTab,RequestsTab,LibrariesTab,MgmtTab,Profile,RequestCards,LibraryCards,Viewer,ViewerPicker,AccessToggle ui
+  class LookupAPI,CreateAPI,ListAPI,RespondAPI,ViewersAPI,AccessAPI,LibraryAPI,CodeAPI api
+  class Auth,Merchant,RequestRules,ResponseRules,ViewerRules,AccessRules,LibraryRules,CodeViewRules,CodeFlags rules
+  class Users,Requests,RepoAccess,Projects,Notifications,Redis data
+  class FileService,Mongo content
+
+  style CLIENT fill:#f0f9ff,stroke:#7dd3fc,stroke-width:2px
+  style API fill:#fff7ed,stroke:#fdba74,stroke-width:2px
+  style RULES fill:#f5f3ff,stroke:#c4b5fd,stroke-width:2px
+  style DATA fill:#f0fdf4,stroke:#86efac,stroke-width:2px
+  style CODE fill:#f0fdfa,stroke:#5eead4,stroke-width:2px
