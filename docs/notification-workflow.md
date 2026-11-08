@@ -24,7 +24,7 @@ ByteBin notifications are persisted per user in Postgres (`notifications` table)
 
 ## Files
 - `client/src/server/db/schema.ts` — `notifications` table.
-- `client/src/server/db/notification.repository.ts` — repository + pruning.
+- `client/src/server/db/notification.repository.ts` — repository; the 30-day prune is a CTE inside `listNotifications` and `createNotification`.
 - `client/src/app/api/notifications/route.ts` — list/create/mark-all.
 - `client/src/app/api/notifications/[id]/route.ts` — mark one.
 - `client/src/features/dashboard/api/notifications.ts` — client API.
