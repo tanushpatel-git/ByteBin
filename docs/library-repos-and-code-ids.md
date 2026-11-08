@@ -22,6 +22,17 @@ Mongo owns repo content. Done By Tanush's Patel.
 | `title_code` | **New.** The shareable code id (e.g. `Bytebin/day1/project1`). Added via `ALTER TABLE projects ADD COLUMN IF NOT EXISTS title_code`, so it applies to existing databases on boot. |
 | `sub_repo` | **New.** `text[]` of the sub repo names the main repo currently contains — `NULL` when none (or when every sub was removed), `{Sliding Window, Sub Array}` when there are. Added via `ALTER TABLE projects ADD COLUMN IF NOT EXISTS sub_repo text[]`. Kept in step by the create/delete routes and **self-healed from Mongo on list** (see §3). Sub code ids are still *derived* (`Bytebin/<main>/<sub>`), never stored. |
 
+**Postgres** `repo_access` (`client/src/server/db/schema.ts`)
+
+| Column | Purpose |
+| --- | --- |
+| `project_id` | The repo being shared. Part of the composite primary key. |
+| `viewer_id` | The connected user whose view is being controlled. Part of the composite primary key. |
+| `allowed` | `true` (visible) or `false` (hidden). Defaults to `true`. A repo with **no row** is visible, so only `allowed = false` hides it. |
+| `updated_at` | When the override last changed. |
+
+Primary key `(project_id, viewer_id)` makes toggling a single upsert; `repo_access_viewer_id_idx` supports lookups by viewer. Deleting the repo or either account cascades the override away. The owner always sees their own repos; `repo_access` only filters what a connected viewer sees.
+
 **Mongo** `RepoDesign` (`file-service/src/features/repo_management/repoDesign.model.js`)
 
 - `ownerId` — Postgres user id (string).
@@ -98,6 +109,8 @@ Safety: cleanup only runs when the Mongo view is trustworthy. A Mongo outage, a 
 partial page walk returns `ok: false` / `complete: false` — in that case the route keeps the Postgres
 rows (code ids only, no code) and **deletes nothing**, so a Mongo blip can never wipe the Library. The
 same guard covers the `sub_repo` sync.
+
+**Viewer visibility:** `listLibraryProjectsForUser()` returns the caller's own repos plus repos owned by accounts that accepted the caller's connection request. That same query excludes any shared repo with a `repo_access` row for `(project_id, viewer_id)` where `allowed = false` — so a repo the owner hid in Seeking Management never reaches the Library. See [`seeking-control-workflow.md`](./seeking-control-workflow.md) for the owner-side toggle.
 
 ---
 
