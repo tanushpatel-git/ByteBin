@@ -5,9 +5,10 @@
 import { useState } from "react";
 import { ConnectedLibrariesPanel } from "./ConnectedLibrariesPanel";
 import { DeveloperSeekingPanel } from "./DeveloperSeekingPanel";
+import { SeekingManagementPanel } from "./SeekingManagementPanel";
 import { StudentSeekingPanel } from "./StudentSeekingPanel";
 
-const TABS = ["Find by code", "Requests", "Connected libraries"] as const;
+const TABS = ["Find by code", "Requests", "Connected libraries", "Seeking Management"] as const;
 type Tab = (typeof TABS)[number];
 
 const styles = {
@@ -47,6 +48,7 @@ export function SeekingControlPanel() {
       {tab === "Find by code" && <StudentSeekingPanel />}
       {tab === "Requests" && <DeveloperSeekingPanel />}
       {tab === "Connected libraries" && <ConnectedLibrariesPanel />}
+      {tab === "Seeking Management" && <SeekingManagementPanel />}
     </section>
   );
 }
