@@ -32,18 +32,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, message: "That is your own merchant code." }, { status: 400 });
     }
 
-    const request = await findConnectionRequestBetween(user.id, target.id);
-
     return NextResponse.json({
       success: true,
       profile: {
         id: target.id,
         name: target.name,
         role: target.role,
-        merchantCode: target.merchant_code,
-        avatarUrl: target.avatar_url,
+        merchantCode: target.merchantCode,
+        avatarUrl: target.avatarUrl,
       },
-      request: request ? { id: request.id, status: request.status } : null,
+      request: target.request,
     });
   } catch (error) {
     return serverError(error);
