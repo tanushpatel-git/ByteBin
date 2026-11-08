@@ -137,8 +137,8 @@ brute-force, and the digest stays indexable for lookups.
 | `findRefreshTokenUserId(token)` | `refresh-tokens.ts:157` | reads owner without rotating |
 | `revokeRefreshToken(token, reason)` | `refresh-tokens.ts:167` | revokes one |
 | `revokeAllRefreshTokens(userId, reason)` | `refresh-tokens.ts:176` | revokes every live session |
-| `listActiveSessions(userId)` | `refresh-tokens.ts:192` | live sessions for the "your devices" UI |
-| `revokeSession(userId, sessionId)` | `refresh-tokens.ts:218` | revokes one device, scoped to the owner |
+| `listActiveSessions(userId, currentToken?)` | `refresh-tokens.ts:263` | live sessions for the "your devices" UI, with the `current` flag computed in-query |
+| `revokeSession(userId, sessionId)` | `refresh-tokens.ts:299` | revokes one device, scoped to the owner |
 | `REFRESH_REUSE_GRACE_MS = 10_000` | `refresh-tokens.ts:13` | benign-replay window |
 
 `RotateResult` is a discriminated union (`refresh-tokens.ts:19-25`) and every caller branches on
