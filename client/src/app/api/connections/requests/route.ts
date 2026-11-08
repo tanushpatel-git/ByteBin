@@ -41,37 +41,40 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, message: "Enter a merchant code." }, { status: 400 });
     }
 
-    const target = await findUserByMerchantCode(merchantCode);
-    if (!target) {
+    const result = await createConnectionRequestByMerchantCode(user.id, merchantCode);
+
+    if (result.outcome === "not_found") {
       return NextResponse.json(
         { success: false, message: "No account found with that merchant code." },
         { status: 404 },
       );
     }
 
-    if (target.id === user.id) {
+    if (result.outcome === "self") {
       return NextResponse.json({ success: false, message: "You cannot send a request to yourself." }, { status: 400 });
     }
 
-    const result = await createConnectionRequest(user.id, target.id);
-    if (!result) {
-      return NextResponse.json({ success: false, message: "We couldn’t create that request. Please try again." }, { status: 400 });
-    }
+    if (result.outcome === "created" || result.outcome === "existing") {
+      if (result.outcome === "created") {
+        await createNotification({
+          userId: result.request.to_user_id,
+          title: "New connection request",
+          message: `${user.name} wants to connect with you.`,
+          source: "user",
+        });
+      }
 
-    if (result.created) {
-      await createNotification({
-        userId: target.id,
-        title: "New connection request",
-        message: `${user.name} wants to connect with you.`,
-        source: "user",
+      return NextResponse.json({
+        success: true,
+        created: result.outcome === "created",
+        request: { id: result.request.id, status: result.request.status },
       });
     }
 
-    return NextResponse.json({
-      success: true,
-      created: result.created,
-      request: { id: result.request.id, status: result.request.status },
-    });
+    return NextResponse.json(
+      { success: false, message: "We couldn’t create that request. Please try again." },
+      { status: 400 },
+    );
   } catch (error) {
     return serverError(error);
   }
