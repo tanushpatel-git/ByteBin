@@ -33,29 +33,32 @@ export function toNotification(row: NotificationRow): Notification {
   };
 }
 
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-
-export async function pruneOldNotifications(userId?: string): Promise<void> {
-  if (userId && isValidUuid(userId)) {
-    await query(`DELETE FROM notifications WHERE user_id = $1 AND created_at < now() - interval '30 days'`, [userId]);
-  } else {
-    await query(`DELETE FROM notifications WHERE created_at < now() - interval '30 days'`);
-  }
-}
-
+/**
+ * The 30-day prune runs as a data-modifying CTE alongside the read, so listing a user's
+ * notifications is one round trip instead of a delete followed by a select.
+ */
 export async function listNotifications(userId: string): Promise<Notification[]> {
   if (!isValidUuid(userId)) return [];
-  await pruneOldNotifications(userId);
+
   const result = await query<NotificationRow>(
-    `SELECT id, user_id, title, message, source, read, created_at
+    `WITH pruned AS (
+       DELETE FROM notifications
+        WHERE user_id = $1 AND created_at < now() - interval '30 days'
+     )
+     SELECT id, user_id, title, message, source, read, created_at
        FROM notifications
       WHERE user_id = $1 AND created_at >= now() - interval '30 days'
       ORDER BY created_at DESC`,
     [userId],
   );
+
   return result.rows.map(toNotification);
 }
 
+/**
+ * Prunes the recipient's expired rows and inserts the new one in a single statement. A CTE `DELETE`
+ * runs to completion even though the outer `INSERT` does not reference it.
+ */
 export async function createNotification(input: {
   userId: string;
   title: string;
