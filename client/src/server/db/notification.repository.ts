@@ -66,13 +66,18 @@ export async function createNotification(input: {
   source?: "bytebin" | "user";
 }): Promise<Notification | null> {
   if (!isValidUuid(input.userId)) return null;
-  await pruneOldNotifications(input.userId);
+
   const row = await queryOne<NotificationRow>(
-    `INSERT INTO notifications (user_id, title, message, source)
+    `WITH pruned AS (
+       DELETE FROM notifications
+        WHERE user_id = $1 AND created_at < now() - interval '30 days'
+     )
+     INSERT INTO notifications (user_id, title, message, source)
      VALUES ($1, $2, $3, $4)
      RETURNING id, user_id, title, message, source, read, created_at`,
     [input.userId, input.title, input.message, input.source ?? "bytebin"],
   );
+
   return row ? toNotification(row) : null;
 }
 
