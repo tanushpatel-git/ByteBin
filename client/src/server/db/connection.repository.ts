@@ -71,18 +71,54 @@ function toRequest(row: JoinedRequestRow): ConnectionRequest {
   };
 }
 
-export async function findConnectionRequestBetween(
-  fromUserId: string,
-  toUserId: string,
-): Promise<ConnectionRequestRow | null> {
-  if (!isValidUuid(fromUserId) || !isValidUuid(toUserId)) return null;
+/**
+ * Resolves a merchant code to its owner and, in the same row, the viewer's existing request to that
+ * owner. The lookup page needs both, so a separate profile read followed by a request read would be
+ * a needless second round trip.
+ */
+export async function findMerchantProfileWithRequest(
+  viewerId: string,
+  merchantCode: string,
+): Promise<MerchantProfileWithRequest | null> {
+  const code = merchantCode.trim();
+  if (!code || !isValidUuid(viewerId)) return null;
 
-  return queryOne<ConnectionRequestRow>(
-    `SELECT ${REQUEST_COLUMNS}
-       FROM connection_requests
-      WHERE from_user_id = $1 AND to_user_id = $2`,
-    [fromUserId, toUserId],
+  const row = await queryOne<{
+    id: string;
+    name: string;
+    role: string;
+    merchant_code: string;
+    avatar_url: string;
+    request_id: string | null;
+    request_status: ConnectionStatus | null;
+  }>(
+    `SELECT u.id,
+            u.name,
+            u.role,
+            u.merchant_code,
+            u.avatar_url,
+            cr.id     AS request_id,
+            cr.status AS request_status
+       FROM users u
+       LEFT JOIN connection_requests cr
+              ON cr.from_user_id = $1 AND cr.to_user_id = u.id
+      WHERE u.merchant_code = $2`,
+    [viewerId, code],
   );
+
+  if (!row) return null;
+
+  return {
+    id: row.id,
+    name: row.name,
+    role: row.role,
+    merchantCode: row.merchant_code,
+    avatarUrl: row.avatar_url,
+    request:
+      row.request_id && row.request_status
+        ? { id: row.request_id, status: row.request_status }
+        : null,
+  };
 }
 
 export async function findConnectionRequestById(id: string): Promise<ConnectionRequestRow | null> {
