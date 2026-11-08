@@ -1,33 +1,50 @@
-# Notification System Workflow
+# ByteBin docs
 
-## Overview
-ByteBin notifications are persisted per user in Postgres (`notifications` table). Each notification stores title, message, source (`bytebin` or `user`), read state, and creation time. Rows older than 30 days are pruned lazily on read and insert, so only the last 30 days of activity are retained.
+Reference documentation for the ByteBin client, its auth/session layer, the Library and code viewer, connections (Seeking Control), notifications, and the GitHub/Git Control features.
 
-## Data Flow
-1. A notification is created via `POST /api/notifications` (system or another user targeting themselves).
-2. On `GET /api/notifications`, the server prunes rows older than 30 days for that user, then returns the remaining notifications ordered newest-first.
-3. The client (`useNotifications`) caches results with TanStack Query and exposes `markRead` / `markAllRead`.
-4. The dashboard bell icon switches to `BellRing` with an indicator when any unread notification exists.
-5. Clicking the bell opens a modal showing the 5 latest notifications.
-6. The `/dashboard/notifications` page shows all notifications within the 30-day window, with filters (All, Unread, ByteBin, User) and mark-all-read.
+## Start here
 
-## Retention
-- `notifications` rows with `created_at < now() - 30 days` are deleted lazily in `pruneOldNotifications()` on list and create.
-- No background job is required; pruning happens on the request path.
+| Document | What it covers |
+|---|---|
+| [`seeking-control-workflow.md`](./seeking-control-workflow.md) · [`.mmd`](./seeking-control-workflow.mmd) | Merchant-code lookup, connection requests, shared libraries, and per-repo visibility (Seeking Management). |
+| [`library-repos-and-code-ids.md`](./library-repos-and-code-ids.md) | Postgres ↔ Mongo repo model, code ids, sub repos, library list, delete flow, and the code viewer. |
+| [`AUTH_REFRESH_ME.md`](./AUTH_REFRESH_ME.md) | Access/refresh token model and how `/api/auth/refresh`, `/api/auth/me`, and session rotation behave. |
+| [`codeflow.auth.md`](./codeflow.auth.md) | Route → file map, server/client auth building blocks, and every auth flow end to end. |
+| [`rate-limiting-and-concurrent-refresh.md`](./rate-limiting-and-concurrent-refresh.md) | Token-bucket limits and concurrency-safe single-use refresh rotation. |
+| [`notification-workflow.md`](./notification-workflow.md) · [`.mmd`](./notification-workflow.mmd) · [brief](./notification-brief.mmd) | Per-user notifications, the 30-day prune, and the bell/modal/page UI. |
+| [`commitSearch.md`](./commitSearch.md) | Git Commit Finding: connect GitHub, pick a repo/branch, ask natural-language questions. |
+| [`commitSearchRetrieval.md`](./commitSearchRetrieval.md) | Retrieval internals and measurements behind Git Commit Finding. |
+| [`gitControle.md`](./gitControle.md) · [architecture](./git-control-architecture.mmd) · [push workflow](./github-direct-push-workflow.mmd) | GitHub App connection, repo browser, workspace, and direct push. |
+| [`delete-repo-codeflow.md`](./delete-repo-codeflow.md) | Four-layer delete flow: Next.js BFF → api-gateway → file-service → MongoDB. |
 
-## API
-- `GET /api/notifications` — list current user's notifications.
-- `POST /api/notifications` — create `{ title, message, source?, userId? }` (self only).
-- `PATCH /api/notifications` — `{ all: true }` marks all read.
-- `PATCH /api/notifications/:id` — marks one read.
+## Recent changes
 
-## Files
-- `client/src/server/db/schema.ts` — `notifications` table.
-- `client/src/server/db/notification.repository.ts` — repository + pruning.
-- `client/src/app/api/notifications/route.ts` — list/create/mark-all.
-- `client/src/app/api/notifications/[id]/route.ts` — mark one.
-- `client/src/features/dashboard/api/notifications.ts` — client API.
-- `client/src/features/dashboard/hooks/useNotifications.ts` — React Query hook.
-- `client/src/features/dashboard/components/NotificationModal.tsx` — bell modal (5 latest).
-- `client/src/features/dashboard/components/NotificationsPanel.tsx` — full page.
-- `client/src/features/dashboard/notifications.ts` — legacy mock data (unused).
+### Seeking Management (per-repo visibility)
+
+- New `repo_access` table: `(project_id, viewer_id)` primary key, `allowed boolean NOT NULL DEFAULT true`, `updated_at`, plus a `viewer_id` index.
+- A repo is visible by default; only `allowed = false` hides it. The owner always sees their own repos.
+- New endpoints:
+  - `GET /api/connections/viewers` → `listAcceptedViewers(ownerId)`.
+  - `GET /api/repo/access?viewerId=…` → `getRepoAccessForViewer(ownerId, viewerId)` → `{ connected, repos }`.
+  - `PATCH /api/repo/access` `{ viewerId, projectId, allowed }` → `setProjectAccess` → `{ connected, updated }`.
+- Visibility is enforced server-side in both `listLibraryProjectsForUser` and `findProjectByIdForViewer`, so a hidden repo is absent from the Library and its `/code/:projectId` route returns `404`.
+- New UI tab **Seeking Management** in `SeekingControlPanel`, backed by `SeekingManagementPanel` and `useSeekingManagement`.
+
+### DB-call consolidation
+
+Several paths that used multiple round trips now use a single query:
+
+- Library list and code viewer: accepted-connection + visibility checks folded into the project read.
+- Repo access read/write: connection check, repo read, and upsert folded into one statement.
+- Connection lookup: profile + existing request via `LEFT JOIN`.
+- Connection create: target resolution, self check, insert/reopen, and outcome in one CTE.
+- Connection list: both directions via `UNION ALL`.
+- Notifications: the 30-day prune is a data-modifying CTE inside list/create.
+- Active sessions: the "current device" flag is computed in the query (`COALESCE(token_hash = $2, false)`), so listing is one round trip.
+
+## Conventions used in these docs
+
+- All routes live under `client/src/app/api` and are Next.js route handlers.
+- Every authenticated route resolves the caller from the bearer access token; identity is never taken from the request body.
+- Server-only modules import `"server-only"`; secrets never reach the browser.
+- PostgreSQL owns account/repo identity; MongoDB owns repo content; Upstash Redis caches read-through results.
