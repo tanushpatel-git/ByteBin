@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveAccessTokenUser, serverError, unauthorized } from "@/server/auth/request";
-import { findUserByMerchantCode } from "@/server/db/user.repository";
-import { findConnectionRequestBetween } from "@/server/db/connection.repository";
+import { findMerchantProfileWithRequest } from "@/server/db/connection.repository";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Resolves any merchant code to the account behind it so the requester can preview the profile
  * before sending anything. Roles do not gate the lookup: whoever owns the code can receive a
- * connection request. The existing request (if any) rides along so the panel can render its state
- * without a second round trip.
+ * connection request. The profile and the existing request (if any) come back from one query so the
+ * panel can render its state without a second round trip.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -21,7 +20,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: false, message: "Enter a merchant code." }, { status: 400 });
     }
 
-    const target = await findUserByMerchantCode(merchantCode);
+    const target = await findMerchantProfileWithRequest(user.id, merchantCode);
     if (!target) {
       return NextResponse.json(
         { success: false, message: "No account found with that merchant code." },
