@@ -190,9 +190,8 @@ The push regenerates the commit message + PR description (LLM) and writes `files
 The code comes straight from Mongo, never through the client:
 
 - `RepoCodeView` → `useRepoCode` → `getRepoCode(projectId)` posts to `/api/repo/[projectId]`.
-- That route resolves the caller from the access token, looks the row up by `projectId` **and** the
-signed-in user (`findProjectByIdForUser`), and only then asks the file service for the document. A
-repo the caller does not own is a `404`, so code ids cannot be used to read someone else's repo.
+- That route resolves the caller from the access token, looks the row up with `findProjectByIdForViewer(userId, projectId)`, and only then asks the file service for the document. That one query authorizes the caller as the owner **or** as an account with an accepted connection to the owner, and rejects a repo the owner hid from that viewer via `repo_access` (`allowed = false`). Anything else is a `404`, so code ids cannot be used to read a repo the caller may not see.
+- Push remains owner-only: `POST /api/repo/[projectId]/push` still uses the owner-scoped `findProjectByIdForUser`, so an accepted connection can read shared code but never write it.
 - Gateway: `GET /api/repo/getRepoByProjectId/:projectId` → file-service `repoGet.getRepoByProjectId`
 (`RepoDesign.findOne({ projectId })`), which returns the whole document (`files` + every sub's
 `files`, plus `commitMessage`/`prDescription` on the document and on each sub). Hooks/API:
@@ -364,6 +363,15 @@ New:
 api-gateway `repo.routes.js`/`repo.controller.js` (`getRepoByProjectId`), and file-service
 `repoGet.route.js`/`repoGet.controller.js`/`repoGet.middleware.js` (`getRepoByProjectId`). The web push
 reuses the existing push pipeline (gateway `/api/push/execute` → llms `executePush`) with no changes.
+
+**Seeking Management / repo visibility (§1/§3/§5.1) added/touched** `client/src/server/db/schema.ts`
+(`repo_access` table + index), `client/src/server/db/repo-access.repository.ts` (new:
+`getRepoAccessForViewer`, `setProjectAccess`), `client/src/server/db/connection.repository.ts`
+(`listAcceptedViewers`), `client/src/server/db/project.repository.ts` (`listLibraryProjectsForUser`
+and `findProjectByIdForViewer` apply visibility), `client/src/app/api/connections/viewers/route.ts`
+(new), `client/src/app/api/repo/access/route.ts` (new), `client/src/app/api/repo/[projectId]/route.ts`
+(viewer authorization), and the dashboard `SeekingManagementPanel.tsx` + `useSeekingManagement.ts` +
+`api/connections.ts` + `api/repo.ts`.
 
 ---
 
