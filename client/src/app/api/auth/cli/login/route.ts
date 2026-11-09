@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     const cli = await issueCliToken(sessionUser.id, describeRequest(req));
 
     return NextResponse.json({
-      ...sessionPayload(sessionUser, signAccessToken({ userId: sessionUser.id, role: sessionUser.role }), ACCESS_TOKEN_MAX_AGE),
+      ...sessionPayload(sessionUser, signAccessToken({ userId: sessionUser.id }), ACCESS_TOKEN_MAX_AGE),
       cliToken: cli.token,
       cliExpiresAt: cli.expiresAt.toISOString(),
     });
