@@ -14,7 +14,7 @@ import AuthPitch from "./AuthPitch";
 import AuthSwitch from "./AuthSwitch";
 import LegalNotice from "./LegalNotice";
 import PasswordField from "./PasswordField";
-import RolePicker from "./RolePicker";
+
 import SocialAuthButtons from "./SocialAuthButtons";
 
 type AuthViewProps = {
@@ -31,7 +31,7 @@ export default function AuthView({ mode, oauthError }: AuthViewProps) {
   const { navigate } = usePageTransition();
   const reduceMotion = useReducedMotion();
   const { isRegister, values, errors, formError, pending, setValue, handleBlur, submit } = useAuthForm(mode);
-  const social = useSocialAuth(mode, values.role);
+  const social = useSocialAuth(mode);
   const pageError = oauthError ? (PAGE_ERRORS[oauthError] ?? PAGE_ERRORS.server_error) : "";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -110,8 +110,6 @@ export default function AuthView({ mode, oauthError }: AuthViewProps) {
                 onChange={(value) => setValue("password", value)}
                 onBlur={() => handleBlur("password")}
               />
-
-              {isRegister && <RolePicker value={values.role} error={errors.role} onChange={(role) => setValue("role", role)} />}
 
               {!isRegister && (
                 <div className="flex items-center justify-between gap-2.5 text-[13px] text-[#77736a]">
