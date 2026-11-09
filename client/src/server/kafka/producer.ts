@@ -21,7 +21,11 @@ export const CHAT_HISTORY_TOPIC = "chat.history";
 
 export type ChatHistoryEvent = {
   userId: string;
-  projectId: string;
+  projectId?: string;
+  kind?: "repo" | "assistant";
+  operation?: "save" | "delete";
+  conversationId?: string;
+  summary?: string;
   messages: ChatMessage[];
 };
 
@@ -113,7 +117,7 @@ function getProducer(): Promise<Producer> {
  * the server" while the browser-side mirror keeps the thread restorable.
  */
 export async function publishChatHistorySave(event: ChatHistoryEvent): Promise<boolean> {
-  if (event.messages.length === 0) return true;
+  if (event.messages.length === 0 && event.operation !== "delete") return true;
 
   try {
     const producer = await withTimeout(getProducer());
@@ -124,7 +128,9 @@ export async function publishChatHistorySave(event: ChatHistoryEvent): Promise<b
         messages: [
           {
             // Same conversation ⇒ same partition ⇒ produce order is the order the upserts apply in.
-            key: `${event.userId}:${event.projectId}`,
+            key: event.kind === "assistant"
+              ? `${event.userId}:tlux:${event.conversationId}`
+              : `${event.userId}:${event.projectId}`,
             value: JSON.stringify({ ...event, savedAt: new Date().toISOString() }),
           },
         ],
