@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
     }
 
     const response = NextResponse.json(
-      sessionPayload(user, signAccessToken({ userId: user.id, role: user.role }), ACCESS_TOKEN_MAX_AGE),
+      sessionPayload(user, signAccessToken({ userId: user.id }), ACCESS_TOKEN_MAX_AGE),
     );
     return setRefreshCookie(response, result.token);
   } catch (error) {
