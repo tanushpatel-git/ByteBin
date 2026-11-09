@@ -1,12 +1,12 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { apiFetch, bootstrapSession } from "@/lib/http/api-client";
 import { setAuthSnapshot, type AuthSnapshot } from "@/lib/auth/auth-store";
-import type { AuthRole, SessionUser } from "@/features/auth/types";
+import type { SessionUser } from "@/features/auth/types";
 
 export type AuthStatus = "loading" | "authenticated" | "anonymous";
 
 export type Credentials = { email: string; password: string };
-export type Registration = Credentials & { name: string; role: AuthRole };
+export type Registration = Credentials & { name: string };
 
 export type AuthResult = { success: true; user: SessionUser } | { success: false; message: string };
 
@@ -63,10 +63,10 @@ export const signInThunk = createAsyncThunk(
 
 export const signUpThunk = createAsyncThunk(
   "auth/signUp",
-  async ({ name, email, password, role }: Registration): Promise<AuthResult> => {
+  async ({ name, email, password }: Registration): Promise<AuthResult> => {
     const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/auth/register", {
       method: "POST",
-      body: JSON.stringify({ name: name.trim(), email: email.trim(), password, role }),
+      body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
     });
 
     if (!result.success) return { success: false, message: result.message };
@@ -77,10 +77,10 @@ export const signUpThunk = createAsyncThunk(
 
 export const signInWithIdTokenThunk = createAsyncThunk(
   "auth/signInWithIdToken",
-  async ({ idToken, role }: { idToken: string; role?: AuthRole }): Promise<AuthResult> => {
+  async ({ idToken }: { idToken: string }): Promise<AuthResult> => {
     const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/firebase/session", {
       method: "POST",
-      body: JSON.stringify({ idToken, ...(role ? { role } : {}) }),
+      body: JSON.stringify({ idToken }),
     });
 
     if (!result.success) return { success: false, message: result.message };
@@ -111,21 +111,6 @@ export const deleteAccountThunk = createAsyncThunk(
     // The row is gone and the cookie was cleared with it, so the local snapshot must go too.
     setAuthSnapshot(null);
     return { success: true };
-  },
-);
-
-export const updateRoleThunk = createAsyncThunk(
-  "auth/updateRole",
-  async (role: AuthRole): Promise<AuthResult> => {
-    const result = await apiFetch<{ accessToken: string; user: SessionUser }>("/api/auth/account", {
-      method: "PATCH",
-      body: JSON.stringify({ role }),
-    });
-
-    if (!result.success) return { success: false, message: result.message };
-
-    // adopt() swaps in the newly-signed access token so downstream services read the new role too.
-    return adopt(result.user, result.accessToken);
   },
 );
 
