@@ -68,6 +68,31 @@ async function initSchema() {
     )
   `);
   await pool.query("CREATE INDEX IF NOT EXISTS chat_history_expires_at_idx ON chat_history (expires_at)");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS assistant_chat_history (
+      user_id    uuid        PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+      messages   jsonb       NOT NULL,
+      expires_at timestamptz NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS assistant_chat_history_expires_at_idx ON assistant_chat_history (expires_at)");
+  await pool.query("ALTER TABLE assistant_chat_history ADD COLUMN IF NOT EXISTS migrated_to_conversations boolean NOT NULL DEFAULT false");
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS assistant_conversations (
+      id         uuid PRIMARY KEY,
+      user_id    uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      title      text        NOT NULL,
+      messages   jsonb       NOT NULL,
+      summary    text        NOT NULL DEFAULT '',
+      expires_at timestamptz NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `);
+  await pool.query("CREATE INDEX IF NOT EXISTS assistant_conversations_user_updated_idx ON assistant_conversations (user_id, updated_at DESC)");
+  await pool.query("CREATE INDEX IF NOT EXISTS assistant_conversations_expires_at_idx ON assistant_conversations (expires_at)");
 }
 
 async function initSchemaWithRetry() {
@@ -94,17 +119,50 @@ async function upsertThread(userId, projectId, messages) {
   );
 }
 
+async function upsertAssistantThread(userId, conversationId, messages, summary) {
+  const title = messages.find((message) => message.role === "user")?.content.slice(0, 80) || "Tlux conversation";
+  await pool.query(
+    `INSERT INTO assistant_conversations (id, user_id, title, messages, summary, expires_at)
+     VALUES ($1, $2, $3, $4::jsonb, $5, now() + make_interval(secs => $6))
+     ON CONFLICT (id)
+     DO UPDATE SET title = EXCLUDED.title, messages = EXCLUDED.messages, summary = EXCLUDED.summary,
+                   expires_at = EXCLUDED.expires_at, updated_at = now()
+     WHERE assistant_conversations.user_id = EXCLUDED.user_id`,
+    [conversationId, userId, title, JSON.stringify(messages), summary, CHAT_HISTORY_TTL_SECONDS],
+  );
+}
+
+async function deleteAssistantThread(userId, conversationId) {
+  await pool.query("DELETE FROM assistant_conversations WHERE user_id = $1 AND id = $2", [userId, conversationId]);
+}
+
 /** Postgres has no TTL index, so expired conversations are swept here (hourly, like the API's sweep on save). */
 function pruneExpired() {
   pool.query("DELETE FROM chat_history WHERE expires_at < now()").catch((error) => {
     console.error("chat-worker: prune failed", error);
   });
+  pool.query("DELETE FROM assistant_chat_history WHERE expires_at < now()").catch((error) => {
+    console.error("chat-worker: assistant history prune failed", error);
+  });
+  pool.query("DELETE FROM assistant_conversations WHERE expires_at < now()").catch((error) => {
+    console.error("chat-worker: conversation prune failed", error);
+  });
 }
 
 async function persist(event) {
   const { userId, projectId } = event;
+  const assistant = event.kind === "assistant";
   if (typeof userId !== "string" || !UUID.test(userId)) throw new Error("event.userId is not a uuid");
-  if (typeof projectId !== "string" || !UUID.test(projectId)) throw new Error("event.projectId is not a uuid");
+  if (!assistant && (typeof projectId !== "string" || !UUID.test(projectId))) throw new Error("event.projectId is not a uuid");
+
+  if (assistant) {
+    if (typeof event.conversationId !== "string" || !UUID.test(event.conversationId)) throw new Error("event.conversationId is not a uuid");
+    if (event.operation === "delete") {
+      await deleteAssistantThread(userId, event.conversationId);
+      return;
+    }
+    if (event.summary !== undefined && typeof event.summary !== "string") throw new Error("event.summary is invalid");
+  }
 
   const messages = sanitize(event.messages);
   if (messages.length === 0) return;
@@ -114,7 +172,8 @@ async function persist(event) {
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      await upsertThread(userId, projectId, messages);
+      if (assistant) await upsertAssistantThread(userId, event.conversationId, messages, (event.summary || "").slice(0, 12000));
+      else await upsertThread(userId, projectId, messages);
       return;
     } catch (error) {
       // The account or repo was deleted while this event was in flight — nothing left to save.
