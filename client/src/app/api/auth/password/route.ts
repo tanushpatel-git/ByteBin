@@ -64,7 +64,7 @@ export async function PATCH(req: NextRequest) {
 
     const sessionUserAfter = toSessionUser(updated);
     return NextResponse.json(
-      sessionPayload(sessionUserAfter, signAccessToken({ userId: sessionUserAfter.id, role: sessionUserAfter.role }), ACCESS_TOKEN_MAX_AGE),
+      sessionPayload(sessionUserAfter, signAccessToken({ userId: sessionUserAfter.id }), ACCESS_TOKEN_MAX_AGE),
     );
   } catch (error) {
     return serverError(error);
