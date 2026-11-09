@@ -1,0 +1,116 @@
+flowchart LR
+  User([Signed-in ByteBin user])
+
+  subgraph Client[Browser · AssistantChat.tsx]
+    ChatUI[Tlux chat UI<br/>messages, voice input, speech output]
+    HistoryUI[Conversation list<br/>New chat · open · delete]
+    SaveButton[Save history button<br/>explicit opt-in]
+    Markdown[AI Markdown renderer]
+  end
+
+  subgraph NextServer[Next.js server · authenticated API]
+    ChatRoute[POST /api/assistant/chat<br/>resolve user · validate messages<br/>limit each message · keep latest 40]
+    HistoryRoute[GET /api/assistant/history<br/>list or load a conversation]
+    SaveRoute[POST /api/assistant/history<br/>queue saved snapshot]
+    DeleteRoute[DELETE /api/assistant/history<br/>queue conversation deletion]
+    Auth[resolveAccessTokenUser<br/>identity comes from access token]
+    HistoryRepo[assistant-history.repository.ts<br/>owner-scoped reads · legacy migration]
+    KafkaProducer[Kafka producer<br/>chat.history topic<br/>keyed by user + conversation]
+  end
+
+  subgraph Agent[Assistant orchestration · assistant.service.ts]
+    Context[Memory preparation<br/>summarize older turns when needed<br/>keep latest 16 messages in direct context]
+    TluxAgent[Tlux LangChain agent<br/>Markdown response format<br/>confirmation guidance for mutations]
+    ToolChoice{Need a ByteBin action?}
+  end
+
+  Groq[Groq chat model<br/>GROQ_MODEL or openai/gpt-oss-20b]
+
+  subgraph Tools[Server-side ByteBin tools · assistant/tools.ts]
+    FindMerchant[find_merchant<br/>lookup merchant profile + request]
+    JoinRequest[send_join_request<br/>create or reopen request]
+    CreateRepo[create_repo<br/>create main repo / sub repo]
+    DeleteRepo[delete_repo<br/>delete main repo / sub repo]
+  end
+
+  subgraph DataServices[ByteBin data services]
+    Postgres[(PostgreSQL<br/>users · connection_requests<br/>notifications · projects<br/>assistant_conversations)]
+    RepoService[Repo service API<br/>createRepo / deleteRepo]
+    Redis[(Upstash Redis<br/>library cache invalidation)]
+  end
+
+  subgraph Queue[Asynchronous saved-history pipeline]
+    Kafka[(Kafka<br/>chat.history topic)]
+    Worker[chat-worker<br/>validate event · retry DB write<br/>hourly expiry sweep]
+  end
+
+  User --> ChatUI
+  User --> HistoryUI
+  User --> SaveButton
+
+  ChatUI -->|POST messages + current summary| ChatRoute
+  ChatRoute --> Auth
+  Auth -->|authenticated user ID| ChatRoute
+  ChatRoute --> Context
+  Context -->|summarize older turns| Groq
+  Groq -->|rolling summary| Context
+  Context -->|summary + recent messages| TluxAgent
+  TluxAgent <-->|model request / answer| Groq
+  TluxAgent --> ToolChoice
+  ToolChoice -->|no action needed| TluxAgent
+  ToolChoice -->|invoke validated tool| FindMerchant
+  ToolChoice -->|after user confirms| JoinRequest
+  ToolChoice -->|after user confirms| CreateRepo
+  ToolChoice -->|after explicit user confirms| DeleteRepo
+  FindMerchant --> Postgres
+  FindMerchant -->|merchant profile + existing request| TluxAgent
+  JoinRequest -->|create/reopen request| Postgres
+  JoinRequest -->|tool result| TluxAgent
+  JoinRequest -->|new request only| Postgres
+  CreateRepo -->|project metadata| Postgres
+  DeleteRepo -->|remove project metadata| Postgres
+  CreateRepo --> RepoService
+  DeleteRepo --> RepoService
+  CreateRepo -->|tool result| TluxAgent
+  DeleteRepo -->|tool result| TluxAgent
+  CreateRepo -. invalidate library cache .-> Redis
+  DeleteRepo -. invalidate library cache .-> Redis
+  TluxAgent -->|reply + updated summary| ChatRoute
+  ChatRoute -->|reply + summary| ChatUI
+  ChatUI --> Markdown
+
+  HistoryUI -->|GET list| HistoryRoute
+  HistoryUI -->|GET ?conversationId=…| HistoryRoute
+  HistoryRoute --> Auth
+  HistoryRoute --> HistoryRepo
+  HistoryRepo -->|legacy migration / list / load| Postgres
+  HistoryRepo -->|conversation list or messages + summary| HistoryRoute
+  HistoryRoute --> HistoryUI
+
+  SaveButton -->|POST conversationId + messages + summary| SaveRoute
+  SaveRoute --> Auth
+  SaveRoute --> KafkaProducer
+  KafkaProducer -->|save snapshot| Kafka
+  HistoryUI -->|DELETE ?conversationId=…| DeleteRoute
+  DeleteRoute --> Auth
+  DeleteRoute --> KafkaProducer
+  KafkaProducer -->|delete event| Kafka
+  Kafka --> Worker
+  Worker -->|save: upsert messages + summary<br/>delete: remove owned conversation| Postgres
+  Worker -->|hourly sweep removes rows past 7 days| Postgres
+
+  classDef client fill:#e9eddf,stroke:#87956f,color:#252721
+  classDef api fill:#e8f0fb,stroke:#7592b5,color:#1d2a3a
+  classDef model fill:#f4eaff,stroke:#a17abc,color:#34233f
+  classDef storage fill:#fff2d8,stroke:#c59643,color:#382b13
+  classDef queue fill:#ffe9e4,stroke:#c77763,color:#40221c
+  class ChatUI,HistoryUI,SaveButton,Markdown client
+  class ChatRoute,HistoryRoute,SaveRoute,DeleteRoute,Auth,HistoryRepo,KafkaProducer api
+  class Context,TluxAgent,ToolChoice,Groq model
+  class Postgres,RepoService,Redis storage
+  class Kafka,Worker queue
+
+%% Normal chat requests call the model and any selected tools; they do not save a conversation.
+%% Only Save history publishes a snapshot to Kafka. Deleting a saved conversation also goes through Kafka.
+%% Opening a conversation reads PostgreSQL directly. The active browser chat carries its recent messages and summary back to the model.
+%% Mutation confirmation is model-level guidance in the current implementation, not a separate server approval gate.
