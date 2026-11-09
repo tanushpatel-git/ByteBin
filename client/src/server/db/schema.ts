@@ -19,8 +19,6 @@ export const SCHEMA_STATEMENTS: string[] = [
      email          text        NOT NULL,
      password       text        NOT NULL DEFAULT '',
      navy_code      text        NOT NULL DEFAULT '',
-     role           text        NOT NULL DEFAULT 'student'
-                     CHECK (role IN ('student', 'developer')),
      merchant_code  text        NOT NULL,
      firebase_uid   text        NOT NULL DEFAULT '',
      auth_provider  text        NOT NULL DEFAULT 'password',
@@ -34,11 +32,8 @@ export const SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url text NOT NULL DEFAULT ''`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_file_id text NOT NULL DEFAULT ''`,
 
-  // Existing databases keep the old CHECK and any retired role values. Rewrite those rows to the
-  // default role, then replace the constraint so only the two supported roles remain.
-  `UPDATE users SET role = 'student', updated_at = now() WHERE role NOT IN ('student', 'developer')`,
-  `ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`,
-  `ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('student', 'developer'))`,
+  // Drop the retired `role` column if a previous deploy created it.
+  `ALTER TABLE users DROP COLUMN IF EXISTS role`,
 
   // Emails are stored already lowercased by the callers, so a plain unique index is enough to make
   // "one account per address" a database guarantee instead of a check-then-insert race.
@@ -158,6 +153,29 @@ export const SCHEMA_STATEMENTS: string[] = [
 
   // Serves the expiry sweep; the primary key already covers the per-conversation lookup.
   `CREATE INDEX IF NOT EXISTS chat_history_expires_at_idx ON chat_history (expires_at)`,
+
+  // Tlux's general assistant has no project id. This row is only written after explicit user save.
+  `CREATE TABLE IF NOT EXISTS assistant_chat_history (
+     user_id    uuid PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+     messages   jsonb       NOT NULL,
+     expires_at timestamptz NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS assistant_chat_history_expires_at_idx ON assistant_chat_history (expires_at)`,
+  `ALTER TABLE assistant_chat_history ADD COLUMN IF NOT EXISTS migrated_to_conversations boolean NOT NULL DEFAULT false`,
+  `CREATE TABLE IF NOT EXISTS assistant_conversations (
+     id         uuid PRIMARY KEY,
+     user_id    uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+     title      text        NOT NULL,
+     messages   jsonb       NOT NULL,
+     summary    text        NOT NULL DEFAULT '',
+     expires_at timestamptz NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now(),
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS assistant_conversations_user_updated_idx ON assistant_conversations (user_id, updated_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS assistant_conversations_expires_at_idx ON assistant_conversations (expires_at)`,
 
   /**
    * GitHub App installation info for users
