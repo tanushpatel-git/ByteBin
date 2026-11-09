@@ -4,17 +4,13 @@ export const AUTH_PATTERNS = {
   password: /^(?=.*[A-Za-z])(?=.*\d)[^\s]{8,64}$/,
 } as const;
 
-export const AUTH_ROLES = ["student", "developer"] as const;
-
-export type AuthRole = (typeof AUTH_ROLES)[number];
-export type AuthField = "name" | "email" | "password" | "role";
+export type AuthField = "name" | "email" | "password";
 export type AuthErrors = Partial<Record<AuthField, string>>;
 
 type AuthValues = {
   name: string;
   email: string;
   password: string;
-  role: string;
 };
 
 export function validateAuthField(field: AuthField, values: AuthValues, isRegister: boolean): string {
@@ -48,16 +44,11 @@ export function validateAuthField(field: AuthField, values: AuthValues, isRegist
     return "";
   }
 
-  if (field === "role" && isRegister) {
-    if (!AUTH_ROLES.includes(values.role as AuthRole)) return "Select the option that fits you best.";
-    return "";
-  }
-
   return "";
 }
 
 export function validateAuthForm(values: AuthValues, isRegister: boolean): AuthErrors {
-  const fields: AuthField[] = isRegister ? ["name", "email", "password", "role"] : ["email", "password"];
+  const fields: AuthField[] = isRegister ? ["name", "email", "password"] : ["email", "password"];
 
   return fields.reduce<AuthErrors>((errors, field) => {
     const message = validateAuthField(field, values, isRegister);
