@@ -6,9 +6,9 @@ import { getFirebaseAuth } from "@/lib/firebase/client";
 import { useAppDispatch } from "@/lib/store/hooks";
 import { signInWithIdTokenThunk } from "@/lib/store/auth-slice";
 import { SOCIAL_ERRORS } from "../lib/messages";
-import type { AuthRole, AuthMode, SessionUser, SocialProviderKey } from "../types";
+import type { AuthMode, SessionUser, SocialProviderKey } from "../types";
 
-export function useSocialAuth(mode: AuthMode, role: AuthRole) {
+export function useSocialAuth(mode: AuthMode) {
   const [pending, setPending] = useState<SocialProviderKey | null>(null);
   const [error, setError] = useState("");
   const dispatch = useAppDispatch();
@@ -33,7 +33,7 @@ export function useSocialAuth(mode: AuthMode, role: AuthRole) {
       }
 
       const result = await dispatch(
-        signInWithIdTokenThunk({ idToken, ...(mode === "register" ? { role } : {}) }),
+        signInWithIdTokenThunk({ idToken }),
       ).unwrap();
 
       if (!result.success) {
