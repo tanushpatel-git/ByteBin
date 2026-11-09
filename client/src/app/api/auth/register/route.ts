@@ -4,7 +4,7 @@ import { clearRefreshCookie, hashPassword, setRefreshCookie } from "@/server/aut
 import { startSession } from "@/server/auth/start-session";
 import { readRefreshCookie, serverError, sessionPayload } from "@/server/auth/request";
 import { emailMayBeRegistered, recordRegisteredEmail } from "@/server/auth/email-bloom";
-import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
+
 import { clientIp, enforceRateLimit } from "@/server/auth/rate-limit";
 import { queueWelcomeEmail } from "@/server/email";
 import { nanoid } from "nanoid";
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     const ipLimited = await enforceRateLimit("register", [{ dimension: "ip", value: clientIp(req) }]);
     if (ipLimited) return ipLimited;
 
-    const { name, email, password, role }: { name?: string; email?: string; password?: string; role?: string } = await req.json();
+    const { name, email, password }: { name?: string; email?: string; password?: string } = await req.json();
 
     const trimmedName = name?.trim() ?? "";
     const normalizedEmail = email?.trim().toLowerCase() ?? "";
@@ -29,8 +29,6 @@ export async function POST(req: NextRequest) {
       );
       return clearRefreshCookie(response);
     }
-
-    const requestedRole = AUTH_ROLES.includes(role as AuthRole) ? (role as AuthRole) : undefined;
 
     if (!trimmedName || !normalizedEmail || !password) {
       return NextResponse.json({ success: false, message: "Name, email and password are required." }, { status: 400 });
@@ -58,7 +56,6 @@ export async function POST(req: NextRequest) {
       email: normalizedEmail,
       password: hashedPassword,
       merchantCode: nanoid(10),
-      ...(requestedRole ? { role: requestedRole } : {}),
     });
 
     if (!user) {
