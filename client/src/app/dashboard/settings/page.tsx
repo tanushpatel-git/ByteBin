@@ -11,7 +11,7 @@ export default function SettingsPage() {
 
   return (
     <SettingsPanel
-      key={user ? `${user.id}:${user.role}` : "loading"}
+      key={user ? user.id : "loading"}
       user={user}
       notificationsEnabled={notificationsEnabled}
       onNotificationsChange={updateNotifications}
