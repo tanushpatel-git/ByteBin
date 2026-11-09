@@ -4,9 +4,9 @@ import { useRef, useState } from "react";
 import NextImage from "next/image";
 import { Bell, Camera, Check, Copy, KeyRound, LoaderCircle, LogOut, ShieldAlert, Trash2, UserRound } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import type { AuthRole, SessionUser } from "@/features/auth/types";
-import { AUTH_PATTERNS, AUTH_ROLES } from "@/features/auth/lib/validation";
-import { useDeleteAccount, useRemoveAvatar, useSignOut, useUpdatePassword, useUpdateRole, useUploadAvatar } from "@/features/auth/hooks";
+import type { SessionUser } from "@/features/auth/types";
+import { AUTH_PATTERNS } from "@/features/auth/lib/validation";
+import { useDeleteAccount, useRemoveAvatar, useSignOut, useUpdatePassword, useUploadAvatar } from "@/features/auth/hooks";
 import { avatarSrc } from "../lib/avatar";
 const styles = {
   settingsPage: "mx-auto max-w-[1060px] px-0 pb-8 pt-2 text-[#252721] max-[600px]:pt-1", heading: "mb-5 [&>p]:mb-[5px] [&>p]:text-[10px] [&>p]:font-semibold [&>p]:tracking-[.55px] [&>p]:text-[#77796f] [&>h1]:text-[clamp(27px,3vw,36px)] [&>h1]:font-medium [&>h1]:leading-[1.15] [&>h1]:tracking-[-1.3px] [&>span]:mt-[7px] [&>span]:block [&>span]:text-xs [&>span]:text-[#74776d]", headingLabel: "mb-[5px] text-[10px] font-semibold tracking-[.55px] text-[#77796f]", headingTitle: "text-[clamp(27px,3vw,36px)] font-medium leading-[1.15] tracking-[-1.3px]", headingDescription: "mt-[7px] block text-xs text-[#74776d]",
@@ -26,10 +26,9 @@ const styles = {
   roleJourneyTrack: "relative flex h-7 items-center overflow-hidden max-[520px]:mx-auto max-[520px]:h-7 max-[520px]:w-[70px] max-[520px]:rotate-90", journeyTrackLine: "h-px w-full bg-[repeating-linear-gradient(90deg,#bfc2b4_0_5px,transparent_5px_10px)]", journeyRunner: "absolute left-0 grid size-[27px] place-items-center rounded-full border border-[#d4d7c8] bg-[#fffefa] text-[15px] text-[#657052] shadow-[0_3px_10px_#10131b10]", roleLoading: "mx-auto mt-[35px] h-[3px] w-[min(380px,76%)] overflow-hidden rounded bg-[#e9e9df] [&>span]:block [&>span]:h-full [&>span]:w-full [&>span]:origin-left [&>span]:rounded [&>span]:bg-[#899271]", roleLoadingFill: "block h-full w-full origin-left rounded bg-[#899271]", roleStatusLine: "mt-[14px] flex items-center justify-center gap-[7px] text-[11px] text-[#77796f]", statusPulse: "size-1.5 animate-pulse rounded-full bg-[#8a9670] motion-reduce:animate-none", loadingDots: "min-w-3 animate-pulse text-left motion-reduce:animate-none", transitionFooter: "flex items-center justify-between gap-3 text-[9px] text-[#929388] max-[520px]:text-[8px] [&>span:first-child]:flex [&>span:first-child]:items-center [&>span:first-child]:gap-2 [&>span:first-child]:tracking-[1px] [&_i]:size-[3px] [&_i]:rounded-full [&_i]:bg-[#a4a693]", footerBrand: "flex items-center gap-2 tracking-[1px]", footerDot: "size-[3px] rounded-full bg-[#a4a693]", spin: "animate-spin",
 };
 
-const roleNames: Record<AuthRole, string> = { student: "Student", developer: "Developer" };
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 const SETTINGS_TABS = [
-  { id: "profile", label: "Profile management", description: "Photo, code and role", icon: UserRound },
+  { id: "profile", label: "Profile management", description: "Photo and code", icon: UserRound },
   { id: "auth", label: "Auth control", description: "Password and session", icon: KeyRound },
   { id: "byte", label: "Byte control", description: "Notifications and alerts", icon: Bell },
   { id: "danger", label: "Danger zone", description: "Delete your account", icon: ShieldAlert },
@@ -73,10 +72,7 @@ export function SettingsPanel({
   const fileInput = useRef<HTMLInputElement>(null);
   const settingsContentRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
-  const initialRole = AUTH_ROLES.includes(user?.role as AuthRole) ? user!.role as AuthRole : "student";
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
-  const [role, setRole] = useState<AuthRole>(initialRole);
-  const { pending: saving, updateRole: saveRole } = useUpdateRole();
   const { pending: uploading, uploadAvatar } = useUploadAvatar();
   const { pending: removingAvatar, removeAvatar } = useRemoveAvatar();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -165,17 +161,6 @@ export function SettingsPanel({
     });
   }
 
-  async function saveChanges() {
-    const result = await saveRole(role);
-
-    if (!result.success) {
-      setMessage(result.message);
-      return;
-    }
-
-    setMessage(`Role updated to ${roleNames[role]}.`);
-  }
-
   async function savePassword() {
     if (savingPassword) return;
 
@@ -235,43 +220,8 @@ export function SettingsPanel({
     window.location.assign("/");
   }
 
-  const currentRole = roleNames[initialRole];
-
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      {saving ? (
-        <motion.div
-          key="role-transition"
-          className={styles.roleScreen}
-          role="status"
-          aria-live="polite"
-          aria-busy="true"
-          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 1.025 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
-          transition={{ duration: reduceMotion ? 0.01 : 0.32, ease: [0.22, 1, 0.36, 1] }}
-        >
-          <motion.div className={styles.roleGlow} aria-hidden="true" animate={reduceMotion ? undefined : { scale: [1, 1.08, 1], opacity: [0.4, 0.7, 0.4] }} transition={reduceMotion ? undefined : { duration: 4, repeat: Infinity, ease: "easeInOut" }} />
-          <header className={styles.transitionBrand}><span className={styles.brandMark} aria-hidden="true">&lt;/&gt;</span><span>ByteBin</span><small>ACCOUNT UPDATE</small></header>
-          <div className={styles.roleStage}>
-            <motion.div className={styles.roleEyebrow} initial={reduceMotion ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduceMotion ? 0 : 0.08 }}>PROFILE CHANGE <span /></motion.div>
-            <motion.h1 initial={reduceMotion ? false : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduceMotion ? 0 : 0.14 }}>Your next role is taking shape.</motion.h1>
-            <motion.p className={styles.roleDescription} initial={reduceMotion ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduceMotion ? 0 : 0.2 }}>We’re applying your new role to your ByteBin account.</motion.p>
-            <motion.div className={styles.roleJourney} initial={reduceMotion ? false : { opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduceMotion ? 0 : 0.24, duration: 0.35 }}>
-              <div className={styles.roleTile}><span className={styles.roleTileLabel}>CURRENT ROLE</span><span className={styles.roleTileName}><UserRound size={19} />{currentRole}</span></div>
-              <div className={styles.roleJourneyTrack} aria-hidden="true">
-                <span className={styles.journeyTrackLine} />
-                <motion.span className={styles.journeyRunner} animate={reduceMotion ? undefined : { x: ["-10%", "110%"] }} transition={reduceMotion ? undefined : { duration: 1.35, repeat: Infinity, ease: "easeInOut" }}><span>↗</span></motion.span>
-              </div>
-              <div className={`${styles.roleTile} ${styles.roleTileSelected}`}><span className={styles.roleTileLabel}>NEW ROLE</span><span className={styles.roleTileName}><UserRound size={19} />{roleNames[role]}</span></div>
-            </motion.div>
-            <div className={styles.roleLoading} aria-hidden="true"><motion.span initial={reduceMotion ? false : { scaleX: 0 }} animate={reduceMotion ? { scaleX: 0.45 } : { scaleX: [0.08, 0.72, 0.38, 0.94] }} transition={reduceMotion ? { duration: 0.01 } : { duration: 2.2, repeat: Infinity, ease: "easeInOut" }} /></div>
-            <motion.div className={styles.roleStatusLine} initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: reduceMotion ? 0 : 0.3 }}><span className={styles.statusPulse} />Saving your role change<span className={styles.loadingDots}>…</span></motion.div>
-          </div>
-          <footer className={styles.transitionFooter}><span>BYTEBIN <i /> ACCOUNT SETTINGS</span><span>Usually just a moment</span></footer>
-        </motion.div>
-      ) : (
-        <motion.section key="settings" className={styles.settingsPage} initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -10 }} transition={{ duration: reduceMotion ? 0.01 : 0.26, ease: [0.22, 1, 0.36, 1] }}>
+    <motion.section className={styles.settingsPage} initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: reduceMotion ? 0.01 : 0.26, ease: [0.22, 1, 0.36, 1] }}>
           <header className={styles.heading}>
             <p>YOUR ACCOUNT</p>
             <h1>Settings</h1>
@@ -303,7 +253,7 @@ export function SettingsPanel({
                       <div className={styles.cardHeading}><span className={styles.icon}><UserRound size={19} /></span><div><h2>Profile</h2><p>Update how you appear in ByteBin.</p></div></div>
                       <div className={styles.profileRow}>
                         <div className={styles.avatar}>{user?.avatarUrl ? <NextImage src={avatarSrc(user.avatarUrl, 256)} alt="Profile photo" width={256} height={256} unoptimized /> : <span>{user?.name?.charAt(0).toUpperCase() || "U"}</span>}</div>
-                        <div className={styles.profileDetails}><strong>{user?.name || "Your profile"}</strong><span>{user?.email || "Signed-in account"}</span><small>Current role: {currentRole}</small></div>
+                        <div className={styles.profileDetails}><strong>{user?.name || "Your profile"}</strong><span>{user?.email || "Signed-in account"}</span></div>
                         <input ref={fileInput} className={styles.fileInput} type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void chooseImage(event.target.files?.[0])} />
                         <div className={styles.avatarActions}>
                           <button className={styles.secondaryButton} type="button" disabled={uploading || removingAvatar} onClick={() => fileInput.current?.click()}>{uploading ? <LoaderCircle className={styles.spin} size={15} /> : <Camera size={15} />}{uploading ? "Uploading…" : "Change photo"}</button>
@@ -318,8 +268,7 @@ export function SettingsPanel({
                         </div>
                         <small>Assigned to your ByteBin account when you registered.</small>
                       </div>
-                      <label className={styles.field}><span>Your role</span><select value={role} onChange={(event) => setRole(event.target.value as AuthRole)}>{AUTH_ROLES.map((item) => <option key={item} value={item}>{roleNames[item]}</option>)}</select><small>Choose the role that best describes how you use ByteBin.</small></label>
-                      <div className={styles.saveRow}><button className={styles.primaryButton} type="button" disabled={saving} onClick={() => void saveChanges()}>{saving ? <LoaderCircle className={styles.spin} size={15} /> : <Check size={15} />}{saving ? "Saving…" : "Save role"}</button></div>
+
                     </section>
                   )}
 
@@ -364,7 +313,5 @@ export function SettingsPanel({
             </div>
           </div>
         </motion.section>
-      )}
-    </AnimatePresence>
   );
 }
