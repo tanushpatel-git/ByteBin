@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       sessionPayload(
         sessionUser,
-        signAccessToken({ userId: sessionUser.id, role: sessionUser.role }),
+        signAccessToken({ userId: sessionUser.id }),
         ACCESS_TOKEN_MAX_AGE,
       ),
     );
@@ -153,7 +153,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json(
       sessionPayload(
         sessionUser,
-        signAccessToken({ userId: sessionUser.id, role: sessionUser.role }),
+        signAccessToken({ userId: sessionUser.id }),
         ACCESS_TOKEN_MAX_AGE,
       ),
     );
