@@ -7,7 +7,6 @@ export type SessionUser = {
   id: string;
   name: string;
   email: string;
-  role: string;
   navyCode: string;
   merchantCode: string;
   avatarUrl: string;
@@ -22,7 +21,6 @@ export type UserRow = {
   email: string;
   password: string;
   navy_code: string;
-  role: string;
   merchant_code: string;
   firebase_uid: string;
   auth_provider: string;
@@ -32,21 +30,17 @@ export type UserRow = {
   updated_at: Date;
 };
 
-/** Everything needed to insert a user. `role` falls back to the column default, `student`. */
+/** Everything needed to insert a user. */
 export type NewUser = {
   name: string;
   email: string;
   password?: string;
-  role?: string;
   merchantCode: string;
   firebaseUid?: string;
   authProvider?: string;
 };
 
-const USER_COLUMNS = "id, name, email, password, navy_code, role, merchant_code, firebase_uid, auth_provider, avatar_url, avatar_file_id";
-
-/** Roles a signed-in visitor may pick from the dashboard. Mirror of `AUTH_ROLES` on the client. */
-const USER_ROLES = new Set(["student", "developer"]);
+const USER_COLUMNS = "id, name, email, password, navy_code, merchant_code, firebase_uid, auth_provider, avatar_url, avatar_file_id";
 
 /** Postgres raises this from a unique index. It is the only constraint error these paths expect. */
 const UNIQUE_VIOLATION = "23505";
@@ -60,7 +54,6 @@ export function toSessionUser(user: UserRow): SessionUser {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: user.role,
     navyCode: user.navy_code,
     merchantCode: user.merchant_code,
     avatarUrl: user.avatar_url,
@@ -86,14 +79,13 @@ export async function findUserById(id: string): Promise<UserRow | null> {
 export async function createUser(user: NewUser): Promise<UserRow | null> {
   try {
     return await queryOne<UserRow>(
-      `INSERT INTO users (name, email, password, role, merchant_code, firebase_uid, auth_provider)
-       VALUES ($1, $2, COALESCE($3, ''), COALESCE($4, 'student'), $5, COALESCE($6, ''), COALESCE($7, 'password'))
+      `INSERT INTO users (name, email, password, merchant_code, firebase_uid, auth_provider)
+       VALUES ($1, $2, COALESCE($3, ''), $4, COALESCE($5, ''), COALESCE($6, 'password'))
        RETURNING ${USER_COLUMNS}`,
       [
         user.name,
         user.email,
         user.password ?? null,
-        user.role ?? null,
         user.merchantCode,
         user.firebaseUid ?? null,
         user.authProvider ?? null,
@@ -115,25 +107,6 @@ export async function deleteUser(id: string): Promise<string | null> {
 
   const row = await queryOne<{ id: string }>(`DELETE FROM users WHERE id = $1 RETURNING id`, [id]);
   return row?.id ?? null;
-}
-
-/**
- * Updates the caller's role, returning the refreshed row or null when the id is malformed, the role
- * is not one the site offers, or there is no such account. The `updated_at` bounce keeps the row
- * honest even when the role is written to the same value.
- */
-export async function updateUserRole(id: string, role: string): Promise<UserRow | null> {
-  if (!isValidUuid(id)) return null;
-  if (!USER_ROLES.has(role)) return null;
-
-  return queryOne<UserRow>(
-    `UPDATE users
-        SET role = $2,
-            updated_at = now()
-      WHERE id = $1
-      RETURNING ${USER_COLUMNS}`,
-    [id, role],
-  );
 }
 
 /**
@@ -177,12 +150,11 @@ export async function updateUserPassword(id: string, passwordHash: string): Prom
 
 /**
  * Links a Firebase identity onto an account that already exists under the same email, so someone
- * who signed up with a password can later use Google. `role` is only written when one is supplied:
- * a plain sign-in must never quietly rewrite the role a person picked at registration.
+ * who signed up with a password can later use Google.
  */
 export async function attachFirebaseIdentity(
   userId: string,
-  identity: { firebaseUid: string; authProvider: string; role?: string },
+  identity: { firebaseUid: string; authProvider: string },
 ): Promise<UserRow | null> {
   if (!isValidUuid(userId)) return null;
 
@@ -190,10 +162,9 @@ export async function attachFirebaseIdentity(
     `UPDATE users
         SET firebase_uid = $2,
             auth_provider = $3,
-            role = COALESCE($4, role),
             updated_at = now()
       WHERE id = $1
       RETURNING ${USER_COLUMNS}`,
-    [userId, identity.firebaseUid, identity.authProvider, identity.role ?? null],
+    [userId, identity.firebaseUid, identity.authProvider],
   );
 }
