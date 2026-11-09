@@ -9,7 +9,7 @@ export const ACCESS_TOKEN_TYPE = "access";
 const ISSUER = "bytebin";
 const AUDIENCE = "bytebin-api";
 
-export type SessionPayload = { userId: string; role: string };
+export type SessionPayload = { userId: string };
 
 export type AccessTokenPayload = SessionPayload & { type: typeof ACCESS_TOKEN_TYPE };
 
@@ -20,8 +20,8 @@ export { ACCESS_TOKEN_MAX_AGE };
  * already verifies, so downstream microservices keep working unchanged. The `type` claim stops a
  * token minted for any other purpose from being accepted here.
  */
-export function signAccessToken({ userId, role }: SessionPayload) {
-  return jwt.sign({ userId, role, type: ACCESS_TOKEN_TYPE }, serverEnv.JWT_SECRET, {
+export function signAccessToken({ userId }: SessionPayload) {
+  return jwt.sign({ userId, type: ACCESS_TOKEN_TYPE }, serverEnv.JWT_SECRET, {
     expiresIn: ACCESS_TOKEN_MAX_AGE,
     issuer: ISSUER,
     audience: AUDIENCE,
@@ -34,9 +34,9 @@ export function verifyAccessToken(token: string): AccessTokenPayload {
     audience: AUDIENCE,
   }) as jwt.JwtPayload & Partial<AccessTokenPayload>;
 
-  if (decoded.type !== ACCESS_TOKEN_TYPE || typeof decoded.userId !== "string" || typeof decoded.role !== "string") {
+  if (decoded.type !== ACCESS_TOKEN_TYPE || typeof decoded.userId !== "string") {
     throw new Error("Unexpected access token");
   }
 
-  return { userId: decoded.userId, role: decoded.role, type: decoded.type };
+  return { userId: decoded.userId, type: decoded.type };
 }
