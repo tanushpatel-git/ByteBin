@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
 
     const { incoming, outgoing } = await listConnectionRequests(user.id);
 
-    return NextResponse.json({ success: true, role: user.role, incoming, outgoing });
+    return NextResponse.json({ success: true, incoming, outgoing });
   } catch (error) {
     return serverError(error);
   }
