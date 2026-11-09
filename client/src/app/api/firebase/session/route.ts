@@ -6,7 +6,7 @@ import { readRefreshCookie, sessionPayload } from "@/server/auth/request";
 import { clientIp, enforceRateLimit } from "@/server/auth/rate-limit";
 import { queueWelcomeEmail } from "@/server/email";
 import { verifyFirebaseIdToken } from "@/lib/firebase/verify";
-import { AUTH_ROLES, AuthRole } from "@/features/auth/lib/validation";
+
 import { nanoid } from "nanoid";
 
 export async function POST(req: NextRequest) {
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     const ipLimited = await enforceRateLimit("firebase", [{ dimension: "ip", value: clientIp(req) }]);
     if (ipLimited) return ipLimited;
 
-    const { idToken, role }: { idToken?: string; role?: string } = await req.json();
+    const { idToken }: { idToken?: string } = await req.json();
     const existingRefresh = readRefreshCookie(req);
     if (existingRefresh) {
       const response = NextResponse.json(
@@ -27,7 +27,6 @@ export async function POST(req: NextRequest) {
 
     if (!idToken) return NextResponse.json({ success: false, message: "Missing Firebase ID token." }, { status: 400 });
 
-    const requestedRole = AUTH_ROLES.includes(role as AuthRole) ? (role as AuthRole) : undefined;
     const profile = await verifyFirebaseIdToken(idToken);
 
     const existing = await findUserByEmail(profile.email);
@@ -37,7 +36,6 @@ export async function POST(req: NextRequest) {
       user = await attachFirebaseIdentity(existing.id, {
         firebaseUid: profile.uid,
         authProvider: profile.provider,
-        ...(requestedRole ? { role: requestedRole } : {}),
       });
     } else {
       user = await createUser({
@@ -46,7 +44,6 @@ export async function POST(req: NextRequest) {
         merchantCode: nanoid(10),
         firebaseUid: profile.uid,
         authProvider: profile.provider,
-        ...(requestedRole ? { role: requestedRole } : {}),
       });
     }
 
