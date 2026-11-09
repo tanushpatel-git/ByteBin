@@ -9,7 +9,6 @@ export type ConnectionStatus = "pending" | "accepted" | "rejected";
 export type ConnectionProfile = {
   id: string;
   name: string;
-  role: string;
   merchantCode: string;
   avatarUrl: string;
 };
@@ -50,7 +49,6 @@ type JoinedRequestRow = {
   updated_at: Date;
   user_id: string;
   user_name: string;
-  user_role: string;
   user_merchant_code: string;
   user_avatar_url: string;
 };
@@ -64,7 +62,6 @@ function toRequest(row: JoinedRequestRow): ConnectionRequest {
     user: {
       id: row.user_id,
       name: row.user_name,
-      role: row.user_role,
       merchantCode: row.user_merchant_code,
       avatarUrl: row.user_avatar_url,
     },
@@ -86,7 +83,6 @@ export async function findMerchantProfileWithRequest(
   const row = await queryOne<{
     id: string;
     name: string;
-    role: string;
     merchant_code: string;
     avatar_url: string;
     request_id: string | null;
@@ -94,7 +90,6 @@ export async function findMerchantProfileWithRequest(
   }>(
     `SELECT u.id,
             u.name,
-            u.role,
             u.merchant_code,
             u.avatar_url,
             cr.id     AS request_id,
@@ -111,7 +106,6 @@ export async function findMerchantProfileWithRequest(
   return {
     id: row.id,
     name: row.name,
-    role: row.role,
     merchantCode: row.merchant_code,
     avatarUrl: row.avatar_url,
     request:
@@ -231,7 +225,6 @@ export async function listConnectionRequests(
             cr.updated_at,
             u.id            AS user_id,
             u.name          AS user_name,
-            u.role          AS user_role,
             u.merchant_code AS user_merchant_code,
             u.avatar_url    AS user_avatar_url
        FROM connection_requests cr
@@ -245,7 +238,6 @@ export async function listConnectionRequests(
             cr.updated_at,
             u.id,
             u.name,
-            u.role,
             u.merchant_code,
             u.avatar_url
        FROM connection_requests cr
@@ -300,13 +292,11 @@ export async function listAcceptedViewers(
   const result = await query<{
     id: string;
     name: string;
-    role: string;
     merchant_code: string;
     avatar_url: string;
   }>(
     `SELECT u.id,
             u.name,
-            u.role,
             u.merchant_code,
             u.avatar_url
        FROM connection_requests cr
@@ -319,7 +309,6 @@ export async function listAcceptedViewers(
   return result.rows.map((row) => ({
     id: row.id,
     name: row.name,
-    role: row.role,
     merchantCode: row.merchant_code,
     avatarUrl: row.avatar_url,
   }));
