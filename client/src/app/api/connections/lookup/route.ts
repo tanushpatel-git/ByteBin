@@ -37,7 +37,6 @@ export async function GET(req: NextRequest) {
       profile: {
         id: target.id,
         name: target.name,
-        role: target.role,
         merchantCode: target.merchantCode,
         avatarUrl: target.avatarUrl,
       },
