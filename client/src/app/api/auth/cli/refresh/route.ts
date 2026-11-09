@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({
-      ...sessionPayload(user, signAccessToken({ userId: user.id, role: user.role }), ACCESS_TOKEN_MAX_AGE),
+      ...sessionPayload(user, signAccessToken({ userId: user.id }), ACCESS_TOKEN_MAX_AGE),
       cliExpiresAt: used.expiresAt.toISOString(),
     });
   } catch (error) {
