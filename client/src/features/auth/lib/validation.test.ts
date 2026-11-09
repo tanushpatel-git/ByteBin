@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateAuthField, validateAuthForm } from "./validation";
 
-const base = { name: "", email: "", password: "", role: "student" };
+const base = { name: "", email: "", password: "" };
 
 describe("validateAuthField — email", () => {
   it("accepts a normal address", () => {
@@ -43,7 +43,7 @@ describe("validateAuthField — password", () => {
   });
 });
 
-describe("validateAuthField — name and role", () => {
+describe("validateAuthField — name", () => {
   it("requires a name only on register", () => {
     expect(validateAuthField("name", base, true)).toMatch(/enter your name/i);
     expect(validateAuthField("name", base, false)).toBe("");
@@ -52,29 +52,21 @@ describe("validateAuthField — name and role", () => {
   it("rejects digits in a name", () => {
     expect(validateAuthField("name", { ...base, name: "Alex 42" }, true)).toMatch(/letters, spaces/i);
   });
-
-  it("rejects a role outside the allowed set", () => {
-    expect(validateAuthField("role", { ...base, role: "admin" }, true)).toMatch(/option that fits/i);
-  });
-
-  it("rejects the retired guest role", () => {
-    expect(validateAuthField("role", { ...base, role: "guest" }, true)).toMatch(/option that fits/i);
-  });
 });
 
 describe("validateAuthForm", () => {
   it("collects every invalid field for register", () => {
-    const errors = validateAuthForm({ name: "A", email: "nope", password: "abc", role: "student" }, true);
+    const errors = validateAuthForm({ name: "A", email: "nope", password: "abc" }, true);
     expect(Object.keys(errors).sort()).toEqual(["email", "name", "password"]);
   });
 
   it("only checks email and password on login", () => {
-    const errors = validateAuthForm({ name: "", email: "dev@bytebin.dev", password: "bytebin2026", role: "student" }, false);
+    const errors = validateAuthForm({ name: "", email: "dev@bytebin.dev", password: "bytebin2026" }, false);
     expect(errors).toEqual({});
   });
 
   it("returns no errors for a valid register payload", () => {
-    const errors = validateAuthForm({ name: "Alex Morgan", email: "dev@bytebin.dev", password: "bytebin2026", role: "student" }, true);
+    const errors = validateAuthForm({ name: "Alex Morgan", email: "dev@bytebin.dev", password: "bytebin2026" }, true);
     expect(errors).toEqual({});
   });
 });
