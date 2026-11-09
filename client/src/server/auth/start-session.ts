@@ -26,7 +26,7 @@ export async function startSession(user: SessionUser, request: Request): Promise
     user,
     sessionId,
     refreshToken: token,
-    accessToken: signAccessToken({ userId: user.id, role: user.role }),
+    accessToken: signAccessToken({ userId: user.id }),
     expiresIn: ACCESS_TOKEN_MAX_AGE,
   };
 }
