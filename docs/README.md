@@ -13,6 +13,7 @@ Reference documentation for the ByteBin client, its auth/session layer, the Libr
 | [`rate-limiting-and-concurrent-refresh.md`](./rate-limiting-and-concurrent-refresh.md) | Token-bucket limits and concurrency-safe single-use refresh rotation. |
 | [`notification-workflow.md`](./notification-workflow.md) · [`.mmd`](./notification-workflow.mmd) · [brief](./notification-brief.mmd) | Per-user notifications, the 30-day prune, and the bell/modal/page UI. |
 | [`commitSearch.md`](./commitSearch.md) | Git Commit Finding: connect GitHub, pick a repo/branch, ask natural-language questions. |
+| [Tlux assistant architecture](./tlux-assistant-architecture.mmd) | Tlux chat, model context and tools, saved conversation reads, and the Kafka → PostgreSQL history pipeline. |
 | [`commitSearchRetrieval.md`](./commitSearchRetrieval.md) | Retrieval internals and measurements behind Git Commit Finding. |
 | [`gitControle.md`](./gitControle.md) · [architecture](./git-control-architecture.mmd) · [push workflow](./github-direct-push-workflow.mmd) | GitHub App connection, repo browser, workspace, and direct push. |
 | [`delete-repo-codeflow.md`](./delete-repo-codeflow.md) | Four-layer delete flow: Next.js BFF → api-gateway → file-service → MongoDB. |
