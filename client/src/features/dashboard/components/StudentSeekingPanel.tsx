@@ -180,9 +180,7 @@ export function StudentSeekingPanel() {
 
           <div className={styles.profileBody}>
             <strong className={styles.profileName}>{profile.name}</strong>
-            <span className={styles.badge}>
-              {profile.role === "developer" ? "Developer" : "Student"}
-            </span>
+
             <code className={styles.code}>{profile.merchantCode}</code>
             {request && (
               <span
