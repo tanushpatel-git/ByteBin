@@ -6,7 +6,9 @@ const connectDb = require("./src/lib/mongoDb")
 const { initSchema } = require("./src/lib/postgres")
 
 connectDb()
-initSchema().catch((e) => console.error('postgres init failed', e))
+initSchema()
+    .then(() => app.locals.metrics.setGauge('bytebin_postgres_database_ready', 'Whether the LLM service PostgreSQL schema initialization succeeded.', 1))
+    .catch((e) => console.error('postgres init failed', e))
 const PORT = process.env.PORT || 8009
 
 const server = app.listen(PORT, () => {
