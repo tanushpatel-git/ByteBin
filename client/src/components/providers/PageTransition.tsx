@@ -14,6 +14,7 @@ import {
 } from "@/lib/store/page-transition-slice";
 
 type TransitionPhase = "cover" | "waiting" | "reveal" | null;
+type TransitionStyle = "default" | "dashboard";
 
 type TransitionLinkProps = Omit<
   ComponentProps<typeof Link>,
@@ -34,6 +35,27 @@ const fullPath = "inset(0 0 0 0)";
 const revealPath = "inset(0 0 100% 0)";
 
 const coverDuration = 0.95;
+const dashboardTransitionColors = [
+  { surface: "#315c4d", ink: "#fffdf7" },
+  { surface: "#d8e8dc", ink: "#253d32" },
+  { surface: "#d1e3e6", ink: "#263c40" },
+  { surface: "#f0ddc6", ink: "#493b2c" },
+  { surface: "#efe6c1", ink: "#443d28" },
+];
+
+function dashboardTitle(pathname: string) {
+  if (pathname === "/dashboard") return "Overview";
+  if (pathname.startsWith("/dashboard/library")) return "Your Library";
+  if (pathname === "/dashboard/git") return "Git Control";
+  if (pathname.startsWith("/dashboard/git/") && pathname.includes("/diff")) return "Code Changes";
+  if (pathname.startsWith("/dashboard/git/")) return "Repository Workspace";
+  if (pathname === "/dashboard/commits") return "Commit Finder";
+  if (pathname.startsWith("/dashboard/assistant")) return "AI Assistant";
+  if (pathname.startsWith("/dashboard/seeking-control")) return "Connections";
+  if (pathname.startsWith("/dashboard/notifications")) return "Activity";
+  if (pathname.startsWith("/dashboard/settings")) return "Settings";
+  return "Workspace";
+}
 
 function destinationPath(destination: string) {
   return new URL(destination, window.location.origin).pathname;
@@ -89,6 +111,11 @@ export default function PageTransition({
 
   const [phase, setPhase] =
     useState<TransitionPhase>(null);
+  const [transitionStyle, setTransitionStyle] = useState<TransitionStyle>("default");
+  const [transitionColor, setTransitionColor] = useState(dashboardTransitionColors[0].surface);
+  const [transitionInk, setTransitionInk] = useState(dashboardTransitionColors[0].ink);
+  const [transitionTitle, setTransitionTitle] = useState("Overview");
+  const lastDashboardColor = useRef(-1);
 
   function clearNavigationTimeout() {
     if (navigationTimeout.current !== null) {
@@ -124,7 +151,15 @@ export default function PageTransition({
     const sourcePath = currentPathRef.current;
 
     if (destinationPathname === sourcePath) {
-      return false;
+      const target = new URL(destination, window.location.href);
+      if (target.href === window.location.href) return true;
+
+      // A query/hash-only change is still a meaningful navigation, but it does not change the
+      // pathname that signals the transition overlay to reveal. Navigate directly in that case.
+      const navigationOptions = options.scroll === undefined ? undefined : { scroll: options.scroll };
+      if (options.replace) router.replace(destination, navigationOptions);
+      else router.push(destination, navigationOptions);
+      return true;
     }
 
     if (pendingNavigation.current || phase) {
@@ -141,6 +176,19 @@ export default function PageTransition({
 
     nextNavigationId.current = pending.id;
     pendingNavigation.current = pending;
+
+    const isDashboardNavigation = sourcePath.startsWith("/dashboard") && destinationPathname.startsWith("/dashboard");
+    setTransitionStyle(isDashboardNavigation ? "dashboard" : "default");
+    if (isDashboardNavigation) {
+      let colorIndex = Math.floor(Math.random() * dashboardTransitionColors.length);
+      if (dashboardTransitionColors.length > 1 && colorIndex === lastDashboardColor.current) {
+        colorIndex = (colorIndex + 1 + Math.floor(Math.random() * (dashboardTransitionColors.length - 1))) % dashboardTransitionColors.length;
+      }
+      lastDashboardColor.current = colorIndex;
+      setTransitionColor(dashboardTransitionColors[colorIndex].surface);
+      setTransitionInk(dashboardTransitionColors[colorIndex].ink);
+      setTransitionTitle(dashboardTitle(destinationPathname));
+    }
 
     if (reduceMotion) {
       pendingNavigation.current = null;
@@ -160,6 +208,34 @@ export default function PageTransition({
   useEffect(() => {
     navigateRef.current = navigate;
   });
+
+  // Dashboard panels use a mix of Next Link and TransitionLink. Intercept same-dashboard links
+  // once here so every dashboard route gets the same wipe without changing public-page routing.
+  useEffect(() => {
+    function handleDashboardLink(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest<HTMLAnchorElement>("a[href]");
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+
+      const destination = new URL(anchor.href, window.location.href);
+      if (destination.origin !== window.location.origin) return;
+      if (destination.href === window.location.href) {
+        event.preventDefault();
+        return;
+      }
+
+      if (!currentPathRef.current.startsWith("/dashboard") || !destination.pathname.startsWith("/dashboard")) return;
+      if (destination.pathname === currentPathRef.current) return;
+
+      event.preventDefault();
+      navigateRef.current(`${destination.pathname}${destination.search}${destination.hash}`);
+    }
+
+    document.addEventListener("click", handleDashboardLink, true);
+    return () => document.removeEventListener("click", handleDashboardLink, true);
+  }, []);
 
   useEffect(() => {
     dispatch(
@@ -249,7 +325,30 @@ export default function PageTransition({
     <>
       {children}
 
-      {phase && (
+      {phase && transitionStyle === "dashboard" ? (
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none fixed bottom-0 left-[236px] right-0 top-0 z-[15] overflow-hidden max-[850px]:bottom-[76px] max-[850px]:left-0"
+          style={{ backgroundColor: transitionColor }}
+          initial={{ x: "-100%" }}
+          animate={{ x: phase === "reveal" ? "100%" : "0%" }}
+          transition={{
+            duration: phase === "cover" ? 0.62 : 0.68,
+            ease: [0.76, 0, 0.24, 1],
+          }}
+          onAnimationComplete={handleAnimationComplete}
+        >
+          <div className="absolute inset-0 bg-[linear-gradient(112deg,transparent_0%,rgba(255,255,255,.1)_48%,transparent_49%)]" />
+          <div className="absolute inset-y-0 right-[8vw] w-px bg-white/25" />
+          <div className="absolute inset-y-0 right-[8.4vw] w-px bg-black/5" />
+          <div className="absolute inset-0 grid place-items-center px-5 text-center" style={{ color: transitionInk }}>
+            <span>
+              <span className="block text-[10px] font-semibold uppercase tracking-[.24em] opacity-65">ByteBin workspace</span>
+              <span className="mt-2 block font-serif text-[36px] italic leading-none tracking-[-.8px] sm:text-[48px]">{transitionTitle}</span>
+            </span>
+          </div>
+        </motion.div>
+      ) : phase ? (
         <motion.div
           aria-hidden="true"
           className="
@@ -1139,7 +1238,7 @@ export default function PageTransition({
             "
           />
         </motion.div>
-      )}
+      ) : null}
     </>
   );
 }
