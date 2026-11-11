@@ -261,7 +261,7 @@ next `byte login`. A legacy `--id <userId>` path exists but is gated behind `BYT
      `lib/authorization.js` helper).
 4. **llms-service** verifies the token in a new `src/lib/auth.middleware.js` (mirrors
 
-   `blog-service/auth.middleware.js`), sets `req.user = { userId, role }`, and the controllers use
+   `llms-service/src/lib/auth.middleware.js`), sets `req.user = { userId, role }`, and the controllers use
      `req.user.userId` as `ownerId`. A body `userId`/`id` remains only as a legacy fallback.
 5. The `RepoDesign` model in llms-service was **aligned to** `ownerId: String` to match file-service
 
@@ -280,8 +280,8 @@ This makes push work for every logged-in user, not just Mongo-ObjectId ones.
 > 2. `server.js` must call `dotenv.config()` **before** `require("./src/app")`. A late `config()`
 >
 >    leaves `JWT_SECRET` undefined, `jwt.verify` throws, and every push returns
->      `401 Invalid or expired token` even for a perfectly valid login. (Fixed; blog-service already
->      did it in the right order.)
+>      `401 Invalid or expired token` even for a perfectly valid login. (Fixed by loading the
+>      environment before the app.)
 >
 > Also note access tokens live only **15 minutes** — a stale token yields the same 401. The CLI
 > refreshes automatically on the next push, so re-run the push rather than re-login.
