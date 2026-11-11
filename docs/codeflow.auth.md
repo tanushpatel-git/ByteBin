@@ -113,7 +113,7 @@ and then attach the cookie in one expression.
 | `verifyAccessToken(token)` | `access-token.ts:31` | verifies signature **and** rejects any token whose `type !== "access"` |
 
 Why the `type` claim: the access token is signed with the *same shared secret* that
-`blog-service` already verifies, so downstream microservices keep working unchanged
+all downstream services verify, so they can validate callers consistently
 (`access-token.ts:18-22`). The `type` claim is what stops a token minted for some other purpose
 from being replayed at this API.
 
