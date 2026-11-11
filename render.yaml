@@ -1,0 +1,226 @@
+# ByteBin deployment blueprint for Render.
+# PostgreSQL, MongoDB, and Kafka are external managed services; see docs/deployment-render.md.
+# Paid plans keep the history worker alive and avoid free-instance sleep/capacity limits.
+services:
+  - type: web
+    name: bytebin-client
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm ci --prefix client && npm run build --prefix client
+    startCommand: npm run start --prefix client
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: BACKEND_URL
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: NEXT_PUBLIC_BACKEND_URL
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: REPO_SERVICE_API_KEY
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: REPO_SERVICE_API_KEY
+      - key: EMAIL_SERVICE_URL
+        fromService:
+          type: pserv
+          name: bytebin-email-service
+          property: hostport
+      - key: EMAIL_SERVICE_API_KEY
+        fromService:
+          type: pserv
+          name: bytebin-email-service
+          envVarKey: EMAIL_SERVICE_API_KEY
+      - key: KAFKA_BROKERS
+        sync: false
+      - key: KAFKA_SSL
+        value: "true"
+      - key: KAFKA_SASL_MECHANISM
+        value: scram-sha-256
+      - key: KAFKA_USERNAME
+        sync: false
+      - key: KAFKA_PASSWORD
+        sync: false
+      - key: METRICS_BEARER_TOKEN
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: METRICS_BEARER_TOKEN
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+
+  - type: web
+    name: bytebin-api-gateway
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm ci --prefix api-gateway
+    startCommand: npm start --prefix api-gateway
+    healthCheckPath: /healthz
+    envVars:
+      - key: LOCAL_FRONTEND_URL
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: LLMS_SERVICE_URL
+        fromService:
+          type: pserv
+          name: bytebin-llms-service
+          property: hostport
+      - key: FILE_SERVICE_URL
+        fromService:
+          type: pserv
+          name: bytebin-file-service
+          property: hostport
+      - key: REPO_SERVICE_API_KEY
+        generateValue: true
+      - key: METRICS_BEARER_TOKEN
+        generateValue: true
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+
+  - type: pserv
+    name: bytebin-file-service
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm ci --prefix file-service
+    startCommand: npm start --prefix file-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: HOST
+        value: 0.0.0.0
+      - key: MONGODB_URI
+        sync: false
+      - key: API_GATEWAY_URL
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: REPO_SERVICE_API_KEY
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: REPO_SERVICE_API_KEY
+      - key: METRICS_BEARER_TOKEN
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: METRICS_BEARER_TOKEN
+
+  - type: pserv
+    name: bytebin-llms-service
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm ci --prefix llms-service
+    startCommand: npm start --prefix llms-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: MONGODB_URI
+        fromService:
+          type: pserv
+          name: bytebin-file-service
+          envVarKey: MONGODB_URI
+      - key: DATABASE_URL
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: DATABASE_URL
+      - key: JWT_SECRET
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: JWT_SECRET
+      - key: LOCAL_FRONTEND_URL
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: METRICS_BEARER_TOKEN
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: METRICS_BEARER_TOKEN
+
+  - type: pserv
+    name: bytebin-email-service
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm ci --prefix email-service
+    startCommand: npm start --prefix email-service
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: EMAIL_SERVICE_API_KEY
+        generateValue: true
+      - key: APP_URL
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: METRICS_BEARER_TOKEN
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: METRICS_BEARER_TOKEN
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+  - type: worker
+    name: bytebin-chat-worker
+    runtime: node
+    plan: 0.5c-512mb
+    region: singapore
+    buildCommand: npm ci --prefix chat-worker
+    startCommand: npm start --prefix chat-worker
+    envVars:
+      - key: DATABASE_URL
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: DATABASE_URL
+      - key: KAFKA_BROKERS
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: KAFKA_BROKERS
+      - key: KAFKA_SSL
+        value: "true"
+      - key: KAFKA_SASL_MECHANISM
+        value: scram-sha-256
+      - key: KAFKA_USERNAME
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: KAFKA_USERNAME
+      - key: KAFKA_PASSWORD
+        fromService:
+          type: web
+          name: bytebin-client
+          envVarKey: KAFKA_PASSWORD
+      - key: METRICS_BEARER_TOKEN
+        fromService:
+          type: web
+          name: bytebin-api-gateway
+          envVarKey: METRICS_BEARER_TOKEN
