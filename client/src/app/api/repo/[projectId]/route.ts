@@ -76,6 +76,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ proj
     try {
       const response = await fetch(`${serverEnv.BACKEND_URL}/api/repo/getRepoByProjectId/${projectId}`, {
         cache: "no-store",
+        headers: { "x-internal-api-key": serverEnv.REPO_SERVICE_API_KEY },
       });
 
       if (!response.ok) {
