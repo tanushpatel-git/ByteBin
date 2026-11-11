@@ -5,13 +5,13 @@ import { useNotifications } from "../hooks/useNotifications";
 
 const styles = {
   backdrop: "fixed inset-0 z-[60] bg-black/20",
-  modal: "fixed right-[29px] top-[70px] w-full max-w-[360px] rounded-xl border border-[#deded1] bg-[#fbfaf3] p-5 shadow-[0_18px_40px_#0002] max-[560px]:right-3",
+  modal: "fixed left-[248px] bottom-[176px] w-[360px] max-w-[calc(100vw-272px)] rounded-xl border border-[#e8e3d8] bg-[#fffdf7] p-5 shadow-[0_18px_40px_#0002] max-[850px]:bottom-[88px] max-[850px]:left-3 max-[850px]:right-3 max-[850px]:w-auto max-[850px]:max-w-none",
   header: "mb-4 flex items-center justify-between",
   title: "text-sm font-semibold text-[#252721]",
   list: "grid max-h-[360px] gap-2 overflow-auto",
-  item: "flex items-start gap-3 rounded-lg border border-[#deded1] bg-white/40 p-3",
+  item: "flex items-start gap-3 rounded-lg border border-[#e8e3d8] bg-white/40 p-3",
   itemUnread: "border-[#c9ccba] bg-[#f3f4ea]",
-  itemIcon: "grid size-8 shrink-0 place-items-center rounded-full bg-[#efeee3] text-[#292b24]",
+  itemIcon: "grid size-8 shrink-0 place-items-center rounded-full bg-[#f2efe6] text-[#292b24]",
   itemBody: "grid min-w-0 flex-1 gap-1",
   itemTitle: "text-xs font-semibold text-[#252721]",
   itemMessage: "text-[10px] leading-[1.5] text-[#6e7166]",
