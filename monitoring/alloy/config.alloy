@@ -1,0 +1,53 @@
+// Grafana Alloy log pipeline for ByteBin.
+//
+// The services write newline-delimited JSON to ./logs/<service>.log. Alloy tails those files,
+// lifts `level` and `service` into Loki labels, uses the entry timestamp, and ships to Loki.
+
+logging {
+  level  = "warn"
+  format = "logfmt"
+}
+
+local.file_match "bytebin" {
+  path_targets = [
+    {
+      __path__ = "/var/log/bytebin/*.log",
+      job      = "bytebin",
+    },
+  ]
+}
+
+loki.source.file "bytebin" {
+  targets    = local.file_match.bytebin.targets
+  forward_to = [loki.process.bytebin.receiver]
+}
+
+loki.process "bytebin" {
+  stage.json {
+    expressions = {
+      level   = "level",
+      service = "service",
+      ts      = "ts",
+    }
+  }
+
+  stage.labels {
+    values = {
+      level   = "level",
+      service = "service",
+    }
+  }
+
+  stage.timestamp {
+    source = "ts"
+    format = "RFC3339Nano"
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

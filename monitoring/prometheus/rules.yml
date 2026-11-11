@@ -1,0 +1,43 @@
+# Recording rules shared by the ByteBin dashboards.
+# Keeping the aggregation here makes the panels cheap and the queries readable.
+groups:
+  - name: bytebin-http
+    interval: 15s
+    rules:
+      - record: bytebin:http_requests:rate5m
+        expr: sum by (service) (rate(bytebin_http_requests_total[5m]))
+      - record: bytebin:http_requests:rate5m:total
+        expr: sum(rate(bytebin_http_requests_total[5m]))
+      - record: bytebin:http_errors5xx:rate5m
+        expr: sum by (service) (rate(bytebin_http_requests_total{status=~"5.."}[5m]))
+      - record: bytebin:http_errors4xx:rate5m
+        expr: sum by (service) (rate(bytebin_http_requests_total{status=~"4.."}[5m]))
+      - record: bytebin:http_5xx_ratio:5m
+        expr: >
+          sum(rate(bytebin_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(bytebin_http_requests_total[5m])), 1)
+      - record: bytebin:http_request_duration_seconds:p95
+        expr: histogram_quantile(0.95, sum by (le, service) (rate(bytebin_http_request_duration_seconds_bucket[5m])))
+      - record: bytebin:http_request_duration_seconds:p99
+        expr: histogram_quantile(0.99, sum by (le, service) (rate(bytebin_http_request_duration_seconds_bucket[5m])))
+
+  - name: bytebin-runtime
+    interval: 15s
+    rules:
+      - record: bytebin:memory:bytes
+        expr: process_resident_memory_bytes{job=~"bytebin-.*"}
+      - record: bytebin:cpu:rate5m
+        expr: sum by (service) (rate(nodejs_cpu_seconds_total{job=~"bytebin-.*"}[5m]))
+      - record: bytebin:eventloop_lag:seconds
+        expr: nodejs_eventloop_lag_seconds{job=~"bytebin-.*"}
+
+  - name: bytebin-kafka
+    interval: 15s
+    rules:
+      - record: bytebin:chat_worker:processed:rate5m
+        expr: rate(bytebin_chat_worker_messages_processed_total[5m])
+      - record: bytebin:chat_worker:failed:rate5m
+        expr: rate(bytebin_chat_worker_messages_failed_total[5m])
+      - record: bytebin:chat_worker:lag
+        expr: sum(kafka_consumergroup_lag_sum{consumergroup="bytebin-chat-history"})

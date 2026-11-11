@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: ByteBin
+    orgId: 1
+    folder: ByteBin
+    type: file
+    disableDeletion: true
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

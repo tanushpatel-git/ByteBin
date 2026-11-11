@@ -1,0 +1,84 @@
+# Prometheus configuration for the ByteBin local stack.
+#
+# Every ByteBin app runs on the host (npm run dev), so Prometheus reaches them through
+# host.docker.internal. Each app exposes Prometheus text metrics behind the shared
+# METRICS_BEARER_TOKEN; the token placeholder below is substituted at container start.
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: bytebin-local
+
+rule_files:
+  - /etc/prometheus/rules.yml
+
+scrape_configs:
+  - job_name: bytebin-api-gateway
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials: "${METRICS_BEARER_TOKEN}"
+    static_configs:
+      - targets: ["host.docker.internal:8008"]
+        labels: { service: api-gateway }
+
+  - job_name: bytebin-llms-service
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials: "${METRICS_BEARER_TOKEN}"
+    static_configs:
+      - targets: ["host.docker.internal:8009"]
+        labels: { service: llms-service }
+
+  - job_name: bytebin-file-service
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials: "${METRICS_BEARER_TOKEN}"
+    static_configs:
+      - targets: ["host.docker.internal:8011"]
+        labels: { service: file-service }
+
+  - job_name: bytebin-email-service
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials: "${METRICS_BEARER_TOKEN}"
+    static_configs:
+      - targets: ["host.docker.internal:8012"]
+        labels: { service: email-service }
+
+  - job_name: bytebin-chat-worker
+    metrics_path: /metrics
+    authorization:
+      type: Bearer
+      credentials: "${METRICS_BEARER_TOKEN}"
+    static_configs:
+      - targets: ["host.docker.internal:8013"]
+        labels: { service: chat-worker }
+
+  - job_name: bytebin-client
+    metrics_path: /api/metrics
+    authorization:
+      type: Bearer
+      credentials: "${METRICS_BEARER_TOKEN}"
+    static_configs:
+      - targets: ["host.docker.internal:3000"]
+        labels: { service: client }
+
+  - job_name: kafka
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+        labels: { service: kafka }
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+        labels: { service: prometheus }
+
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+        labels: { service: loki }
