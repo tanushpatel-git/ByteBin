@@ -222,6 +222,23 @@ async function ensureTopic(kafka) {
   }
 }
 
+function kafkaSecurityOptions() {
+  const sslEnabled = process.env.KAFKA_SSL === "true";
+  const mechanism = (process.env.KAFKA_SASL_MECHANISM || "").trim().toLowerCase();
+  if (!mechanism) return sslEnabled ? { ssl: true } : {};
+
+  if (!["plain", "scram-sha-256", "scram-sha-512"].includes(mechanism)) {
+    throw new Error("KAFKA_SASL_MECHANISM must be plain, scram-sha-256, or scram-sha-512");
+  }
+
+  const username = process.env.KAFKA_USERNAME;
+  const password = process.env.KAFKA_PASSWORD;
+  if (!username || !password) throw new Error("KAFKA_USERNAME and KAFKA_PASSWORD are required when SASL is enabled");
+
+  // SASL credentials must never travel without TLS.
+  return { ssl: true, sasl: { mechanism, username, password } };
+}
+
 async function main() {
   await initSchemaWithRetry();
   databaseReady = true;
@@ -237,6 +254,7 @@ async function main() {
   const kafka = new Kafka({
     clientId: "bytebin-chat-worker",
     brokers,
+    ...kafkaSecurityOptions(),
     logLevel: logLevel.NOTHING,
     connectionTimeout: 5000,
     retry: { retries: 8 },
