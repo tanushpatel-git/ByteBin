@@ -39,7 +39,8 @@ export async function sendWelcomeEmail(input: WelcomeEmailInput): Promise<SendEm
     return { sent: false, skipped: true, reason: "EMAIL_SERVICE_API_KEY is not configured" };
   }
 
-  const baseUrl = serverEnv.EMAIL_SERVICE_URL.replace(/\/+$/, "");
+  const configuredUrl = serverEnv.EMAIL_SERVICE_URL;
+  const baseUrl = (/^[a-z][a-z\d+.-]*:\/\//i.test(configuredUrl) ? configuredUrl : `http://${configuredUrl}`).replace(/\/+$/, "");
   const response = await fetch(`${baseUrl}/api/email/welcome`, {
     method: "POST",
     headers: {
