@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import NextImage from "next/image";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock3, LoaderCircle, Search, Send, UserRound, XCircle } from "lucide-react";
+import { broadcastQueryInvalidate } from "@/lib/cross-tab/sync";
 import { avatarSrc } from "../lib/avatar";
 import { connectionRequestsQueryKey } from "../hooks/useConnectionRequests";
 import {
@@ -14,19 +15,19 @@ import {
 } from "../api/connections";
 
 const styles = {
-  card: "rounded-[10px] border border-[#deded1] bg-white/25 p-5 max-[600px]:p-[15px]",
+  card: "rounded-[18px] border border-[#e8e3d8] bg-white p-5 max-[600px]:p-[15px]",
   cardHeading: "mb-[19px] flex items-center gap-3 [&_h2]:text-sm [&_h2]:font-semibold [&_p]:mt-1 [&_p]:text-[10px] [&_p]:text-[#77796f]",
-  icon: "grid size-10 shrink-0 place-items-center rounded-full bg-[#efeee3] text-[#292b24]",
+  icon: "grid size-10 shrink-0 place-items-center rounded-full bg-[#f2efe6] text-[#292b24]",
   form: "grid max-w-[620px] gap-[10px]",
   label: "text-[11px] font-semibold",
   inputRow: "flex gap-2 max-[520px]:flex-col",
-  input: "h-[38px] w-full rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-[10px] font-mono text-[11px] tracking-[.3px] text-[#383a33] outline-none transition-colors focus:border-[#a4ab8d] disabled:opacity-60",
+  input: "h-[38px] w-full rounded-[7px] border border-[#e8e3d8] bg-white px-[10px] font-mono text-[11px] tracking-[.3px] text-[#383a33] outline-none transition-colors focus:border-[#7d9c8b] disabled:opacity-60",
   primaryButton: "inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#252721] bg-[#252721] px-4 text-[10px] text-white hover:bg-[#3b3d35] disabled:cursor-wait disabled:opacity-55",
   secondaryButton: "inline-flex min-h-[35px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#252721] bg-[#252721] px-3 text-[10px] text-white hover:bg-[#3b3d35] disabled:cursor-not-allowed disabled:opacity-55",
   error: "text-[11px] text-[#8d4437]",
   success: "text-[11px] text-[#5e7258]",
-  profile: "mt-4 flex max-w-[620px] items-start gap-[13px] rounded-xl border border-[#deded1] bg-[#fbfaf3] p-[15px] max-[520px]:flex-wrap",
-  avatar: "grid size-[52px] shrink-0 place-items-center overflow-hidden rounded-full border border-[#deded1] bg-[#efeee3] text-lg text-[#30332b] [&_img]:size-full [&_img]:object-cover",
+  profile: "mt-4 flex max-w-[620px] items-start gap-[13px] rounded-xl border border-[#e8e3d8] bg-white p-[15px] max-[520px]:flex-wrap",
+  avatar: "grid size-[52px] shrink-0 place-items-center overflow-hidden rounded-full border border-[#e8e3d8] bg-[#f2efe6] text-lg text-[#30332b] [&_img]:size-full [&_img]:object-cover",
   profileBody: "grid min-w-0 flex-1 gap-[4px]",
   profileName: "text-[13px] font-semibold text-[#252721]",
   badge: "inline-flex w-fit items-center gap-1 rounded-full bg-[#e8eadf] px-2 py-0.5 text-[9px] font-semibold text-[#4a5a3a]",
@@ -114,6 +115,7 @@ export function StudentSeekingPanel() {
 
     setRequest(result.request);
     void queryClient.invalidateQueries({ queryKey: connectionRequestsQueryKey });
+    broadcastQueryInvalidate(connectionRequestsQueryKey);
 
     if (result.request.status === "accepted") {
       setMessage(`You are already connected with ${profile.name}.`);
