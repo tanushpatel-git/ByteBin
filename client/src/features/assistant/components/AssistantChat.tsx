@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Bot, History, Mic, Plus, Send, Sparkles, Square, Trash2, User2, Save } from "lucide-react";
+import { Bot, BookOpen, Check, History, Mic, Plus, Search, Send, Sparkles, Square, Trash2, User2, UsersRound, Save } from "lucide-react";
 import { apiFetch } from "@/lib/http/api-client";
 import { AiMarkdown } from "@/components/AiMarkdown";
 
@@ -19,9 +19,9 @@ type SpeechRec = {
 };
 
 const suggestions = [
-  "Find merchant code #ahsakujs",
-  "Send a join request to #ahsakujs",
-  "Show my waiting-area posts",
+  { text: "Find merchant code #ahsakujs", icon: Search, label: "Find a merchant" },
+  { text: "Send a join request to #ahsakujs", icon: UsersRound, label: "Connect with someone" },
+  { text: "Show my waiting-area posts", icon: BookOpen, label: "Explore posts" },
 ];
 
 export default function AssistantChat() {
@@ -215,41 +215,42 @@ export default function AssistantChat() {
   };
 
   return (
-    <div className="flex h-full min-h-[560px] flex-col overflow-hidden rounded-[20px] border border-[#e7e7de] bg-white shadow-[0_16px_45px_#25272112]">
-      <header className="flex items-center justify-between gap-3 border-b border-[#e7e7de] bg-[#f8f8f3] px-5 py-4">
-        <div className="flex items-center gap-3">
-          <span className="grid size-10 place-items-center rounded-[12px] bg-[#e9eddf] text-[#5f704a]">
+    <div className="flex h-[calc(100dvh-164px)] min-h-[420px] flex-col overflow-hidden rounded-[24px] border border-[#e8e3d8] bg-[#fffdf7] shadow-[0_18px_55px_#35423512] max-[850px]:h-[calc(100dvh-224px)] max-[850px]:min-h-[360px] max-[560px]:rounded-[18px]">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-[#e8e3d8] bg-[#fffdf7] px-4 py-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="relative grid size-11 shrink-0 place-items-center rounded-[15px] bg-[#315c4d] text-white shadow-[0_6px_16px_#315c4d2b]">
             <Bot size={19} />
+            <span className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full border-2 border-[#fffdf7] bg-[#d8e8dc]"><span className="size-1.5 rounded-full bg-[#4f806b]" /></span>
           </span>
           <div>
-            <h1 className="text-[14px] font-semibold text-[#252721]">Tlux</h1>
-            <p className="text-[10px] text-[#777a70]">One agent for text and voice. Same tools, same permissions.</p>
+            <div className="flex items-center gap-2"><h1 className="text-[16px] font-semibold tracking-[-.3px] text-[#252721]">Tlux</h1><span className="rounded-full bg-[#edf3ee] px-2 py-0.5 text-[8px] font-bold uppercase tracking-[.12em] text-[#315c4d]">Assistant</span></div>
+            <p className="mt-0.5 text-[10px] text-[#777a70] max-[560px]:hidden">One agent for text and voice, with the same tools and permissions.</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          {historyNotice && <span className="text-[10px] text-[#5f704a]">{historyNotice}</span>}
+        <div className="flex flex-wrap items-center justify-end gap-2 max-[560px]:w-full max-[560px]:justify-between">
+          {historyNotice && <span className="mr-1 inline-flex max-w-[240px] items-center gap-1.5 truncate rounded-full bg-[#edf3ee] px-2.5 py-1 text-[9px] font-medium text-[#315c4d] max-[560px]:hidden"><Check size={12} />{historyNotice}</span>}
           <button
             onClick={startNewConversation}
-            className="inline-flex h-9 items-center gap-2 rounded-[9px] border border-[#d6d5c9] bg-white px-3 text-[11px] font-medium text-[#393b34] transition hover:bg-[#f0efe5]"
+            className="inline-flex h-9 items-center gap-2 rounded-[11px] border border-[#e8e3d8] bg-[#fffdf7] px-3.5 text-[10px] font-semibold text-[#393b34] transition hover:border-[#c9d9ce] hover:bg-[#f5f8f4] max-[560px]:h-8 max-[560px]:gap-1.5 max-[560px]:px-2.5 max-[560px]:text-[10px]"
           >
             <Plus size={14} /> New chat
           </button>
           <button
             onClick={() => setShowHistory((open) => !open)}
-            className={`inline-flex h-9 items-center gap-2 rounded-[9px] border px-3 text-[11px] font-medium transition ${showHistory ? "border-[#87956f] bg-[#e9eddf] text-[#393b34]" : "border-[#d6d5c9] bg-white text-[#393b34] hover:bg-[#f0efe5]"}`}
+            className={`inline-flex h-9 items-center gap-2 rounded-[11px] border px-3.5 text-[10px] font-semibold transition max-[560px]:h-8 max-[560px]:gap-1.5 max-[560px]:px-2.5 max-[560px]:text-[10px] ${showHistory ? "border-[#72917c] bg-[#d8e8dc] text-[#315c4d]" : "border-[#e8e3d8] bg-[#fffdf7] text-[#393b34] hover:border-[#c9d9ce] hover:bg-[#f5f8f4]"}`}
           >
             <History size={14} /> History ({conversations.length})
           </button>
           <button
             onClick={() => void saveHistory()}
             disabled={!messages.length || loading || saving}
-            className="inline-flex h-9 items-center gap-2 rounded-[9px] border border-[#d6d5c9] bg-white px-3 text-[11px] font-medium text-[#393b34] transition hover:bg-[#f0efe5] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-2 rounded-[11px] bg-[#315c4d] px-3.5 text-[10px] font-semibold text-white transition hover:bg-[#264e42] disabled:cursor-not-allowed disabled:opacity-45 max-[560px]:h-8 max-[560px]:gap-1.5 max-[560px]:px-2.5 max-[560px]:text-[10px]"
             title="Save this conversation to your account"
           >
             <Save size={14} /> {saving ? "Saving…" : "Save history"}
           </button>
           {listening && (
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#f0d6d6] bg-[#fdf1f1] px-3 py-1 text-[10px] font-medium text-[#8b5b61]">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#f0d6d6] bg-[#fdf1f1] px-3 py-1 text-[10px] font-medium text-[#8b5b61] max-[560px]:hidden">
               <span className="size-2 animate-pulse rounded-full bg-[#8b5b61]" /> Listening
             </span>
           )}
@@ -257,7 +258,7 @@ export default function AssistantChat() {
       </header>
 
       {showHistory && (
-        <section className="max-h-56 overflow-y-auto border-b border-[#e7e7de] bg-white px-4 py-3" aria-label="Saved conversations">
+        <section className="max-h-56 shrink-0 overflow-y-auto border-b border-[#e8e3d8] bg-[#fffdf7] px-4 py-3 max-[560px]:max-h-40" aria-label="Saved conversations">
           {conversations.length === 0 ? (
             <p className="px-2 py-3 text-[11px] text-[#777a70]">No saved conversations yet. Click Save history to keep a chat.</p>
           ) : (
@@ -285,50 +286,50 @@ export default function AssistantChat() {
         </section>
       )}
 
-      <div className="flex-1 space-y-4 overflow-y-auto bg-[#fbfaf3] px-5 py-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-[radial-gradient(ellipse_at_top,#e8f0e8_0%,#f5f2e9_52%)] px-4 py-5 sm:px-6 sm:py-6">
         {messages.length === 0 && (
-          <div className="mx-auto max-w-2xl">
-            <div className="rounded-[18px] border border-[#e4e6dc] bg-white p-6 text-center shadow-sm">
-              <span className="mx-auto grid size-12 place-items-center rounded-[14px] bg-[#e9eddf] text-[#5f704a]">
-                <Sparkles size={22} />
+          <div className="mx-auto flex min-h-full max-w-4xl flex-col justify-center py-5">
+            <div className="mb-5 text-center">
+              <span className="mx-auto grid size-14 place-items-center rounded-[19px] bg-[#315c4d] text-white shadow-[0_9px_24px_#315c4d2b]">
+                <Sparkles size={24} />
               </span>
-              <h2 className="mt-4 text-[15px] font-semibold text-[#252721]">Start a conversation</h2>
-              <p className="mt-2 text-[11px] leading-[1.7] text-[#777a70]">
-                Ask ByteBin to find a merchant, send a join request, or manage posts. You can type or speak.
+              <p className="mt-4 text-[9px] font-bold uppercase tracking-[.23em] text-[#668372]">Your ByteBin workspace assistant</p>
+              <h2 className="mt-2 text-[clamp(22px,3vw,32px)] font-semibold leading-tight tracking-[-1px] text-[#252721]">What can I help you with?</h2>
+              <p className="mx-auto mt-2 max-w-lg text-[11px] leading-[1.7] text-[#777a70] sm:text-[12px]">
+                Ask Tlux to find a merchant, send a join request, or explore your posts. Type a message or use your voice.
               </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {suggestions.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => void sendText(s)}
-                    className="rounded-full border border-[#d6d5c9] bg-[#fbfaf3] px-4 py-2 text-[11px] font-medium text-[#393b34] transition hover:border-[#87956f] hover:bg-[#e9eddf]"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {suggestions.map(({ text, icon: Icon, label }) => (
+                <button
+                  key={text}
+                  type="button"
+                  onClick={() => void sendText(text)}
+                  className="group flex min-h-[86px] items-center gap-3 rounded-[16px] border border-[#e5e5da] bg-[#fffdf7] p-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#b8cebf] hover:bg-white hover:shadow-[0_10px_24px_#35423512]"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-[#edf3ee] text-[#315c4d] transition group-hover:bg-[#d8e8dc]"><Icon size={16} /></span>
+                  <span className="min-w-0"><span className="block text-[10px] font-semibold text-[#30332c]">{label}</span><span className="mt-1 block text-[9px] leading-[1.45] text-[#777a70]">{text}</span></span>
+                </button>
+              ))}
             </div>
           </div>
         )}
 
         {messages.map((m) => (
-          <div key={m.id} className={`flex items-end gap-2 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+          <div key={m.id} className={`flex items-end gap-2.5 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             {m.role === "assistant" && (
-              <span className="mb-1 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#e9eddf] text-[#5f704a]">
+              <span className="mb-1 grid size-9 shrink-0 place-items-center rounded-[13px] bg-[#315c4d] text-white shadow-sm">
                 <Bot size={15} />
               </span>
             )}
-            <div
-              className={`max-w-[78%] rounded-[16px] px-4 py-3 text-[12px] leading-[1.7] shadow-sm ${
-                m.role === "user"
-                  ? "rounded-br-[6px] bg-[#252721] text-white"
-                  : "rounded-bl-[6px] border border-[#e7e7de] bg-white text-[#171916]"
-              }`}
-            >
-              {m.role === "assistant" ? <AiMarkdown content={m.content} /> : m.content}
+            <div className={`flex max-w-[78%] flex-col gap-1 max-[560px]:max-w-[88%] ${m.role === "user" ? "items-end" : "items-start"}`}>
+              <span className="px-1 text-[9px] font-semibold text-[#7d847c]">{m.role === "assistant" ? "Tlux" : "You"}</span>
+              <div className={`break-words rounded-[18px] px-4 py-3 text-[12px] leading-[1.75] [overflow-wrap:anywhere] max-[560px]:px-3 ${m.role === "user" ? "rounded-br-[6px] bg-[#315c4d] text-white shadow-[0_8px_18px_#315c4d20]" : "rounded-bl-[6px] border border-[#e8e3d8] bg-[#fffdf7] text-[#252721] shadow-[0_5px_16px_#3542350a]"}`}>
+                {m.role === "assistant" ? <AiMarkdown content={m.content} /> : <p className="whitespace-pre-wrap">{m.content}</p>}
+              </div>
             </div>
             {m.role === "user" && (
-              <span className="mb-1 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#252721] text-white">
+              <span className="mb-1 grid size-9 shrink-0 place-items-center rounded-[13px] bg-[#d8e8dc] text-[#315c4d]">
                 <User2 size={15} />
               </span>
             )}
@@ -337,10 +338,10 @@ export default function AssistantChat() {
 
         {loading && (
           <div className="flex items-end gap-2">
-            <span className="mb-1 grid size-8 shrink-0 place-items-center rounded-[10px] bg-[#e9eddf] text-[#5f704a]">
+            <span className="mb-1 grid size-9 shrink-0 place-items-center rounded-[13px] bg-[#315c4d] text-white">
               <Bot size={15} />
             </span>
-            <div className="rounded-[16px] rounded-bl-[6px] border border-[#e7e7de] bg-white px-4 py-3 shadow-sm">
+            <div className="rounded-[18px] rounded-bl-[6px] border border-[#e8e3d8] bg-[#fffdf7] px-4 py-3 shadow-sm">
               <div className="flex gap-1">
                 <span className="size-2 animate-bounce rounded-full bg-[#87956f] [animation-delay:-0.3s]" />
                 <span className="size-2 animate-bounce rounded-full bg-[#87956f] [animation-delay:-0.15s]" />
@@ -358,22 +359,27 @@ export default function AssistantChat() {
         </div>
       )}
 
-      <footer className="border-t border-[#e7e7de] bg-white px-5 py-4">
-        <div className="flex items-center gap-2">
+      <footer className="shrink-0 border-t border-[#e8e3d8] bg-[#fffdf7] px-4 py-3 sm:px-5 sm:py-4">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <span className="text-[9px] font-semibold uppercase tracking-[.13em] text-[#758078]">Message Tlux</span>
+          <span className="text-[9px] text-[#96988f] max-[560px]:hidden">Press Enter to send</span>
+        </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-2 max-[560px]:grid-cols-[minmax(0,1fr)_auto_auto]">
           <input
             ref={inputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && send()}
             placeholder="Type a message or use the mic…"
-            className="h-11 flex-1 rounded-[10px] border border-[#deded1] bg-[#fbfaf3] px-4 text-[12px] text-[#171916] outline-none transition focus:border-[#87956f] focus:bg-white"
+            className="col-span-full h-12 min-w-0 rounded-[13px] border border-[#e8e3d8] bg-[#f5f2e9] px-4 text-[12px] text-[#171916] outline-none transition placeholder:text-[#96988f] focus:border-[#72917c] focus:bg-[#fffdf7] focus:ring-2 focus:ring-[#d8e8dc]"
           />
           <button
             onClick={toggleVoice}
-            className={`inline-flex h-11 items-center gap-2 rounded-[10px] border px-4 text-[11px] font-medium transition ${
+            aria-label={listening ? "Stop voice input" : "Start voice input"}
+            className={`inline-flex h-11 items-center justify-center gap-2 rounded-[12px] border px-4 text-[10px] font-semibold transition ${
               listening
                 ? "border-[#f0d6d6] bg-[#fdf1f1] text-[#8b5b61]"
-                : "border-[#d6d5c9] bg-[#fbfaf3] text-[#393b34] hover:bg-[#f0efe5]"
+                : "border-[#e8e3d8] bg-[#f5f2e9] text-[#393b34] hover:bg-[#f2efe6]"
             }`}
           >
             <Mic size={15} /> {listening ? "Listening…" : "Mic"}
@@ -381,13 +387,14 @@ export default function AssistantChat() {
           <button
             onClick={send}
             disabled={loading || !input.trim()}
-            className="inline-flex h-11 items-center gap-2 rounded-[10px] bg-[#252721] px-5 text-[11px] font-semibold text-white transition hover:bg-[#3a3d34] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-[12px] bg-[#315c4d] px-5 text-[10px] font-semibold text-white shadow-[0_5px_14px_#315c4d24] transition hover:bg-[#264e42] disabled:cursor-not-allowed disabled:opacity-50 max-[560px]:px-3"
           >
             <Send size={15} /> Send
           </button>
           <button
             onClick={stopSpeech}
-            className="inline-flex h-11 items-center gap-2 rounded-[10px] border border-[#d6d5c9] bg-[#fbfaf3] px-4 text-[11px] font-medium text-[#393b34] transition hover:bg-[#f0efe5]"
+            aria-label="Stop assistant speech"
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-[12px] border border-[#e8e3d8] bg-[#f5f2e9] px-4 text-[10px] font-semibold text-[#393b34] transition hover:bg-[#f2efe6] max-[560px]:px-3"
           >
             <Square size={15} /> Stop
           </button>
