@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isIP } from "node:net";
 import { NextRequest, NextResponse } from "next/server";
 import { getRedisClient } from "@/server/cache/redis";
 import { consumeInMemory, rateLimitKey, type BucketRule, type RateLimitDimension } from "@/server/cache/token-bucket";
@@ -112,17 +113,23 @@ export async function consumeRateLimit(key: string, rule: BucketRule): Promise<R
 }
 
 /**
- * Best-effort client address: the first `x-forwarded-for` hop is the caller behind a proxy. Without
- * either header (local dev, unit tests) every request shares one conservative `"unknown"` bucket.
+ * Trust forwarded addresses only when the deployment explicitly declares its reverse-proxy hop
+ * count. With no trusted proxy configured, user-supplied forwarding headers cannot choose a bucket.
  */
 export function clientIp(request: NextRequest): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+  const trustedHops = Number.parseInt(process.env.TRUSTED_PROXY_HOPS ?? "0", 10);
+  if (!Number.isInteger(trustedHops) || trustedHops < 1) return "unknown";
+
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",").map((part) => part.trim());
+  if (forwarded?.length) {
+    // Proxies append hops to the right; select the first address beyond the trusted proxy chain.
+    const clientIndex = Math.max(0, forwarded.length - trustedHops);
+    const candidate = forwarded[clientIndex];
+    if (candidate && isIP(candidate)) return candidate;
   }
 
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  return trustedHops === 1 && realIp && isIP(realIp) ? realIp : "unknown";
 }
 
 export function rateLimitedResponse(retryAfterSec: number): NextResponse {
