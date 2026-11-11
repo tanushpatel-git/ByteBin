@@ -16,8 +16,8 @@ export type AccessTokenPayload = SessionPayload & { type: typeof ACCESS_TOKEN_TY
 export { ACCESS_TOKEN_MAX_AGE };
 
 /**
- * The access token is deliberately signed with the same shared secret that `blog-service`
- * already verifies, so downstream microservices keep working unchanged. The `type` claim stops a
+ * The access token is deliberately signed with the same shared secret that downstream services
+ * verify, so they can validate the caller consistently. The `type` claim stops a
  * token minted for any other purpose from being accepted here.
  */
 export function signAccessToken({ userId }: SessionPayload) {
