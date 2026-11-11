@@ -1,8 +1,8 @@
 const axios = require("axios");
 const { internalApiHeaders } = require("../../../../shared/auth/internal-api-key");
+const { serviceUrl } = require("../../lib/service-url");
 
-const FILE_SERVICE_URL =
-    process.env.FILE_SERVICE_URL || "http://127.0.0.1:8011";
+const FILE_SERVICE_URL = serviceUrl(process.env.FILE_SERVICE_URL, "http://127.0.0.1:8011");
 
 const createRepo = async (req, res) => {
     try {
