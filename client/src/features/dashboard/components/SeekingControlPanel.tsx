@@ -18,7 +18,7 @@ const styles = {
   tabs: "mb-4 flex flex-wrap gap-2",
   tab: "cursor-pointer rounded-full border px-4 py-1.5 text-[11px]",
   tabActive: "border-[#252721] bg-[#252721] text-white",
-  tabIdle: "border-[#deded1] bg-transparent text-[#52554e]",
+  tabIdle: "border-[#e8e3d8] bg-transparent text-[#52554e]",
 };
 
 export function SeekingControlPanel() {
