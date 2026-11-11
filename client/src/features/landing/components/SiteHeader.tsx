@@ -1,150 +1,66 @@
 "use client";
 
-import { motion, useTransform } from "framer-motion";
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
 import ScrollProgress from "@/components/layout/ScrollProgress";
-import { ArrowRight, Code2, LoaderCircle, LogOut, Menu, X } from "lucide-react";
+import { ArrowUpRight, Code2, LoaderCircle, LogOut, Menu, X } from "lucide-react";
 import { useAppSelector } from "@/lib/store/hooks";
 import { selectAuthReady, selectAuthUser } from "@/lib/store/auth-slice";
 import { useSignOut } from "@/features/auth/hooks";
 import { useMobileNav } from "../hooks/useMobileNav";
 import { useMounted } from "../hooks/useMounted";
-import { useReelEntrance } from "./ReelEntrance";
 
 const links = [
-  ["Home", "#home"],
-  ["Workspace", "#workspace"],
-  ["AI tools", "#ai-tools"],
+  ["EXPLORE", "#features"],
+  ["HOW IT WORKS", "#how-it-works"],
+  ["HANDBOOK", "/docs"],
 ];
 
-export default function Header() {
+export default function SiteHeader() {
   const { open: menuOpen, toggle, close } = useMobileNav();
   const user = useAppSelector(selectAuthUser);
   const ready = useAppSelector(selectAuthReady);
   const { pending: signingOut, signOut } = useSignOut();
-  const { entrance, phase } = useReelEntrance();
-
-  // The header fades up while the wall is still opening. It only takes clicks
-  // once the entrance is over, so nothing invisible can be pressed.
-  const headerOpacity = useTransform(entrance, [0.62, 1], [0, 1]);
-
-  const signedIn = Boolean(user);
   const mounted = useMounted();
-
-  // The store begins unready on the server and during hydration. Once bootstrap finishes, this
-  // reflects the session the server validated through /api/auth/refresh. The mounted gate keeps
-  // the hydration render identical to the prerendered markup even when bootstrap wins the race.
-  const showAuthControls = mounted && (ready || Boolean(user));
+  const signedIn = Boolean(user);
+  const showAuthControls = mounted && (ready || signedIn);
 
   return (
-    <motion.header
-      style={{ opacity: headerOpacity, pointerEvents: phase === "live" ? "auto" : "none" }}
-      className="premium-site-header sticky top-0 z-50 border-b border-[#c9c9c4] bg-[#f7f7f4]/92 backdrop-blur-xl"
-    >
-      <div className="relative mx-auto grid min-h-[82px] w-[min(100%-48px,1370px)] grid-cols-[1fr_auto_1fr] items-center gap-8 lm-760:min-h-[68px] lm-760:w-[min(100%-32px,680px)] lm-760:grid-cols-[1fr_auto] lm-760:gap-4">
-        <Link href="/" aria-label="ByteBin home" className="premium-wordmark inline-flex w-max items-center gap-3 text-[#111111] no-underline">
-          <span className="premium-brand-mark grid size-9 place-items-center border border-[#171717] bg-[#171717] text-[#d7ff35]">
-            <Code2 size={21} strokeWidth={1.8} />
-          </span>
-          <span data-reel-wordmark="" className="text-[22px] font-semibold tracking-[-.075em]">
-            ByteBin
-          </span>
+    <header className="sticky top-0 z-50 border-b border-[#766d57]/55 bg-[#f5edd9]/95 backdrop-blur-md">
+      <div className="mx-auto grid min-h-[72px] max-w-[1900px] grid-cols-[1fr_auto_1fr] items-center gap-5 px-5 sm:px-9 lg:px-12">
+        <Link href="/" aria-label="ByteBin home" className="group inline-flex w-max items-center gap-2.5 text-[#27261f] no-underline">
+          <span className="grid size-9 place-items-center rounded-[12px] border-2 border-[#292820] bg-[#df8175] text-[#292820] shadow-[2px_2px_0_#292820] transition group-hover:-translate-y-0.5 group-hover:shadow-[2px_3px_0_#292820]"><Code2 size={19} strokeWidth={2} /></span>
+          <span><span className="block text-[18px] font-black leading-none tracking-[-.065em]">BYTEBIN</span><span className="mt-1 hidden font-mono text-[7px] font-semibold tracking-[.16em] text-[#77715f] sm:block">A DEVELOPER WORKSPACE</span></span>
         </Link>
 
-        <nav
-          aria-label="Main navigation"
-          className={`premium-site-nav flex items-center justify-self-center gap-8 lm-760:absolute lm-760:top-full lm-760:right-0 lm-760:left-0 lm-760:z-10 lm-760:items-stretch lm-760:justify-start lm-760:gap-1 lm-760:border-b lm-760:border-[#c9c9c4] lm-760:bg-[#f7f7f4] lm-760:px-5 lm-760:py-4 lm-760:shadow-[0_12px_22px_rgba(0,0,0,.08)] ${menuOpen ? "lm-760:flex lm-760:flex-col" : "lm-760:hidden"}`}
-        >
-          {links.map(([label, href]) => (
-            <a
-              key={href}
-              href={href}
-              onClick={close}
-              className="premium-nav-link py-2 text-[13px] text-[#666666] no-underline transition-colors hover:text-[#111111]"
-            >
-              {label}
-            </a>
+        <nav aria-label="Main navigation" className={`${menuOpen ? "flex" : "hidden"} absolute left-0 right-0 top-full z-40 flex-col border-b border-[#827862] bg-[#f5edd9] px-5 py-3 shadow-[0_14px_25px_rgba(45,39,27,.12)] lg:static lg:flex lg:flex-row lg:items-center lg:justify-center lg:gap-7 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none`}>
+          {links.map(([label, href]) => href.startsWith("/") ? (
+            <Link key={href} href={href} onClick={close} className="border-b border-[#ded4bb] py-3 font-mono text-[9px] font-bold tracking-[.12em] text-[#565243] no-underline transition hover:text-[#c1685e] last:border-0 lg:border-0 lg:py-2">{label}</Link>
+          ) : (
+            <a key={href} href={href} onClick={close} className="border-b border-[#ded4bb] py-3 font-mono text-[9px] font-bold tracking-[.12em] text-[#565243] no-underline transition hover:text-[#c1685e] last:border-0 lg:border-0 lg:py-2">{label}</a>
           ))}
-
-          {/* Held back until the session bootstrap settles, otherwise a returning user sees the
-              signed-out CTAs flash before the store reports who they are. */}
-          {!showAuthControls && (
-            <span role="status" aria-live="polite" className="hidden items-center gap-2 py-2 text-[13px] text-[#77736a] lm-760:flex">
-              <LoaderCircle size={15} className="animate-spin" />
-              Checking session…
-            </span>
-          )}
-          {showAuthControls &&
-            (signedIn ? (
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                disabled={signingOut}
-                className="hidden cursor-pointer items-center gap-2 py-2 text-[14px] text-[#292822] transition-colors hover:text-[#111] disabled:cursor-wait disabled:opacity-70 lm-760:flex"
-              >
-                <LogOut size={15} strokeWidth={1.7} />
-                {signingOut ? "Logging out…" : "Log out"}
-              </button>
-            ) : (
-              <>
-                <Link href="/login" onClick={close} className="hidden py-2 text-[14px] text-[#55534d] no-underline transition-colors hover:text-[#111] lm-760:block">
-                  Log in
-                </Link>
-                <Link href="/register" onClick={close} className="hidden py-2 text-[14px] text-[#292822] no-underline lm-760:block">
-                  Sign up free <ArrowRight className="ml-1 inline" size={15} />
-                </Link>
-              </>
-            ))}
+          {showAuthControls && signedIn && <button type="button" onClick={() => { close(); void signOut(); }} className="flex items-center gap-2 border-b border-[#ded4bb] py-3 text-left font-mono text-[9px] font-bold tracking-[.12em] text-[#565243] lg:hidden"><LogOut size={13} /> {signingOut ? "SIGNING OUT" : "LOG OUT"}</button>}
+          {showAuthControls && !signedIn && <Link href="/login" onClick={close} className="border-b border-[#ded4bb] py-3 font-mono text-[9px] font-bold tracking-[.12em] text-[#565243] no-underline sm:hidden">LOG IN</Link>}
         </nav>
 
-        <div className="flex items-center justify-self-end gap-3">
-          {!showAuthControls && (
-            <span role="status" aria-live="polite" className="inline-flex min-h-[48px] items-center gap-2 px-3 text-[13px] text-[#77736a] lm-760:hidden">
-              <LoaderCircle size={16} className="animate-spin" />
-              Checking session…
-            </span>
-          )}
-          {showAuthControls &&
-            (signedIn ? (
-              <button
-                type="button"
-                onClick={() => void signOut()}
-                disabled={signingOut}
-                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 border border-[#bdbdb8] bg-white px-5 text-[12px] font-medium text-[#171717] transition-colors hover:border-[#171717] hover:bg-[#f1f1ed] disabled:cursor-wait disabled:opacity-70 lm-760:hidden"
-              >
-                <LogOut size={15} strokeWidth={1.7} />
-                {signingOut ? "Logging out…" : "Log out"}
-              </button>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  className="inline-flex min-h-[44px] items-center justify-center gap-2 border border-transparent px-4 text-[12px] font-medium text-[#252525] no-underline transition-colors hover:bg-[#ededeb] lm-760:hidden"
-                >
-                  Log in
-                </Link>
-                <Link
-                  href="/register"
-                  className="premium-nav-cta inline-flex min-h-[44px] items-center justify-center gap-2 border border-[#171717] bg-[#171717] px-5 text-[12px] font-medium text-white no-underline shadow-[3px_3px_0_#c9c9c4] transition-[background-color,transform,box-shadow] hover:-translate-y-0.5 hover:bg-[#333333] hover:shadow-[2px_2px_0_#999995] lm-760:hidden"
-                >
-                  Sign up free <ArrowRight size={15} strokeWidth={1.7} />
-                </Link>
-              </>
-            ))}
+        <div className="flex items-center justify-self-end gap-2 sm:gap-3">
+          {!showAuthControls && <span role="status" aria-live="polite" className="hidden items-center gap-1.5 font-mono text-[8px] tracking-[.08em] text-[#77715f] sm:inline-flex"><LoaderCircle size={13} className="animate-spin" />SESSION</span>}
+          {showAuthControls && (signedIn ? (
+            <>
+              <button type="button" onClick={() => void signOut()} disabled={signingOut} aria-label="Log out" title="Log out" className="hidden size-9 place-items-center rounded-full border border-[#938a73] text-[#5b5648] transition hover:bg-[#e9e1ce] disabled:opacity-60 sm:grid">{signingOut ? <LoaderCircle size={14} className="animate-spin" /> : <LogOut size={14} />}</button>
+              <Link href="/dashboard" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#2c2a23] bg-[#2c2a23] px-4 text-[9px] font-bold tracking-[.08em] text-[#fbf4e2] no-underline transition hover:bg-[#4c5948]">OPEN WORKSPACE <ArrowUpRight size={13} /></Link>
+            </>
+          ) : (
+            <>
+              <Link href="/login" className="hidden min-h-10 items-center px-3 font-mono text-[9px] font-bold tracking-[.1em] text-[#555143] no-underline transition hover:text-[#c1685e] sm:inline-flex">LOG IN</Link>
+              <Link href="/register" className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#292820] bg-[#df8175] px-4 text-[9px] font-bold tracking-[.08em] text-[#292820] no-underline shadow-[2px_2px_0_#292820] transition hover:-translate-y-0.5 hover:bg-[#e78b7d] hover:shadow-[2px_3px_0_#292820]">START BUILDING <ArrowUpRight size={13} /></Link>
+            </>
+          ))}
 
-          <button
-            type="button"
-            aria-label={menuOpen ? "Close navigation" : "Open navigation"}
-            aria-expanded={menuOpen}
-            onClick={toggle}
-            className="hidden size-11 place-items-center border border-[#bdbdb8] bg-white text-[#171717] lm-760:grid"
-          >
-            {menuOpen ? <X size={19} /> : <Menu size={19} />}
-          </button>
+          <button type="button" aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen} onClick={toggle} className="grid size-10 place-items-center rounded-full border border-[#938a73] bg-[#faf3e2] text-[#37352c] transition hover:bg-[#e9e1ce] lg:hidden">{menuOpen ? <X size={17} /> : <Menu size={17} />}</button>
         </div>
-      </div>
 
+      </div>
       <ScrollProgress />
-    </motion.header>
+    </header>
   );
 }
