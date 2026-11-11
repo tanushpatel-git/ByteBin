@@ -1,7 +1,10 @@
 const express = require('express')
 const router = express.Router()
+const { requireInternalApiKey } = require('../../../../../shared/auth/internal-api-key')
 const { getRepoByProjectId, getRepoByCommits, getAllRepos } = require('./repoGet.controller')
 const { validateGetRepoByProjectId, validateGetRepoByCommits, validateGetAllRepos } = require('./repoGet.middleware')
+
+router.use(requireInternalApiKey)
 
 /**
  * @openapi
