@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ByteBin — Product and Service Architecture",
+    "output": ".archify/architecture-bytebin-guide-20261111-063805/bytebin-architecture.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/tanushpatel-git/ByteBin.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "37f006c1f8fc8130713fa33e617745d9a0338366"
+    }
+  },
+  "components": [
+    { "id": "developer", "type": "external", "label": "Developer", "sublabel": "browser or terminal", "pos": [30, 300], "size": [142, 62], "sources": [{ "path": "client/src/app/page.tsx", "line": 1, "end_line": 10 }] },
+    { "id": "web", "type": "frontend", "label": "ByteBin Web", "sublabel": "Next.js :3000", "pos": [250, 240], "size": [150, 68], "sources": [{ "path": "client/src/app/api/assistant/history/route.ts", "line": 13, "end_line": 49 }, { "path": "client/src/server/db/connect.ts", "line": 65, "end_line": 91 }, { "path": "client/src/server/github/app.ts", "line": 166, "end_line": 210 }] },
+    { "id": "cli", "type": "external", "label": "byte CLI", "sublabel": "Node.js tool", "pos": [250, 445], "size": [150, 68], "sources": [{ "path": "byte/bin/cli.js", "line": 31, "end_line": 42 }, { "path": "byte/bin/cli.js", "line": 485, "end_line": 555 }, { "path": "byte/bin/cli.js", "line": 886, "end_line": 946 }] },
+    { "id": "gateway", "type": "backend", "label": "API Gateway", "sublabel": "Express :8008", "pos": [500, 230], "size": [150, 68], "sources": [{ "path": "api-gateway/src/app.js", "line": 40, "end_line": 45 }, { "path": "api-gateway/src/features/repo/repo.routes.js", "line": 13, "end_line": 20 }, { "path": "api-gateway/src/features/repo/repo.controller.js", "line": 7, "end_line": 18 }] },
+    { "id": "email", "type": "backend", "label": "Email Service", "sublabel": "welcome email API", "pos": [500, 70], "size": [150, 68], "sources": [{ "path": "client/src/server/email/email-service.client.ts", "line": 31, "end_line": 59 }, { "path": "email-service/src/features/email/email.route.js", "line": 1, "end_line": 44 }] },
+    { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": "accounts, projects, history, embeddings", "pos": [500, 555], "size": [190, 72], "sources": [{ "path": "client/src/server/db/schema.ts", "line": 16, "end_line": 43 }, { "path": "client/src/server/db/schema.ts", "line": 144, "end_line": 178 }, { "path": "llms-service/src/lib/postgres.js", "line": 21, "end_line": 36 }] },
+    { "id": "llms", "type": "backend", "label": "AI & Code Service", "sublabel": "Express :8009", "pos": [770, 170], "size": [170, 70], "sources": [{ "path": "llms-service/src/app.js", "line": 35, "end_line": 43 }, { "path": "llms-service/src/features/rag/rag.controller.js", "line": 5, "end_line": 15 }, { "path": "llms-service/src/features/rag/rag.llm.js", "line": 1, "end_line": 28 }] },
+    { "id": "files", "type": "backend", "label": "File Service", "sublabel": "Express :8011", "pos": [770, 365], "size": [170, 70], "sources": [{ "path": "file-service/src/app.js", "line": 27, "end_line": 33 }, { "path": "file-service/server.js", "line": 4, "end_line": 12 }, { "path": "file-service/src/features/repo_management/repoDesign.model.js", "line": 18, "end_line": 55 }] },
+    { "id": "kafka", "type": "messagebus", "label": "Kafka", "sublabel": "chat.history topic", "pos": [770, 575], "size": [170, 70], "sources": [{ "path": "client/src/server/kafka/producer.ts", "line": 19, "end_line": 30 }, { "path": "chat-worker/src/index.js", "line": 22, "end_line": 28 }] },
+    { "id": "github", "type": "external", "label": "GitHub API", "sublabel": "installed repositories", "pos": [1060, 70], "size": [160, 68], "sources": [{ "path": "client/src/server/github/app.ts", "line": 151, "end_line": 175 }, { "path": "client/src/server/github/app.ts", "line": 202, "end_line": 210 }] },
+    { "id": "models", "type": "external", "label": "AI Providers", "sublabel": "Groq + Gemini", "pos": [1060, 235], "size": [160, 68], "sources": [{ "path": "client/src/server/assistant/assistant.service.ts", "line": 11, "end_line": 16 }, { "path": "llms-service/src/features/rag/rag.llm.js", "line": 4, "end_line": 17 }] },
+    { "id": "mongo", "type": "database", "label": "MongoDB", "sublabel": "repository file documents", "pos": [1060, 405], "size": [170, 68], "sources": [{ "path": "file-service/src/features/repo_management/repoDesign.model.js", "line": 18, "end_line": 55 }, { "path": "llms-service/src/model/repoDesign.model.js", "line": 24, "end_line": 55 }] },
+    { "id": "worker", "type": "backend", "label": "History Worker", "sublabel": "Kafka consumer", "pos": [1060, 585], "size": [170, 68], "sources": [{ "path": "chat-worker/src/index.js", "line": 225, "end_line": 278 }] },
+    { "id": "resend", "type": "external", "label": "Resend", "sublabel": "email delivery provider", "pos": [770, 55], "size": [170, 66], "sources": [{ "path": "email-service/src/features/email/email.service.js", "line": 14, "end_line": 22 }, { "path": "email-service/src/features/email/email.service.js", "line": 29, "end_line": 56 }] }
+  ],
+  "connections": [
+    { "from": "developer", "to": "web", "label": "HTTPS", "variant": "emphasis" },
+    { "from": "developer", "to": "cli", "label": "terminal", "fromSide": "right", "toSide": "left" },
+    { "from": "cli", "to": "web", "label": "login / token refresh" },
+    { "from": "web", "to": "gateway", "label": "repository, RAG, commit APIs", "variant": "emphasis" },
+    { "from": "cli", "to": "gateway", "label": "push / update", "variant": "emphasis" },
+    { "from": "web", "to": "postgres", "label": "account, library metadata, saved history" },
+    { "from": "web", "to": "github", "label": "authorized GitHub App calls" },
+    { "from": "web", "to": "models", "label": "Tlux assistant requests" },
+    { "from": "gateway", "to": "llms", "label": "AI, code, RAG, commit", "variant": "emphasis" },
+    { "from": "gateway", "to": "files", "label": "repo file operations" },
+    { "from": "llms", "to": "postgres", "label": "code + commit embeddings" },
+    { "from": "llms", "to": "mongo", "label": "read repository files" },
+    { "from": "files", "to": "mongo", "label": "read / write repository files", "variant": "emphasis" },
+    { "from": "llms", "to": "models", "label": "chat + embeddings", "variant": "dashed" },
+    { "from": "web", "to": "kafka", "label": "only when history is saved", "variant": "dashed" },
+    { "from": "kafka", "to": "worker", "label": "consume snapshots", "variant": "emphasis" },
+    { "from": "worker", "to": "postgres", "label": "persist conversations" },
+    { "from": "web", "to": "email", "label": "best-effort welcome email" },
+    { "from": "email", "to": "resend", "label": "send email", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Product Flow", "items": ["The Next.js app owns the signed-in experience, API routes, authentication, and account data access.", "The Express gateway routes repository and code features to private services.", "GitHub access is limited to the installation and repositories authorized by the account owner."] },
+    { "dot": "cyan", "title": "Data Ownership", "items": ["PostgreSQL stores accounts, project metadata, conversations, permissions, and AI retrieval embeddings.", "MongoDB stores the repository file documents used by the Library and code context.", "The CLI stages files locally before pushing them through the authenticated API. "] },
+    { "dot": "amber", "title": "Saved Conversation Path", "items": ["A save action publishes a full conversation snapshot to Kafka; no save means no history event.", "The history worker validates each event and writes it to PostgreSQL.", "Conversation rows expire after seven days; Tlux summaries help carry context across longer chats."] }
+  ]
+}
