@@ -65,3 +65,10 @@ export function respondToConnectionRequest(
     body: JSON.stringify({ action }),
   });
 }
+
+/** Ends an accepted connection. Only the merchant-code owner can call this. */
+export function disconnectConnection(id: string): Promise<ApiResponse<{ request: { id: string } }>> {
+  return apiFetch<{ request: { id: string } }>(`/api/connections/requests/${id}`, {
+    method: "DELETE",
+  });
+}
