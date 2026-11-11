@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "npm run kafka && concurrently -k -n gateway,llms,blog,file-service,chat-worker,email -c cyan,magenta,yellow,green,blue,gray \"npm run dev --prefix api-gateway\" \"npm run dev --prefix llms-service\" \"npm run dev --prefix blog-service\" \"npm run dev --prefix file-service\" \"npm run dev --prefix chat-worker\" \"npm run dev --prefix email-service\"",
-    "start": "concurrently -k -n gateway,llms,blog,file-service,chat-worker,email -c cyan,magenta,yellow,green,blue,gray \"npm start --prefix api-gateway\" \"npm start --prefix llms-service\" \"npm start --prefix blog-service\" \"npm start --prefix file-service\" \"npm start --prefix chat-worker\" \"npm start --prefix email-service\"",
+    "dev": "npm run kafka && npm run monitoring && concurrently -k -n client,gateway,llms,file-service,chat-worker,email -c red,cyan,magenta,yellow,green,blue \"npm run dev --prefix client\" \"npm run dev --prefix api-gateway\" \"npm run dev --prefix llms-service\" \"npm run dev --prefix file-service\" \"npm run dev --prefix chat-worker\" \"npm run dev --prefix email-service\"",
+    "start": "concurrently -k -n gateway,llms,file-service,chat-worker,email -c cyan,magenta,yellow,green,blue \"npm start --prefix api-gateway\" \"npm start --prefix llms-service\" \"npm start --prefix file-service\" \"npm start --prefix chat-worker\" \"npm start --prefix email-service\"",
     "kafka": "docker compose up -d",
+    "monitoring": "node scripts/ensure-logs.js && docker compose --profile observability up -d",
+    "monitoring:down": "docker compose --profile observability stop grafana prometheus kafka-exporter loki alloy",
     "kafka:down": "docker compose down"
   },
   "devDependencies": {
