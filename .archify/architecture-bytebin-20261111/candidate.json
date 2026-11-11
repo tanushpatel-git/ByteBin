@@ -1,0 +1,370 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "ByteBin Platform Architecture",
+    "output": ".archify/architecture-bytebin-20261111/bytebin-architecture.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "ByteBin web client",
+      "pos": [
+        40,
+        300
+      ],
+      "size": [
+        130,
+        60
+      ]
+    },
+    {
+      "id": "nextjs",
+      "type": "frontend",
+      "label": "Next.js App",
+      "sublabel": "BFF routes + UI",
+      "pos": [
+        230,
+        300
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "tag": "auth, assistant, git"
+    },
+    {
+      "id": "gateway",
+      "type": "backend",
+      "label": "API Gateway",
+      "sublabel": "Express :8008",
+      "pos": [
+        440,
+        300
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "tag": "proxy + rate limit"
+    },
+    {
+      "id": "llms",
+      "type": "backend",
+      "label": "LLMs Service",
+      "sublabel": "Express :8009",
+      "pos": [
+        760,
+        300
+      ],
+      "size": [
+        140,
+        64
+      ],
+      "tag": "RAG, commit finder"
+    },
+    {
+      "id": "filesvc",
+      "type": "backend",
+      "label": "File Service",
+      "sublabel": "Express",
+      "pos": [
+        440,
+        470
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "emailsvc",
+      "type": "backend",
+      "label": "Email Service",
+      "sublabel": "Express",
+      "pos": [
+        230,
+        470
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "chatworker",
+      "type": "backend",
+      "label": "Chat Worker",
+      "sublabel": "Kafka consumer",
+      "pos": [
+        760,
+        470
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "accounts, repos, history",
+      "pos": [
+        760,
+        130
+      ],
+      "size": [
+        140,
+        64
+      ]
+    },
+    {
+      "id": "mongodb",
+      "type": "database",
+      "label": "MongoDB",
+      "sublabel": "repo content, embeddings",
+      "pos": [
+        970,
+        130
+      ],
+      "size": [
+        150,
+        64
+      ]
+    },
+    {
+      "id": "redis",
+      "type": "database",
+      "label": "Upstash Redis",
+      "sublabel": "library cache",
+      "pos": [
+        970,
+        300
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "kafka",
+      "type": "messagebus",
+      "label": "Kafka",
+      "sublabel": "chat.history topic",
+      "pos": [
+        970,
+        470
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "github",
+      "type": "external",
+      "label": "GitHub",
+      "sublabel": "App + REST API",
+      "pos": [
+        230,
+        130
+      ],
+      "size": [
+        140,
+        60
+      ]
+    },
+    {
+      "id": "groq",
+      "type": "external",
+      "label": "Groq",
+      "sublabel": "chat model",
+      "pos": [
+        1190,
+        300
+      ],
+      "size": [
+        120,
+        60
+      ]
+    },
+    {
+      "id": "gemini",
+      "type": "external",
+      "label": "Gemini",
+      "sublabel": "embeddings",
+      "pos": [
+        1190,
+        130
+      ],
+      "size": [
+        120,
+        60
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "ByteBin platform",
+      "wraps": [
+        "nextjs",
+        "gateway",
+        "llms",
+        "filesvc",
+        "emailsvc",
+        "chatworker"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "data stores",
+      "wraps": [
+        "postgres",
+        "mongodb",
+        "redis",
+        "kafka"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser-next",
+      "from": "browser",
+      "to": "nextjs",
+      "label": "HTTPS",
+      "variant": "emphasis"
+    },
+    {
+      "id": "next-gateway",
+      "from": "nextjs",
+      "to": "gateway",
+      "label": "REST / JWT",
+      "variant": "emphasis"
+    },
+    {
+      "id": "gateway-llms",
+      "from": "gateway",
+      "to": "llms",
+      "label": "proxy /rag"
+    },
+    {
+      "id": "gateway-files",
+      "from": "gateway",
+      "to": "filesvc",
+      "label": "proxy /files"
+    },
+    {
+      "id": "next-github",
+      "from": "nextjs",
+      "to": "github",
+      "label": "OAuth app install",
+      "variant": "dashed"
+    },
+    {
+      "id": "llms-postgres",
+      "from": "llms",
+      "to": "postgres",
+      "label": "SQL",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "llms-mongo",
+      "from": "llms",
+      "to": "mongodb",
+      "label": "repo content",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "llms-redis",
+      "from": "llms",
+      "to": "redis",
+      "label": "cache"
+    },
+    {
+      "id": "llms-groq",
+      "from": "llms",
+      "to": "groq",
+      "label": "chat"
+    },
+    {
+      "id": "llms-gemini",
+      "from": "llms",
+      "to": "gemini",
+      "label": "embed",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "next-kafka",
+      "from": "nextjs",
+      "to": "kafka",
+      "label": "save history",
+      "variant": "dashed"
+    },
+    {
+      "id": "worker-kafka",
+      "from": "kafka",
+      "to": "chatworker",
+      "label": "consume"
+    },
+    {
+      "id": "worker-postgres",
+      "from": "chatworker",
+      "to": "postgres",
+      "label": "persist",
+      "fromSide": "left",
+      "toSide": "bottom"
+    },
+    {
+      "id": "gateway-postgres",
+      "from": "gateway",
+      "to": "postgres",
+      "label": "auth",
+      "variant": "dashed",
+      "fromSide": "bottom",
+      "toSide": "left"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "RAG",
+      "items": [
+        "Index repo files via Gemini embeddings",
+        "Commit finder: natural-language over git history"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Tlux assistant",
+      "items": [
+        "LangChain agent over Groq",
+        "Tools: merchant, join, create/delete repo",
+        "Saved history via Kafka"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "GitHub control",
+      "items": [
+        "App install + repo browser",
+        "Index, AI edit, direct push"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Repo CRUD",
+      "items": [
+        "Postgres identity, Mongo content",
+        "Library + code viewer, delete flow"
+      ]
+    }
+  ]
+}
