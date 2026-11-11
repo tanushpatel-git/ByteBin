@@ -1,6 +1,6 @@
 import "server-only";
 
-import { Kafka, logLevel, type Producer } from "kafkajs";
+import { Kafka, logLevel, type Producer, type SASLOptions } from "kafkajs";
 import { serverEnv } from "@/lib/env";
 import { type ChatMessage } from "@/server/db/chat-history.repository";
 
@@ -67,6 +67,25 @@ function withTimeout<T>(promise: Promise<T>, ms = PUBLISH_TIMEOUT_MS): Promise<T
   });
 }
 
+function kafkaSecurityOptions(): {
+  ssl?: boolean;
+  sasl?: SASLOptions;
+} {
+  const sslEnabled = process.env.KAFKA_SSL === "true";
+  const mechanism = process.env.KAFKA_SASL_MECHANISM?.trim().toLowerCase();
+  if (!mechanism) return sslEnabled ? { ssl: true } : {};
+
+  const username = process.env.KAFKA_USERNAME;
+  const password = process.env.KAFKA_PASSWORD;
+  if (!username || !password) throw new Error("KAFKA_USERNAME and KAFKA_PASSWORD are required when SASL is enabled");
+
+  // SASL credentials must never travel without TLS.
+  if (mechanism === "plain") return { ssl: true, sasl: { mechanism: "plain", username, password } };
+  if (mechanism === "scram-sha-256") return { ssl: true, sasl: { mechanism: "scram-sha-256", username, password } };
+  if (mechanism === "scram-sha-512") return { ssl: true, sasl: { mechanism: "scram-sha-512", username, password } };
+  throw new Error("KAFKA_SASL_MECHANISM must be plain, scram-sha-256, or scram-sha-512");
+}
+
 /** Creates the topic if it is missing (idempotent), so the API does not depend on the worker having booted. */
 async function ensureTopic(kafka: Kafka): Promise<void> {
   const admin = kafka.admin();
@@ -89,6 +108,7 @@ async function connectProducer(): Promise<Producer> {
   const kafka = new Kafka({
     clientId: "bytebin-api",
     brokers,
+    ...kafkaSecurityOptions(),
     logLevel: logLevel.NOTHING,
     connectionTimeout: 2000,
     requestTimeout: 4000,
