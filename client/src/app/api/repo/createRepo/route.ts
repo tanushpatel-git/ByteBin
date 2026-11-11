@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     try {
       upstream = await fetch(`${serverEnv.BACKEND_URL}/api/repo/createRepo`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-internal-api-key": serverEnv.REPO_SERVICE_API_KEY },
         body: JSON.stringify({
           userId: user.id,
           projectId: project.id,
