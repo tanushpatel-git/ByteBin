@@ -2,7 +2,7 @@ import { useState } from "react";
 import { BarChart3, LineChart } from "lucide-react";
 import type { Metric } from "../data";
 const styles = {
-  panel:"min-w-0 rounded-[9px] border border-[#deded1] bg-white/20 [&_h2]:m-0 [&_h2]:text-[13px] [&_h2]:font-semibold [&_h2]:tracking-[-.2px]",
+  panel:"min-w-0 rounded-[9px] border border-[#e8e3d8] bg-white/20 [&_h2]:m-0 [&_h2]:text-[13px] [&_h2]:font-semibold [&_h2]:tracking-[-.2px]",
   performance:"p-3 pb-[9px] max-[850px]:col-span-full max-[560px]:col-auto",
   panelHeading:"flex items-center justify-between gap-2 [&_h2]:max-[560px]:text-[11px]",
   chartActions:"flex items-center gap-[3px] [&>button]:grid [&>button]:size-[27px] [&>button]:h-6 [&>button]:cursor-pointer [&>button]:place-items-center [&>button]:rounded-md [&>button]:border [&>button]:border-transparent [&>button]:bg-transparent [&>button]:text-[#56594f] [&>button]:hover:bg-[#f0efe5] [&>button]:max-[560px]:size-6",
