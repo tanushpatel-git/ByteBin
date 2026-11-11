@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { broadcastQueryInvalidate } from "@/lib/cross-tab/sync";
 import { getAcceptedViewers, type ConnectionProfile } from "../api/connections";
 import { getRepoAccess, setRepoAccess, type RepoAccessResult } from "../api/repo";
 
@@ -27,7 +28,8 @@ export function useSeekingManagement() {
     onSuccess: (result, input) => {
       if (!result.success) return;
 
-      queryClient.setQueryData<RepoAccessResult>(repoAccessQueryKey(input.viewerId), (current) => {
+      const queryKey = repoAccessQueryKey(input.viewerId);
+      queryClient.setQueryData<RepoAccessResult>(queryKey, (current) => {
         if (!current || !current.success) return current;
 
         return {
@@ -37,6 +39,7 @@ export function useSeekingManagement() {
           ),
         };
       });
+      broadcastQueryInvalidate(queryKey);
     },
   });
 
