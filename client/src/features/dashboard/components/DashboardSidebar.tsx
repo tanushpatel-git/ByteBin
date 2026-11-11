@@ -1,20 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import { usePathname } from "next/navigation";
-import {
-  Bell,
-  BookOpen,
-  Bot,
-  Compass,
-  GitBranch,
-  GitCommitHorizontal,
-  Home,
-  Plus,
-  Settings,
-} from "lucide-react";
+import { Activity, Bell, BellOff, BellRing, BookOpen, Bot, Compass, Code2, GitBranch, GitCommitHorizontal, Home, LoaderCircle, LogOut, Plus, Settings } from "lucide-react";
 import { TransitionLink as Link } from "@/components/providers/PageTransition";
+import { useSignOut } from "@/features/auth/hooks";
+import { avatarSrc } from "../lib/avatar";
 
-const navigationGroups = [
+const groups = [
   {
     label: "Workspace",
     items: [
@@ -28,72 +21,68 @@ const navigationGroups = [
   {
     label: "Collaboration",
     items: [
-      { label: "Seeking Control", icon: Compass, href: "/dashboard/seeking-control" },
-      { label: "Notifications", icon: Bell, href: "/dashboard/notifications" },
+      { label: "Connections", icon: Compass, href: "/dashboard/seeking-control" },
+      { label: "Activity", icon: Activity, href: "/dashboard/notifications" },
     ],
   },
 ];
 
-export function DashboardSidebar() {
+type DashboardSidebarProps = {
+  name: string;
+  email?: string;
+  avatarData: string;
+  notificationsEnabled: boolean;
+  hasUnread: boolean;
+  onNotificationsClick: () => void;
+};
+
+export function DashboardSidebar({ name, email, avatarData, notificationsEnabled, hasUnread, onNotificationsClick }: DashboardSidebarProps) {
   const pathname = usePathname();
   const isGitWorkspace = pathname.startsWith("/dashboard/git/") && pathname !== "/dashboard/git/idea";
+  const { pending: signingOut, signOut } = useSignOut();
 
   return (
-    <aside
-      className={`sticky top-[62px] flex h-[calc(100vh-62px)] min-h-[620px] flex-col self-start border-r border-[#e7e7de] bg-[#f8f8f3] px-3.5 py-5 max-[1180px]:px-2.5 max-[850px]:hidden ${isGitWorkspace ? "!h-[calc(100dvh-62px)] !min-h-0" : ""}`}
-    >
-      <div className="mb-5 px-3">
-        <p className="text-[9px] font-semibold uppercase tracking-[1.2px] text-[#a0a196]">Your space</p>
-        <p className="mt-1 text-[11px] text-[#777a70]">Build, organize, share.</p>
-      </div>
+    <aside className={`sticky top-0 z-20 flex h-screen w-[236px] flex-col border-r border-[#e8e3d8] bg-[#fffdf7] px-4 py-5 max-[850px]:fixed max-[850px]:inset-x-0 max-[850px]:bottom-0 max-[850px]:top-auto max-[850px]:h-[76px] max-[850px]:w-full max-[850px]:flex-row max-[850px]:items-center max-[850px]:gap-2 max-[850px]:overflow-x-auto max-[850px]:border-r-0 max-[850px]:border-t max-[850px]:px-2 max-[850px]:py-2 max-[850px]:shadow-[0_-8px_24px_#34291812] ${isGitWorkspace ? "!h-dvh max-[850px]:!h-[76px]" : ""}`}>
+      <Link href="/dashboard" className="mb-8 flex shrink-0 items-center gap-3 px-2 text-[18px] font-bold tracking-[-.65px] text-[#292722] no-underline max-[850px]:mb-0 max-[850px]:mr-2 max-[850px]:px-1">
+        <span className="grid size-9 place-items-center rounded-[13px] bg-[#376e5e] text-white shadow-[0_4px_12px_#376e5e44]"><Code2 size={19} /></span>
+        <span className="max-[850px]:hidden">ByteBin</span>
+      </Link>
 
-      <nav aria-label="Dashboard navigation" className="grid gap-5">
-        {navigationGroups.map((group) => (
-          <div key={group.label}>
-            <p className="mb-1.5 px-3 text-[9px] font-semibold uppercase tracking-[.95px] text-[#a0a196]">{group.label}</p>
-            <div className="grid gap-1">
-              {group.items.map(({ label, icon: Icon, href }) => {
-                const active = href === "/dashboard" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
-
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    aria-current={active ? "page" : undefined}
-                    className={`group relative flex h-[39px] items-center gap-3 rounded-[10px] px-3 text-[11px] font-medium no-underline transition ${
-                      active
-                        ? "bg-[#e9eddf] text-[#39442f]"
-                        : "text-[#63665d] hover:bg-[#efefe8] hover:text-[#292c26]"
-                    }`}
-                  >
-                    {active && <span className="absolute bottom-2 left-0 top-2 w-[2px] rounded-full bg-[#87956f]" />}
-                    <Icon size={16} strokeWidth={active ? 2 : 1.75} className={active ? "text-[#657650]" : "text-[#888b80] group-hover:text-[#606653]"} />
-                    <span>{label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
+      <nav aria-label="Dashboard navigation" className="grid gap-6 max-[850px]:flex max-[850px]:min-w-0 max-[850px]:flex-1 max-[850px]:gap-2 max-[850px]:overflow-x-auto">
+        {groups.map((group) => (
+          <section key={group.label} className="grid gap-1 max-[850px]:flex max-[850px]:shrink-0 max-[850px]:gap-1">
+            <h2 className="mb-1 px-3 text-[9px] font-semibold uppercase tracking-[1.15px] text-[#a39a8b] max-[850px]:hidden">{group.label}</h2>
+            {group.items.map(({ label, icon: Icon, href }) => {
+              const active = href === "/dashboard" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+              return (
+                <Link key={href} href={href} aria-label={label} title={label} aria-current={active ? "page" : undefined}
+                  className={`flex h-10 shrink-0 items-center gap-3 rounded-[12px] px-3 text-[11px] font-medium no-underline transition max-[850px]:size-11 max-[850px]:justify-center max-[850px]:px-0 ${active ? "bg-[#e2ede4] text-[#315c4d]" : "text-[#777168] hover:bg-[#f2efe6] hover:text-[#29251f]"}`}>
+                  <Icon size={17} strokeWidth={active ? 2 : 1.75} />
+                  <span className="whitespace-nowrap max-[850px]:hidden">{label}</span>
+                  {active && <span className="ml-auto size-1.5 rounded-full bg-[#729a7f] max-[850px]:hidden" />}
+                </Link>
+              );
+            })}
+          </section>
         ))}
       </nav>
 
-      <div className="mt-auto space-y-3 pt-6">
-        <Link href="/dashboard/library" className="group block rounded-[14px] border border-[#e4e6dc] bg-white/70 p-3.5 no-underline transition hover:border-[#cbd2bd] hover:bg-white">
-          <span className="grid size-8 place-items-center rounded-[10px] bg-[#e9eddf] text-[#5f704a]"><Plus size={15} /></span>
-          <span className="mt-3 block text-[10px] font-semibold text-[#383b34]">Start a project</span>
-          <span className="mt-1 block text-[9px] leading-[1.55] text-[#898b82]">Create a space for code you want to keep close.</span>
-          <span className="mt-3 inline-flex items-center gap-1 text-[9px] font-semibold text-[#65714f]">Open your library <BookOpen size={11} className="transition group-hover:translate-x-0.5" /></span>
+      <div className="mt-auto grid gap-2 border-t border-[#f2efe6] pt-4 max-[850px]:mt-0 max-[850px]:flex max-[850px]:shrink-0 max-[850px]:gap-1 max-[850px]:border-l max-[850px]:border-t-0 max-[850px]:pl-2 max-[850px]:pt-0">
+        <button type="button" onClick={onNotificationsClick} aria-label="Open notifications" title="Open notifications" className="flex h-10 items-center gap-3 rounded-[12px] px-3 text-left text-[11px] font-medium text-[#777168] transition hover:bg-[#f2efe6] hover:text-[#29251f] max-[850px]:size-11 max-[850px]:justify-center max-[850px]:px-0">
+          {notificationsEnabled ? (hasUnread ? <BellRing size={17} /> : <Bell size={17} />) : <BellOff size={17} />}
+          <span className="max-[850px]:hidden">Notifications</span>
+          {hasUnread && <span className="ml-auto size-1.5 rounded-full bg-[#376e5e] max-[850px]:hidden" />}
+        </button>
+        <Link href="/dashboard/settings" aria-current={pathname === "/dashboard/settings" ? "page" : undefined} className={`flex h-10 items-center gap-3 rounded-[12px] px-3 text-[11px] font-medium no-underline transition max-[850px]:size-11 max-[850px]:justify-center max-[850px]:px-0 ${pathname === "/dashboard/settings" ? "bg-[#f2efe6] text-[#292722]" : "text-[#777168] hover:bg-[#f2efe6] hover:text-[#29251f]"}`}>
+          <Settings size={17} /><span className="max-[850px]:hidden">Settings</span>
         </Link>
-
-        <Link
-          href="/dashboard/settings"
-          aria-current={pathname === "/dashboard/settings" ? "page" : undefined}
-          className={`flex h-[39px] items-center gap-3 rounded-[10px] px-3 text-[11px] font-medium no-underline transition ${pathname === "/dashboard/settings" ? "bg-[#e9eddf] text-[#39442f]" : "text-[#777a70] hover:bg-[#efefe8] hover:text-[#292c26]"}`}
-        >
-          <Settings size={16} strokeWidth={1.75} />
-          Settings
-        </Link>
+        <div className="mt-2 flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-[16px] border border-[#eee3d5] bg-[#f2efe6] p-2.5 max-[850px]:mt-0 max-[850px]:gap-2 max-[850px]:border-0 max-[850px]:bg-transparent max-[850px]:p-0">
+          <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[#292722] text-[11px] font-semibold text-white">{avatarData ? <Image src={avatarSrc(avatarData, 64)} alt="" width={36} height={36} unoptimized className="size-full object-cover" /> : name.charAt(0).toUpperCase()}</span>
+          <span className="min-w-0 flex-[1_1_0%] overflow-hidden max-[850px]:hidden"><span className="block max-w-full truncate text-[10px] font-semibold text-[#292722]">{name}</span>{email && <span title={email} className="mt-0.5 block max-w-full truncate overflow-hidden text-ellipsis whitespace-nowrap text-[9px] text-[#898174]">{email}</span>}</span>
+          <button type="button" onClick={() => void signOut()} disabled={signingOut} aria-label="Log out" title="Log out" className="flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-[#e8dece] bg-[#fffdf7] px-2 text-[9px] font-semibold text-[#6d6258] transition hover:border-[#d7b8a1] hover:bg-white hover:text-[#3d3029] disabled:opacity-50 max-[850px]:size-10 max-[850px]:justify-center max-[850px]:border-0 max-[850px]:bg-transparent max-[850px]:px-0">{signingOut ? <LoaderCircle size={15} className="animate-spin" /> : <LogOut size={15} />}<span className="max-[850px]:hidden">Log out</span></button>
+        </div>
       </div>
+      <Link href="/dashboard/library" aria-label="New project" title="New project" className="absolute right-4 top-5 hidden size-10 place-items-center rounded-[13px] bg-[#376e5e] text-[#33241f] transition hover:bg-[#447e6d] xl:grid max-[850px]:hidden"><Plus size={18} /></Link>
     </aside>
   );
 }
