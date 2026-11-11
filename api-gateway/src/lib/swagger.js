@@ -5,7 +5,7 @@ const swaggerDefinition = {
     info: {
         title: "ByteBin API Gateway",
         version: "1.0.0",
-        description: "Common entry point (API Gateway) for all ByteBin microservices. Proxies requests to blog-service, llms-service, and file-service."
+        description: "Common entry point (API Gateway) for ByteBin code and repo services."
     },
     servers: [
         {
@@ -14,14 +14,6 @@ const swaggerDefinition = {
         }
     ],
     tags: [
-        {
-            name: "Blogs",
-            description: "Blog CRUD operations (proxied to blog-service)"
-        },
-        {
-            name: "Comments",
-            description: "Blog comments operations (proxied to blog-service)"
-        },
         {
             name: "Code",
             description: "Code push and update operations (proxied to llms-service)"
@@ -48,5 +40,10 @@ const options = {
 }
 
 const swaggerSpec = swaggerJSDoc(options)
+
+// The legacy blog/comment service is retired. Hide its old source annotations from published docs.
+for (const path of ["/api/blogs", "/api/blogs/{id}", "/api/comments/{blogId}", "/api/comments/{commentId}"]) {
+    delete swaggerSpec.paths[path]
+}
 
 module.exports = swaggerSpec
