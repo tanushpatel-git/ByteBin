@@ -1,0 +1,143 @@
+flowchart LR
+  %% Fresh standalone blogging-platform target design: Next.js + Express + PostgreSQL, with Kafka for asynchronous side effects.
+
+  subgraph PEOPLE["👥 People"]
+    READER["📖 Reader<br/>Browse · search · comment"]
+    AUTHOR["✍️ Author<br/>Write · preview · publish"]
+    ADMIN["🛡️ Admin<br/>Moderate posts and comments"]
+  end
+
+  subgraph EXPERIENCE["🖥️ Web experience"]
+    WEB["🌐 Next.js application<br/>SEO pages · author studio · admin tools"]
+  end
+
+  subgraph API["⚙️ Express application · REST API"]
+    EDGE["🚪 API entry<br/>Validation · rate limits · request IDs"]
+    AUTH["🔐 Auth and permissions<br/>JWT sessions · RBAC · ownership checks"]
+    POSTSVC["📝 Post service<br/>Drafts · revisions · schedule · publish"]
+    COMMENTSVC["💬 Comment service<br/>Create · paginate · edit · moderate"]
+    SEARCHAPI["🔎 Search endpoint<br/>PostgreSQL full-text search"]
+    MEDIAAPI["🖼️ Media endpoint<br/>Issue short-lived upload URLs"]
+  end
+
+  subgraph PERSISTENCE["🗄️ PostgreSQL · source of truth"]
+    PG[("🐘 PostgreSQL primary<br/>ACID transactions · backups · failover")]
+    USERS["users · sessions<br/>role · password hash · status"]
+    POSTS["posts · revisions · tags<br/>author_id · slug · body · status<br/>draft / scheduled / published / archived"]
+    COMMENTS["comments<br/>post_id · author_id · body · moderation status"]
+    OUTBOX["outbox_events<br/>event_id · type · aggregate_id · payload<br/>created_at · published_at"]
+    INDEXES["Indexes and constraints<br/>unique slug · author/status/date<br/>post comments/date · GIN search vector"]
+  end
+
+  subgraph ASSETS["🖼️ Media delivery"]
+    OBJECTS[("☁️ Object storage<br/>Originals and generated image sizes")]
+    CDN["🌍 CDN<br/>Public article images and static assets"]
+  end
+
+  subgraph ASYNC["📨 Kafka event backbone · async work only"]
+    RELAY["📤 Outbox relay<br/>Publish committed rows · retry safely"]
+    SCHEDULER["⏰ Scheduled publishing worker<br/>Claim due posts · publish transaction"]
+    KAFKA{{"🪶 Kafka topics<br/>post.published · post.updated<br/>comment.created · comment.moderated"}}
+    CONSUMERS["⚙️ Consumer group<br/>Idempotent handlers · retries · DLQ"]
+    NOTIFY["✉️ Notification worker<br/>Email and in-app notifications"]
+    SEARCHINDEX["📚 Search projection worker<br/>Optional OpenSearch index at scale"]
+    ANALYTICS["📊 Analytics worker<br/>Read and engagement aggregates"]
+    INVALIDATE["♻️ Cache invalidation worker"]
+  end
+
+  subgraph OPTIONAL["⚡ Optional performance layer"]
+    REDIS[("⚡ Redis<br/>Popular published pages · short TTL")]
+    EMAIL["📮 Email provider"]
+    SEARCHSTORE[("🧭 OpenSearch<br/>Optional when PostgreSQL FTS is insufficient")]
+    ANALYTICSTORE[("📈 Analytics store<br/>Optional warehouse for large event volume")]
+  end
+
+  subgraph OPERATIONS["🩺 Reliability and security"]
+    OBS["📈 Logs · metrics · traces<br/>Latency · errors · queue lag · DB health"]
+    BACKUP["🛟 Encrypted backups<br/>Point-in-time recovery · restore drills"]
+  end
+
+  READER --> WEB
+  AUTHOR --> WEB
+  ADMIN --> WEB
+  WEB -->|HTTPS JSON| EDGE
+  EDGE --> AUTH
+  EDGE --> POSTSVC
+  EDGE --> COMMENTSVC
+  EDGE --> SEARCHAPI
+  EDGE --> MEDIAAPI
+
+  AUTH -->|Read/write identities and sessions| PG
+  AUTH -->|Issue and verify access token| POSTSVC
+  AUTH -->|Authorize comment actions| COMMENTSVC
+  AUTH -->|Authorize post moderation| POSTSVC
+  AUTH -->|Authorize comment moderation| COMMENTSVC
+  POSTSVC -->|Transactional post and revision writes| PG
+  POSTSVC -->|Read published posts, drafts, and revisions| PG
+  COMMENTSVC -->|Transactional comment and moderation writes| PG
+  SEARCHAPI -->|GIN full-text query| PG
+  PG --- USERS
+  PG --- POSTS
+  PG --- COMMENTS
+  PG --- OUTBOX
+  PG --- INDEXES
+
+  WEB -->|Signed upload URL| MEDIAAPI
+  MEDIAAPI -->|Create upload permission| OBJECTS
+  WEB -->|Upload image directly| OBJECTS
+  OBJECTS -->|Serve image variants| CDN
+  WEB -->|Load article media| CDN
+  POSTSVC -->|Persist media object key| PG
+
+  POSTSVC -->|Published-page cache lookup| REDIS
+  REDIS -. "cache miss; service queries source of truth" .-> POSTSVC
+  POSTSVC -. "SQL read on cache miss" .-> PG
+  PG -->|Find due scheduled posts| SCHEDULER
+  SCHEDULER -->|Publish post and insert outbox event atomically| PG
+  PG -->|Committed outbox rows| RELAY
+  RELAY -->|At-least-once delivery| KAFKA
+  KAFKA --> CONSUMERS
+  CONSUMERS --> NOTIFY
+  CONSUMERS --> SEARCHINDEX
+  CONSUMERS --> ANALYTICS
+  CONSUMERS --> INVALIDATE
+  NOTIFY --> EMAIL
+  SEARCHINDEX -.-> SEARCHSTORE
+  ANALYTICS -.-> ANALYTICSTORE
+  INVALIDATE -->|Evict affected post keys| REDIS
+
+  POSTSVC -. "service metrics" .-> OBS
+  COMMENTSVC -. "service metrics" .-> OBS
+  PG -. "health and query metrics" .-> OBS
+  KAFKA -. "consumer lag and failures" .-> OBS
+  PG -. "scheduled snapshots" .-> BACKUP
+
+  classDef user fill:#fffdf7,stroke:#c9c3b5,color:#2c342f,stroke-width:1.5px;
+  classDef app fill:#e3eee6,stroke:#4f806b,color:#203b30,stroke-width:2px;
+  classDef data fill:#edf3ee,stroke:#739683,color:#273b31,stroke-width:2px;
+  classDef async fill:#f6f0df,stroke:#c79b59,color:#4d3e25,stroke-width:1.5px;
+  classDef optional fill:#f7f1e5,stroke:#c79b59,color:#4d3e25,stroke-width:1.5px,stroke-dasharray:5 4;
+  classDef ops fill:#edf1f2,stroke:#748c91,color:#2c3c3f,stroke-width:1.5px;
+  class READER,AUTHOR,ADMIN user;
+  class WEB,EDGE,AUTH,POSTSVC,COMMENTSVC,SEARCHAPI,MEDIAAPI app;
+  class PG,USERS,POSTS,COMMENTS,OUTBOX,INDEXES data;
+  class RELAY,SCHEDULER,KAFKA,CONSUMERS,NOTIFY,SEARCHINDEX,ANALYTICS,INVALIDATE async;
+  class OBJECTS,CDN,REDIS,EMAIL,SEARCHSTORE,ANALYTICSTORE optional;
+  class OBS,BACKUP ops;
+
+  style PEOPLE fill:#fbf8ef,stroke:#ddd5c5,stroke-width:1px
+  style EXPERIENCE fill:#fbf8ef,stroke:#8eaa98,stroke-width:1.5px
+  style API fill:#fbf8ef,stroke:#8eaa98,stroke-width:1.5px
+  style PERSISTENCE fill:#fbf8ef,stroke:#8eaa98,stroke-width:1.5px
+  style ASSETS fill:#fcf8ed,stroke:#d2b16f,stroke-width:1px,stroke-dasharray:5 4
+  style ASYNC fill:#fcf8ed,stroke:#d2b16f,stroke-width:1px
+  style OPTIONAL fill:#fcf8ed,stroke:#d2b16f,stroke-width:1px,stroke-dasharray:5 4
+  style OPERATIONS fill:#f1f4f2,stroke:#aab9b5,stroke-width:1px
+
+  linkStyle default stroke:#7b887f,stroke-width:1.5px,color:#45524a
+
+  %% Design rules:
+  %% - PostgreSQL is the sole source of truth for users, posts, comments, and the transactional outbox.
+  %% - The post/comment write and outbox insert commit in one PostgreSQL transaction; the relay publishes only committed events.
+  %% - Reader requests and publishing do not wait for Kafka consumers; notifications, indexing, analytics, and cache invalidation are asynchronous.
+  %% - Begin with PostgreSQL full-text search; add OpenSearch and Redis only when measured traffic or search needs justify them.
