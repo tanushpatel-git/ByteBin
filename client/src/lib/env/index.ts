@@ -41,6 +41,10 @@ export const serverEnv = {
   get BACKEND_URL() {
     return readOptional("BACKEND_URL") || readOptional("NEXT_PUBLIC_BACKEND_URL");
   },
+  /** Server-only shared key for authenticated repo API routes calling the private repo services. */
+  get REPO_SERVICE_API_KEY() {
+    return read("REPO_SERVICE_API_KEY");
+  },
   /** Standalone email-service origin. */
   get EMAIL_SERVICE_URL() {
     return readOptional("EMAIL_SERVICE_URL") || "http://localhost:8012";
