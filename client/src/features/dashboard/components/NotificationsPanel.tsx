@@ -7,13 +7,13 @@ import { useNotifications } from "../hooks/useNotifications";
 const styles = {
   page: "mx-auto max-w-[1060px] px-0 pb-8 pt-2 text-[#252721]",
   heading: "mb-5 [&>p]:mb-[5px] [&>p]:text-[10px] [&>p]:font-semibold [&>p]:tracking-[.55px] [&>p]:text-[#77796f] [&>h1]:text-[clamp(27px,3vw,36px)] [&>h1]:font-medium [&>h1]:leading-[1.15] [&>h1]:tracking-[-1.3px] [&>span]:mt-[7px] [&>span]:block [&>span]:text-xs [&>span]:text-[#74776d]",
-  card: "rounded-[10px] border border-[#deded1] bg-white/25 p-5 max-[600px]:p-[15px]",
+  card: "rounded-[18px] border border-[#e8e3d8] bg-white p-5 max-[600px]:p-[15px]",
   cardHeading: "mb-[19px] flex items-center gap-3 [&_h2]:text-sm [&_h2]:font-semibold [&_p]:mt-1 [&_p]:text-[10px] [&_p]:text-[#77796f]",
-  icon: "grid size-10 shrink-0 place-items-center rounded-full bg-[#efeee3] text-[#292b24]",
+  icon: "grid size-10 shrink-0 place-items-center rounded-full bg-[#f2efe6] text-[#292b24]",
   list: "grid gap-3",
-  item: "flex items-start gap-3 rounded-lg border border-[#deded1] bg-[#fbfaf3] p-4",
+  item: "flex items-start gap-3 rounded-lg border border-[#e8e3d8] bg-white p-4",
   itemUnread: "border-[#c9ccba] bg-[#f3f4ea]",
-  itemIcon: "grid size-9 shrink-0 place-items-center rounded-full bg-[#efeee3] text-[#292b24]",
+  itemIcon: "grid size-9 shrink-0 place-items-center rounded-full bg-[#f2efe6] text-[#292b24]",
   itemBody: "grid min-w-0 flex-1 gap-1",
   itemTitle: "text-xs font-semibold text-[#252721]",
   itemMessage: "text-[10px] leading-[1.5] text-[#6e7166]",
@@ -52,7 +52,7 @@ export function NotificationsPanel() {
 
         <div className="mb-4 flex flex-wrap items-center gap-2">
           {(["All", "Unread", "ByteBin", "User"] as const).map((tab) => (
-            <button key={tab} type="button" onClick={() => setFilter(tab)} className={`rounded-full border px-3 py-1 text-[10px] ${filter === tab ? "border-[#252721] bg-[#252721] text-white" : "border-[#deded1] bg-transparent text-[#52554e]"}`}>{tab}</button>
+            <button key={tab} type="button" onClick={() => setFilter(tab)} className={`rounded-full border px-3 py-1 text-[10px] ${filter === tab ? "border-[#252721] bg-[#252721] text-white" : "border-[#e8e3d8] bg-transparent text-[#52554e]"}`}>{tab}</button>
           ))}
           <button type="button" onClick={markAllRead} className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#d6d5c9] bg-transparent px-3 py-1 text-[10px] text-[#393b34] hover:bg-[#f0efe5]"><Check size={12} />Mark all read</button>
         </div>
