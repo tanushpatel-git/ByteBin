@@ -16,6 +16,8 @@ require("dotenv").config({ quiet: true });
 
 const { Kafka, logLevel } = require("kafkajs");
 const { Pool } = require("pg");
+const http = require("node:http");
+const { createMetrics } = require("../../monitoring/node/metrics");
 
 const TOPIC = "chat.history";
 const GROUP = "bytebin-chat-history";
@@ -31,6 +33,25 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   max: 5,
   idleTimeoutMillis: 30_000,
+});
+const metrics = createMetrics("chat-worker");
+let databaseReady = false;
+metrics.setGauge("bytebin_postgres_database_ready", "Whether the chat worker has initialized its PostgreSQL schema.", 0);
+const metricsServer = http.createServer((req, res) => {
+  if (req.url === "/metrics") return metrics.handleRequest(req, res);
+  if (req.url === "/healthz") {
+    res.writeHead(200, { "content-type": "application/json" });
+    return res.end(JSON.stringify({ success: true, service: "chat-worker", status: "alive" }));
+  }
+  if (req.url === "/readyz") {
+    res.writeHead(databaseReady ? 200 : 503, { "content-type": "application/json" });
+    return res.end(JSON.stringify({ success: databaseReady, service: "chat-worker", status: databaseReady ? "ready" : "waiting-for-database" }));
+  }
+  res.writeHead(404);
+  res.end("Not found\n");
+});
+metricsServer.listen(Number(process.env.METRICS_PORT || 8013), "0.0.0.0", () => {
+  console.log(`chat-worker: metrics listening on ${process.env.METRICS_PORT || 8013}`);
 });
 
 function sanitize(input) {
@@ -203,6 +224,8 @@ async function ensureTopic(kafka) {
 
 async function main() {
   await initSchemaWithRetry();
+  databaseReady = true;
+  metrics.setGauge("bytebin_postgres_database_ready", "Whether the chat worker has initialized its PostgreSQL schema.", 1);
   pruneExpired();
   setInterval(pruneExpired, 60 * 60 * 1000);
 
@@ -240,9 +263,13 @@ async function main() {
       }
 
       try {
+        const startedAt = process.hrtime.bigint();
         await persist(event);
+        metrics.counter("bytebin_chat_worker_messages_processed_total", "Kafka chat-history events processed successfully.");
+        metrics.observe("bytebin_chat_worker_persist_duration_seconds", "Time spent validating and persisting chat-history events.", Number(process.hrtime.bigint() - startedAt) / 1e9);
       } catch (error) {
         // Malformed event (bad uuid/shape): log and move on rather than wedging the partition.
+        metrics.counter("bytebin_chat_worker_messages_failed_total", "Kafka chat-history events rejected or failed.");
         console.error("chat-worker: event rejected", error.message);
       }
     },
@@ -251,6 +278,8 @@ async function main() {
   console.log(`chat-worker: consuming "${TOPIC}" from ${brokers.join(",")}`);
 
   const shutdown = async () => {
+    databaseReady = false;
+    metricsServer.close();
     await consumer.disconnect().catch(() => {});
     await pool.end().catch(() => {});
     process.exit(0);
