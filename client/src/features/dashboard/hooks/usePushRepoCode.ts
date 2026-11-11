@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { broadcastQueryInvalidate } from "@/lib/cross-tab/sync";
 import { pushRepoCode, type PushRepoCodeInput, type PushRepoCodeResult } from "../api/repo";
 import { repoCodeQueryKey } from "./useRepoCode";
 
@@ -15,7 +16,10 @@ export function usePushRepoCode(projectId: string) {
   const mutation = useMutation<PushRepoCodeResult, Error, PushRepoCodeInput>({
     mutationFn: (input) => pushRepoCode(projectId, input),
     onSuccess: (result) => {
-      if (result.success) void queryClient.invalidateQueries({ queryKey: repoCodeQueryKey(projectId) });
+      if (!result.success) return;
+      const queryKey = repoCodeQueryKey(projectId);
+      void queryClient.invalidateQueries({ queryKey });
+      broadcastQueryInvalidate(queryKey);
     },
   });
 
