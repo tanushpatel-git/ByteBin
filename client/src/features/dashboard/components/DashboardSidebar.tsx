@@ -76,6 +76,9 @@ export function DashboardSidebar({ name, email, avatarData, notificationsEnabled
         <Link href="/dashboard/settings" aria-current={pathname === "/dashboard/settings" ? "page" : undefined} className={`flex h-10 items-center gap-3 rounded-[12px] px-3 text-[11px] font-medium no-underline transition max-[850px]:size-11 max-[850px]:justify-center max-[850px]:px-0 ${pathname === "/dashboard/settings" ? "bg-[#f2efe6] text-[#292722]" : "text-[#777168] hover:bg-[#f2efe6] hover:text-[#29251f]"}`}>
           <Settings size={17} /><span className="max-[850px]:hidden">Settings</span>
         </Link>
+        <Link href="/docs" aria-label="ByteBin documentation" title="ByteBin documentation" className="flex h-10 items-center gap-3 rounded-[12px] px-3 text-[11px] font-medium text-[#777168] no-underline transition hover:bg-[#f2efe6] hover:text-[#29251f] max-[850px]:size-11 max-[850px]:justify-center max-[850px]:px-0">
+          <BookOpen size={17} /><span className="max-[850px]:hidden">Documentation</span>
+        </Link>
         <div className="mt-2 flex w-full min-w-0 items-center gap-2 overflow-hidden rounded-[16px] border border-[#eee3d5] bg-[#f2efe6] p-2.5 max-[850px]:mt-0 max-[850px]:gap-2 max-[850px]:border-0 max-[850px]:bg-transparent max-[850px]:p-0">
           <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[#292722] text-[11px] font-semibold text-white">{avatarData ? <Image src={avatarSrc(avatarData, 64)} alt="" width={36} height={36} unoptimized className="size-full object-cover" /> : name.charAt(0).toUpperCase()}</span>
           <span className="min-w-0 flex-[1_1_0%] overflow-hidden max-[850px]:hidden"><span className="block max-w-full truncate text-[10px] font-semibold text-[#292722]">{name}</span>{email && <span title={email} className="mt-0.5 block max-w-full truncate overflow-hidden text-ellipsis whitespace-nowrap text-[9px] text-[#898174]">{email}</span>}</span>
