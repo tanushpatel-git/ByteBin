@@ -1,11 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { broadcastQueryInvalidate } from "@/lib/cross-tab/sync";
 import {
+  disconnectConnection,
   getConnectionRequests,
   respondToConnectionRequest,
   type ConnectionRequest,
 } from "../api/connections";
+import { seekingViewersQueryKey } from "./useSeekingManagement";
 
 export const connectionRequestsQueryKey = ["dashboard", "connection-requests"] as const;
 
@@ -24,9 +27,23 @@ export function useConnectionRequests() {
       respondToConnectionRequest(id, action),
     onSuccess: (result) => {
       // The server is the source of truth for status, so refetch instead of patching locally.
-      if (result.success) void queryClient.invalidateQueries({ queryKey: connectionRequestsQueryKey });
+      if (!result.success) return;
+      void queryClient.invalidateQueries({ queryKey: connectionRequestsQueryKey });
+      broadcastQueryInvalidate(connectionRequestsQueryKey);
     },
   });
 
-  return { incoming, outgoing, isPending, respond };
+  // Breaking a connection also removes the viewer from Seeking Management, so that list is refreshed.
+  const disconnect = useMutation({
+    mutationFn: (id: string) => disconnectConnection(id),
+    onSuccess: (result) => {
+      if (!result.success) return;
+      void queryClient.invalidateQueries({ queryKey: connectionRequestsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: seekingViewersQueryKey });
+      broadcastQueryInvalidate(connectionRequestsQueryKey);
+      broadcastQueryInvalidate(seekingViewersQueryKey);
+    },
+  });
+
+  return { incoming, outgoing, isPending, respond, disconnect };
 }
