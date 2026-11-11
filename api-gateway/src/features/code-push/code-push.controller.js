@@ -1,7 +1,8 @@
 const axios = require('axios');
 const { authorizationHeader } = require('../../lib/authorization');
+const { serviceUrl } = require('../../lib/service-url');
 
-const LLMS_SERVICE_URL = process.env.LLMS_SERVICE_URL || 'http://localhost:8009';
+const LLMS_SERVICE_URL = serviceUrl(process.env.LLMS_SERVICE_URL, 'http://localhost:8009');
 const INTERNAL_TIMEOUT_MS = 150 * 1000;
 
 const executePush = async (req, res) => {
