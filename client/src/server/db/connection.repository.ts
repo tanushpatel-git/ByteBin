@@ -1,6 +1,6 @@
 import "server-only";
 
-import { query, queryOne } from "@/server/db/connect";
+import { query, queryOne, withTransaction } from "@/server/db/connect";
 import { isValidUuid } from "@/server/db/uuid";
 
 export type ConnectionStatus = "pending" | "accepted" | "rejected";
@@ -278,6 +278,42 @@ export async function respondToConnectionRequest(
       RETURNING ${REQUEST_COLUMNS}`,
     [id, toUserId, status],
   );
+}
+
+/**
+ * Breaks an accepted connection. Scoped to the recipient (`to_user_id`) so only the merchant-code
+ * owner can end it, and guarded by `status = 'accepted'` so a still-pending request stays the job of
+ * accept/reject. The owner's per-repo overrides for this viewer are removed in the same transaction
+ * so a later reconnect starts from the default (visible) state instead of resurrecting old toggles.
+ */
+export async function revokeConnectionRequest(
+  id: string,
+  toUserId: string,
+): Promise<ConnectionRequestRow | null> {
+  if (!isValidUuid(id) || !isValidUuid(toUserId)) return null;
+
+  return withTransaction(async (client) => {
+    const result = await client.query<ConnectionRequestRow>(
+      `DELETE FROM connection_requests
+        WHERE id = $1 AND to_user_id = $2 AND status = 'accepted'
+        RETURNING ${REQUEST_COLUMNS}`,
+      [id, toUserId],
+    );
+
+    const removed = result.rows[0] ?? null;
+    if (!removed) return null;
+
+    await client.query(
+      `DELETE FROM repo_access ra
+        USING projects p
+        WHERE ra.project_id = p.id
+          AND p.user_id = $1
+          AND ra.viewer_id = $2`,
+      [toUserId, removed.from_user_id],
+    );
+
+    return removed;
+  });
 }
 
 /**
