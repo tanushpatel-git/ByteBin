@@ -1,7 +1,10 @@
 const express = require('express')
 const router = express.Router()
+const { requireInternalApiKey } = require('../../../../../shared/auth/internal-api-key')
 const { deleteRepo } = require('./repoDelete.controller')
 const { validateDeleteRepo } = require('./repoDelete.middleware')
+
+router.use(requireInternalApiKey)
 
 /**
  * @openapi
