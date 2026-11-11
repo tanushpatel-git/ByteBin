@@ -27,15 +27,9 @@ function readPositiveInt(name, fallback) {
   return Number.isFinite(value) && value > 0 ? value : fallback
 }
 
-/** Best-effort client address: the first `x-forwarded-for` hop, else the socket peer. */
+/** Express resolves req.ip using only the explicitly trusted proxy hops configured at startup. */
 function clientIp(req) {
-  const forwarded = req.headers['x-forwarded-for']
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim()
-    if (first) return first
-  }
-
-  return req.socket?.remoteAddress || 'unknown'
+  return req.ip || req.socket?.remoteAddress || 'unknown'
 }
 
 /** A short hash of the bearer token, used only as a budget key (never an identity check). */
