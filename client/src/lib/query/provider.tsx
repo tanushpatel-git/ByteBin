@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { initCrossTabSync } from "@/lib/cross-tab/sync";
 
 /**
  * Server-state cache for data features (the Library list and repo creation). Auth stays in Redux +
@@ -28,6 +29,10 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
         },
       }),
   );
+
+  // One channel per page: token changes, sign-outs, and mutation invalidations fan out to sibling
+  // tabs so they never each rotate the refresh cookie or serve a stale list.
+  useEffect(() => initCrossTabSync(queryClient), [queryClient]);
 
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
