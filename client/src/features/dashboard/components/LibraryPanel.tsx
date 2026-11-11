@@ -26,23 +26,23 @@ const styles = {
   libraryPage: "mx-auto max-w-[1060px] px-0 pb-8 pt-2 text-[#252721] max-[600px]:pt-1",
   pageHead: "flex flex-wrap items-start justify-between gap-x-4 gap-y-2",
   count:
-    "mt-2 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#deded1] bg-white/40 px-3 py-1.5 text-[11px] font-medium text-[#4a4d44]",
-  countDot: "size-[7px] rounded-full bg-[#788064]",
+    "mt-2 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e8e3d8] bg-white/40 px-3 py-1.5 text-[11px] font-medium text-[#4a4d44]",
+  countDot: "size-[7px] rounded-full bg-[#8a6a9f]",
   heading:
     "mb-5 [&>p]:mb-[5px] [&>p]:text-[10px] [&>p]:font-semibold [&>p]:tracking-[.55px] [&>p]:text-[#77796f] [&>h1]:text-[clamp(27px,3vw,36px)] [&>h1]:font-medium [&>h1]:leading-[1.15] [&>h1]:tracking-[-1.3px] [&>span]:mt-[7px] [&>span]:block [&>span]:text-xs [&>span]:text-[#74776d]",
   toolbar: "mt-[13px] flex items-center gap-3 max-[600px]:flex-wrap",
   searchWrap: "relative flex-1 min-w-[220px]",
   searchIcon: "pointer-events-none absolute left-[13px] top-1/2 -translate-y-1/2 text-[#8a8c83]",
   searchInput:
-    "h-[40px] w-full rounded-lg border border-[#deded1] bg-white/25 pl-[38px] pr-3 text-xs text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#a4ab8d]",
+    "h-[40px] w-full rounded-lg border border-[#e8e3d8] bg-white pl-[38px] pr-3 text-xs text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#7d9c8b]",
   addButton:
     "inline-flex h-[40px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#252721] bg-[#252721] px-4 text-xs text-white hover:bg-[#3b3d35]",
   refreshButton:
-    "inline-flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#deded1] bg-white/25 text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e] disabled:cursor-not-allowed disabled:opacity-55",
+    "inline-flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#e8e3d8] bg-white text-[#55584f] transition-colors hover:border-[#7d9c8b] hover:text-[#33352e] disabled:cursor-not-allowed disabled:opacity-55",
   empty:
-    "mt-6 rounded-[10px] border border-dashed border-[#deded1] bg-white/25 px-5 py-10 text-center [&>p]:text-xs [&>p]:text-[#77796f] [&>strong]:block [&>strong]:text-sm [&>strong]:font-semibold [&>strong]:text-[#3a3c35]",
+    "mt-6 rounded-[10px] border border-dashed border-[#e8e3d8] bg-white px-5 py-10 text-center [&>p]:text-xs [&>p]:text-[#77796f] [&>strong]:block [&>strong]:text-sm [&>strong]:font-semibold [&>strong]:text-[#3a3c35]",
   list: "mt-6 grid gap-2",
-  item: "overflow-hidden rounded-[10px] border border-[#deded1] bg-white/30 transition-colors hover:border-[#c9cbb8] hover:bg-white/50",
+  item: "overflow-hidden rounded-[18px] border border-[#e8e3d8] bg-white transition-colors hover:border-[#c9cbb8] hover:bg-white/50",
   itemHead: "flex items-center gap-2 px-[14px] py-3",
   itemToggle: "flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left",
   itemIcon: "grid size-9 shrink-0 place-items-center rounded-md border border-[#deded2] bg-white/40 text-[#55584f]",
@@ -52,11 +52,11 @@ const styles = {
   itemTime: "shrink-0 text-[10px] text-[#8a8c83]",
   chevron: "shrink-0 text-[#8a8c83] transition-transform duration-200",
   chevronOpen: "rotate-180",
-  panel: "grid gap-3 border-t border-[#e8e7dc] bg-white/20 px-[14px] py-3.5",
+  panel: "grid gap-3 border-t border-[#eeeeec] bg-white/20 px-[14px] py-3.5",
   sectionLabel: "text-[10px] font-semibold tracking-[.45px] text-[#77796f]",
   emptyNote:
-    "rounded-md border border-dashed border-[#deded1] bg-white/25 px-3 py-3 text-[11px] text-[#77796f] [&_code]:font-mono [&_code]:text-[10px] [&_code]:text-[#4a4d44]",
-  subCard: "grid gap-2 rounded-md border border-[#deded1] bg-white/25 p-3",
+    "rounded-md border border-dashed border-[#e8e3d8] bg-white px-3 py-3 text-[11px] text-[#77796f] [&_code]:font-mono [&_code]:text-[10px] [&_code]:text-[#4a4d44]",
+  subCard: "grid gap-2 rounded-md border border-[#e8e3d8] bg-white p-3",
   subHead: "flex flex-wrap items-center justify-between gap-2",
   subName: "text-[11px] font-semibold text-[#33352e]",
   subDesc: "text-[10px] text-[#8a8c83]",
@@ -67,25 +67,25 @@ const styles = {
   addSubForm: "grid gap-2 rounded-md border border-dashed border-[#cfd0c2] bg-white/40 p-3",
   addSubRow: "flex gap-2 max-[600px]:flex-col",
   smallInput:
-    "h-[34px] w-full rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-2.5 text-[11px] text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#a4ab8d]",
+    "h-[34px] w-full rounded-[7px] border border-[#e8e3d8] bg-white px-2.5 text-[11px] text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#7d9c8b]",
   smallButton:
     "inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[7px] border border-[#252721] bg-[#252721] px-3 text-[11px] text-white hover:bg-[#3b3d35] disabled:cursor-not-allowed disabled:opacity-55",
   ghostButton:
     "inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[7px] border border-[#d6d5c9] bg-transparent px-3 text-[11px] text-[#393b34] hover:bg-[#f0efe5] disabled:cursor-not-allowed disabled:opacity-55",
   copyButton:
-    "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#deded1] bg-white/50 px-[7px] py-[3px] text-[10px] font-medium text-[#55584f] transition-colors hover:border-[#a4ab8d] hover:text-[#33352e]",
+    "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[#e8e3d8] bg-white/50 px-[7px] py-[3px] text-[10px] font-medium text-[#55584f] transition-colors hover:border-[#7d9c8b] hover:text-[#33352e]",
   backdrop: "fixed inset-0 z-[100] grid place-items-center bg-[#171916]/45 p-4",
   modal:
-    "w-full max-w-[560px] max-h-[calc(100vh-32px)] overflow-y-auto rounded-[12px] border border-[#deded1] bg-[#fbfaf3] p-6 shadow-[0_24px_70px_#0003]",
+    "w-full max-w-[560px] max-h-[calc(100vh-32px)] overflow-y-auto rounded-[12px] border border-[#e8e3d8] bg-white p-6 shadow-[0_24px_70px_#0003]",
   modalHead:
     "mb-5 flex items-start justify-between gap-3 [&>div>strong]:block [&>div>strong]:text-base [&>div>strong]:font-semibold [&>div>span]:mt-1.5 [&>div>span]:block [&>div>span]:text-[11px] [&>div>span]:text-[#77796f]",
   closeButton:
-    "grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] hover:border-[#deded1] hover:bg-[#efeee2]",
+    "grid size-8 shrink-0 cursor-pointer place-items-center rounded-md border border-transparent text-[#55584f] hover:border-[#e8e3d8] hover:bg-[#efeee2]",
   field: "mb-4 grid gap-[7px] [&>span]:text-xs [&>span]:font-semibold",
   input:
-    "h-[44px] w-full rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-3 text-xs text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#a4ab8d]",
+    "h-[44px] w-full rounded-[7px] border border-[#e8e3d8] bg-white px-3 text-xs text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#7d9c8b]",
   textarea:
-    "min-h-[76px] w-full resize-y rounded-[7px] border border-[#deded1] bg-[#fbfaf3] px-3 py-2.5 text-xs leading-[1.5] text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#a4ab8d]",
+    "min-h-[76px] w-full resize-y rounded-[7px] border border-[#e8e3d8] bg-white px-3 py-2.5 text-xs leading-[1.5] text-[#383a33] outline-none transition-colors placeholder:text-[#9b9d94] focus:border-[#7d9c8b]",
   optional: "ml-1 text-[9px] font-normal text-[#8a8c83]",
   actions: "mt-5 flex justify-end gap-2",
   cancelButton:
@@ -96,16 +96,16 @@ const styles = {
   spin: "animate-spin",
   resultWrap: "grid gap-4",
   resultBanner:
-    "flex items-center gap-[11px] rounded-[9px] border border-[#cdd6bd] bg-[#f1f4e7] px-[14px] py-3 [&_span]:grid [&_span]:size-7 [&_span]:shrink-0 [&_span]:place-items-center [&_span]:rounded-full [&_span]:bg-[#788064] [&_span]:text-white",
+    "flex items-center gap-[11px] rounded-[9px] border border-[#cdd6bd] bg-[#f1f4e7] px-[14px] py-3 [&_span]:grid [&_span]:size-7 [&_span]:shrink-0 [&_span]:place-items-center [&_span]:rounded-full [&_span]:bg-[#8a6a9f] [&_span]:text-white",
   resultBannerText:
     "grid gap-[3px] [&_strong]:text-xs [&_strong]:font-semibold [&_strong]:text-[#3d4433] [&_small]:text-[10px] [&_small]:text-[#6e7561]",
-  resultCard: "rounded-[9px] border border-[#deded1] bg-white/30 p-[14px]",
+  resultCard: "rounded-[9px] border border-[#e8e3d8] bg-white p-[14px]",
   resultCardHead: "mb-3 flex items-center gap-[9px] text-[#3b3d37] [&>strong]:text-xs [&>strong]:font-semibold",
   resultCardIcon: "grid size-7 shrink-0 place-items-center rounded-md border border-[#deded2] text-[#55584f]",
   resultRow:
-    "flex items-baseline justify-between gap-3 border-t border-[#e8e7dc] py-[7px] first:border-t-0 first:pt-0 last:pb-0 [&>small]:text-[10px] [&>small]:text-[#8a8c83] [&>b]:text-right [&>b]:text-[11px] [&>b]:font-medium [&>b]:text-[#33352e]",
+    "flex items-baseline justify-between gap-3 border-t border-[#eeeeec] py-[7px] first:border-t-0 first:pt-0 last:pb-0 [&>small]:text-[10px] [&>small]:text-[#8a8c83] [&>b]:text-right [&>b]:text-[11px] [&>b]:font-medium [&>b]:text-[#33352e]",
   resultUrl:
-    "flex items-center gap-2 rounded-md border border-[#deded1] bg-[#fbfaf3] px-[10px] py-2 text-[11px] text-[#4a4d44] [&>span]:shrink-0 [&>span]:text-[10px] [&>span]:text-[#8a8c83] [&_code]:min-w-0 [&_code]:flex-1 [&_code]:truncate [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-[#2f312a]",
+    "flex items-center gap-2 rounded-md border border-[#e8e3d8] bg-white px-[10px] py-2 text-[11px] text-[#4a4d44] [&>span]:shrink-0 [&>span]:text-[10px] [&>span]:text-[#8a8c83] [&_code]:min-w-0 [&_code]:flex-1 [&_code]:truncate [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-[#2f312a]",
 };
 
 function formatCreated(iso: string): string {
