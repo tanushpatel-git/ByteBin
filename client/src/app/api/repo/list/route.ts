@@ -39,6 +39,7 @@ async function fetchMongoLite(userId: string): Promise<MongoLiteResult> {
   try {
     const response = await fetch(`${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=1&limit=${MONGO_PAGE_SIZE}`, {
       cache: "no-store",
+      headers: { "x-internal-api-key": serverEnv.REPO_SERVICE_API_KEY },
     });
     if (!response.ok) return { byMainUrl, ok: false, complete: false };
     firstPayload = (await response.json().catch(() => null)) as MongoListLite;
@@ -72,6 +73,7 @@ async function fetchMongoLite(userId: string): Promise<MongoLiteResult> {
         try {
           const response = await fetch(`${serverEnv.BACKEND_URL}/api/repo/getAllRepos/${userId}?page=${page}&limit=${MONGO_PAGE_SIZE}`, {
             cache: "no-store",
+            headers: { "x-internal-api-key": serverEnv.REPO_SERVICE_API_KEY },
           });
           if (!response.ok) return null;
           return (await response.json().catch(() => null)) as MongoListLite;
