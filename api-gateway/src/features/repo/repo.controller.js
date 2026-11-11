@@ -1,7 +1,8 @@
 const axios = require("axios");
+const { internalApiHeaders } = require("../../../../shared/auth/internal-api-key");
 
 const FILE_SERVICE_URL =
-    process.env.FILE_SERVICE_URL || "http://localhost:8011";
+    process.env.FILE_SERVICE_URL || "http://127.0.0.1:8011";
 
 const createRepo = async (req, res) => {
     try {
@@ -9,6 +10,7 @@ const createRepo = async (req, res) => {
             `${FILE_SERVICE_URL}/api/repo/createRepo`,
             req.body,
             {
+                headers: internalApiHeaders(),
                 validateStatus: () => true,
             }
         );
@@ -32,6 +34,7 @@ const getRepoByCommits = async (req, res) => {
             `${FILE_SERVICE_URL}/api/repo/getRepoByCommits/${userId}`,
             req.body,
             {
+                headers: internalApiHeaders(),
                 validateStatus: () => true,
             }
         );
@@ -54,6 +57,7 @@ const getRepoByProjectId = async (req, res) => {
         const upstream = await axios.get(
             `${FILE_SERVICE_URL}/api/repo/getRepoByProjectId/${projectId}`,
             {
+                headers: internalApiHeaders(),
                 validateStatus: () => true,
             }
         );
@@ -76,6 +80,7 @@ const getAllRepos = async (req, res) => {
         const upstream = await axios.get(
             `${FILE_SERVICE_URL}/api/repo/getAllRepos/${userId}`,
             {
+                headers: internalApiHeaders(),
                 params: req.query,
                 validateStatus: () => true,
             }
@@ -98,6 +103,7 @@ const deleteRepo = async (req, res) => {
             `${FILE_SERVICE_URL}/api/repo/deleteRepo`,
             req.body,
             {
+                headers: internalApiHeaders(),
                 validateStatus: () => true,
             }
         );
