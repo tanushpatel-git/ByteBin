@@ -6,6 +6,6 @@ export default function HomePage() {
 }
 
 export const metadata: Metadata = {
-  title: "ByteBin — Build Better, Together",
-  description: "Explore repositories, understand code, and make your next idea real with ByteBin.",
+  title: "ByteBin — Your developer workspace",
+  description: "Connect GitHub repositories, explore code with AI, find commits, and collaborate in one workspace with ByteBin and Tlux.",
 };
