@@ -41,6 +41,8 @@ const DEFAULT_FRONTEND_URL =
 const DEFAULT_AUTH_URL =
   "http://localhost:3000";
 
+const PRODUCTION_URL = "https://bytebin-psi.vercel.app";
+
 // Credentials are stored separately from .byterc.json (plain config) so a shared or committed
 // config file can never leak a token. The directory and file are created with restrictive modes.
 const CREDENTIALS_DIR =
@@ -48,6 +50,9 @@ const CREDENTIALS_DIR =
 
 const CREDENTIALS_PATH =
   join(CREDENTIALS_DIR, "credentials.json");
+
+const GLOBAL_CONFIG_PATH =
+  join(CREDENTIALS_DIR, "config.json");
 
 // Refresh a little before the access token actually expires so an in-flight push never races it.
 const TOKEN_EXPIRY_BUFFER_MS =
@@ -226,38 +231,43 @@ function readJson(file) {
 // ===============================
 
 function loadConfig() {
+  // Global defaults are loaded first; home and project settings override them.
+  const configFiles = [GLOBAL_CONFIG_PATH, join(homedir(), ".byterc.json"), join(process.cwd(), ".byterc.json")];
+  return configFiles.reduce((config, file) => ({ ...config, ...(readJson(file) || {}) }), {});
+}
 
-  const configFiles = [
-
-    join(
-      process.cwd(),
-      ".byterc.json"
-    ),
-
-    join(
-      homedir(),
-      ".byterc.json"
-    ),
-
-  ];
-
-  for (const file of configFiles) {
-
-    if (existsSync(file)) {
-
-      const config =
-        readJson(file);
-
-      if (config) {
-        return config;
-      }
-
-    }
-
+function getTargetUrls(config = loadConfig()) {
+  if (config.target === "production") {
+    return {
+      apiUrl: `${PRODUCTION_URL}/api/push/execute`,
+      updateUrl: `${PRODUCTION_URL}/api/update/execute`,
+      authUrl: PRODUCTION_URL,
+      frontendUrl: PRODUCTION_URL,
+    };
   }
+  return { apiUrl: DEFAULT_API_URL, updateUrl: DEFAULT_UPDATE_URL, authUrl: DEFAULT_AUTH_URL, frontendUrl: DEFAULT_FRONTEND_URL };
+}
 
-  return {};
-
+function envCommand(positional) {
+  const target = positional[0];
+  const current = loadConfig();
+  if (!target || target === "show") {
+    const urls = getTargetUrls(current);
+    console.log(`Target: ${current.target || "local"}`);
+    console.log(`Frontend: ${process.env.BYTE_FRONTEND_URL || current.frontendUrl || urls.frontendUrl}`);
+    console.log(`Auth: ${process.env.BYTE_AUTH_URL || current.authUrl || urls.authUrl}`);
+    console.log(`Push: ${process.env.BYTE_API || current.apiUrl || urls.apiUrl}`);
+    console.log(`Update: ${process.env.BYTE_UPDATE_API || current.updateUrl || urls.updateUrl}`);
+    return;
+  }
+  if (target !== "local" && target !== "production") {
+    console.error("Use 'byte env production', 'byte env local', or 'byte env show'.");
+    process.exit(1);
+  }
+  mkdirSync(CREDENTIALS_DIR, { recursive: true, mode: 0o700 });
+  writeFileSync(GLOBAL_CONFIG_PATH, JSON.stringify({ target }, null, 2), { mode: 0o600 });
+  try { chmodSync(GLOBAL_CONFIG_PATH, 0o600); } catch { /* best effort */ }
+  console.log(`Bytebin target set to ${target}. Run 'byte env show' to review endpoints.`);
 }
 
 
@@ -375,11 +385,13 @@ function extractRefreshCookie(headers) {
 // Resolve the base URL for auth (Next.js server). Kept separate from the push API URL, which
 // points at the API gateway.
 function resolveAuthUrl(extra) {
+  const config = loadConfig();
+  const urls = getTargetUrls(config);
   return (
     extra["auth-url"] ||
     process.env.BYTE_AUTH_URL ||
-    loadConfig().authUrl ||
-    DEFAULT_AUTH_URL
+    config.authUrl ||
+    urls.authUrl
   ).replace(/\/+$/, "");
 }
 
@@ -934,6 +946,7 @@ async function pushCode(extra, positional) {
 
   const config =
     loadConfig();
+  const targetUrls = getTargetUrls(config);
 
   const apiUrl =
 
@@ -943,7 +956,7 @@ async function pushCode(extra, positional) {
 
     config.apiUrl ||
 
-    DEFAULT_API_URL;
+    targetUrls.apiUrl;
 
 
   const baseDir =
@@ -1233,16 +1246,17 @@ async function updateCode(extra, positional) {
 
   const config =
     loadConfig();
+  const targetUrls = getTargetUrls(config);
 
   const apiUrl =
 
     extra.api ||
 
-    process.env.BYTE_API ||
+    process.env.BYTE_UPDATE_API ||
 
-    config.apiUrl ||
+    config.updateUrl ||
 
-    DEFAULT_UPDATE_URL;
+    targetUrls.updateUrl;
 
 
   const baseDir =
@@ -1454,6 +1468,9 @@ function showHelp() {
     "      Open frontend in browser"
   );
 
+  console.log("  env [production|local|show]");
+  console.log("      Select and inspect the CLI target (local is the default)");
+
   console.log("");
 
   console.log(
@@ -1568,6 +1585,9 @@ function showHelp() {
     "  BYTE_AUTH_URL=http://localhost:3000"
   );
 
+  console.log("  BYTE_UPDATE_API=http://localhost:8008/api/update/execute");
+  console.log("  BYTE_FRONTEND_URL=http://localhost:3000");
+
   console.log(
     "  BYTE_ALLOW_LEGACY_ID=1  # allow push/update with --id and no login"
   );
@@ -1580,7 +1600,9 @@ function showHelp() {
 
   console.log(`{
   "apiUrl": "http://localhost:5000/api/push/execute",
-  "authUrl": "http://localhost:3000"
+  "updateUrl": "http://localhost:5000/api/update/execute",
+  "authUrl": "http://localhost:3000",
+  "frontendUrl": "http://localhost:3000"
 }`);
 
   console.log("");
@@ -1604,8 +1626,14 @@ switch (command) {
   case "run":
 
     openBrowser(
-      DEFAULT_FRONTEND_URL
+      process.env.BYTE_FRONTEND_URL || loadConfig().frontendUrl || getTargetUrls().frontendUrl
     );
+
+    break;
+
+  case "env":
+
+    envCommand(positional);
 
     break;
 
