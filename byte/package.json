@@ -1,12 +1,26 @@
 {
-  "name": "byte",
+  "name": "bytebin-cli",
   "version": "1.0.0",
-  "description": "CLI tool to open byte bin and push project files to a backend API",
+  "description": "Production-only command-line client for Bytebin",
+  "homepage": "https://bytebin-psi.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tanushpatel-git/ByteBin.git",
+    "directory": "byte"
+  },
+  "keywords": ["bytebin", "cli", "code-push"],
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin/cli.js",
+    "README.md"
+  ],
+  "preferGlobal": true,
   "bin": {
     "byte": "./bin/cli.js"
   },
   "type": "module",
-  "license": "MIT",
   "dependencies": {
     "axios": "^1.19.0"
   }

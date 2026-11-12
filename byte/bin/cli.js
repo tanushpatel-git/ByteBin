@@ -28,19 +28,7 @@ import axios from "axios";
 // Constants
 // ===============================
 
-const DEFAULT_API_URL =
-  "http://localhost:8008/api/push/execute";
-
-const DEFAULT_UPDATE_URL =
-  "http://localhost:8008/api/update/execute";
-
-const DEFAULT_FRONTEND_URL =
-  "http://localhost:3000";
-
-// Auth (login/refresh/logout) lives on the Next.js server; push/update go through the API gateway.
-const DEFAULT_AUTH_URL =
-  "http://localhost:3000";
-
+// The published CLI is production-only. Local development should use the app directly, not this CLI.
 const PRODUCTION_URL = "https://bytebin-psi.vercel.app";
 
 // Credentials are stored separately from .byterc.json (plain config) so a shared or committed
@@ -50,9 +38,6 @@ const CREDENTIALS_DIR =
 
 const CREDENTIALS_PATH =
   join(CREDENTIALS_DIR, "credentials.json");
-
-const GLOBAL_CONFIG_PATH =
-  join(CREDENTIALS_DIR, "config.json");
 
 // Refresh a little before the access token actually expires so an in-flight push never races it.
 const TOKEN_EXPIRY_BUFFER_MS =
@@ -227,47 +212,13 @@ function readJson(file) {
 
 
 // ===============================
-// Load Config
+// Production-only target
 // ===============================
 
-function loadConfig() {
-  // Global defaults are loaded first; home and project settings override them.
-  const configFiles = [GLOBAL_CONFIG_PATH, join(homedir(), ".byterc.json"), join(process.cwd(), ".byterc.json")];
-  return configFiles.reduce((config, file) => ({ ...config, ...(readJson(file) || {}) }), {});
-}
-
-function getTargetUrls(config = loadConfig()) {
-  if (config.target === "production") {
-    return {
-      apiUrl: `${PRODUCTION_URL}/api/push/execute`,
-      updateUrl: `${PRODUCTION_URL}/api/update/execute`,
-      authUrl: PRODUCTION_URL,
-      frontendUrl: PRODUCTION_URL,
-    };
-  }
-  return { apiUrl: DEFAULT_API_URL, updateUrl: DEFAULT_UPDATE_URL, authUrl: DEFAULT_AUTH_URL, frontendUrl: DEFAULT_FRONTEND_URL };
-}
-
-function envCommand(positional) {
-  const target = positional[0];
-  const current = loadConfig();
-  if (!target || target === "show") {
-    const urls = getTargetUrls(current);
-    console.log(`Target: ${current.target || "local"}`);
-    console.log(`Frontend: ${process.env.BYTE_FRONTEND_URL || current.frontendUrl || urls.frontendUrl}`);
-    console.log(`Auth: ${process.env.BYTE_AUTH_URL || current.authUrl || urls.authUrl}`);
-    console.log(`Push: ${process.env.BYTE_API || current.apiUrl || urls.apiUrl}`);
-    console.log(`Update: ${process.env.BYTE_UPDATE_API || current.updateUrl || urls.updateUrl}`);
-    return;
-  }
-  if (target !== "local" && target !== "production") {
-    console.error("Use 'byte env production', 'byte env local', or 'byte env show'.");
-    process.exit(1);
-  }
-  mkdirSync(CREDENTIALS_DIR, { recursive: true, mode: 0o700 });
-  writeFileSync(GLOBAL_CONFIG_PATH, JSON.stringify({ target }, null, 2), { mode: 0o600 });
-  try { chmodSync(GLOBAL_CONFIG_PATH, 0o600); } catch { /* best effort */ }
-  console.log(`Bytebin target set to ${target}. Run 'byte env show' to review endpoints.`);
+function showProductionTarget() {
+  console.log(`Bytebin CLI target: production (${PRODUCTION_URL})`);
+  console.log(`Push: ${PRODUCTION_URL}/api/push/execute`);
+  console.log(`Update: ${PRODUCTION_URL}/api/update/execute`);
 }
 
 
@@ -384,15 +335,8 @@ function extractRefreshCookie(headers) {
 
 // Resolve the base URL for auth (Next.js server). Kept separate from the push API URL, which
 // points at the API gateway.
-function resolveAuthUrl(extra) {
-  const config = loadConfig();
-  const urls = getTargetUrls(config);
-  return (
-    extra["auth-url"] ||
-    process.env.BYTE_AUTH_URL ||
-    config.authUrl ||
-    urls.authUrl
-  ).replace(/\/+$/, "");
+function resolveAuthUrl() {
+  return PRODUCTION_URL;
 }
 
 // The legacy --id flag sends a raw userId in the request body with no token. It trusts a
@@ -495,7 +439,7 @@ async function ensureFreshToken(creds, authBase) {
 // ===============================
 
 async function loginCommand(extra) {
-  const authBase = resolveAuthUrl(extra);
+  const authBase = resolveAuthUrl();
   // Read before we overwrite: a successful login revokes whatever token this machine replaced.
   const previous = loadCredentials();
 
@@ -540,7 +484,7 @@ async function loginCommand(extra) {
     if (previous?.cliToken && previous.cliToken !== response.data.cliToken) {
       try {
         await axios.post(
-          `${previous.authUrl || authBase}/api/auth/cli/logout`,
+          `${authBase}/api/auth/cli/logout`,
           {},
           {
             headers: { Authorization: `Bearer ${previous.cliToken}` },
@@ -574,7 +518,7 @@ async function loginCommand(extra) {
 
 async function logoutCommand() {
   const creds = loadCredentials();
-  const authBase = creds?.authUrl || DEFAULT_AUTH_URL;
+  const authBase = resolveAuthUrl();
 
   if (creds?.cliToken) {
     try {
@@ -944,19 +888,7 @@ async function pushCode(extra, positional) {
   }
 
 
-  const config =
-    loadConfig();
-  const targetUrls = getTargetUrls(config);
-
-  const apiUrl =
-
-    extra.api ||
-
-    process.env.BYTE_API ||
-
-    config.apiUrl ||
-
-    targetUrls.apiUrl;
+  const apiUrl = `${PRODUCTION_URL}/api/push/execute`;
 
 
   const baseDir =
@@ -1107,7 +1039,7 @@ async function pushCode(extra, positional) {
 
     }
 
-    const authBase = creds.authUrl || resolveAuthUrl(extra);
+    const authBase = resolveAuthUrl();
 
     const token = await ensureFreshToken(creds, authBase);
 
@@ -1244,19 +1176,7 @@ async function updateCode(extra, positional) {
   }
 
 
-  const config =
-    loadConfig();
-  const targetUrls = getTargetUrls(config);
-
-  const apiUrl =
-
-    extra.api ||
-
-    process.env.BYTE_UPDATE_API ||
-
-    config.updateUrl ||
-
-    targetUrls.updateUrl;
+  const apiUrl = `${PRODUCTION_URL}/api/update/execute`;
 
 
   const baseDir =
@@ -1362,7 +1282,7 @@ async function updateCode(extra, positional) {
 
     }
 
-    const authBase = creds.authUrl || resolveAuthUrl(extra);
+    const authBase = resolveAuthUrl();
 
     const token = await ensureFreshToken(creds, authBase);
 
@@ -1468,8 +1388,8 @@ function showHelp() {
     "      Open frontend in browser"
   );
 
-  console.log("  env [production|local|show]");
-  console.log("      Select and inspect the CLI target (local is the default)");
+  console.log("  target");
+  console.log("      Show the fixed production endpoints used by this CLI");
 
   console.log("");
 
@@ -1567,43 +1487,9 @@ function showHelp() {
     "  byte push \"Bytebin/Array/Sliding Window\""
   );
 
-  console.log(
-    "  byte push --api http://localhost:5000/api/push/execute"
-  );
-
   console.log("");
 
-  console.log(
-    "Environment Variable:"
-  );
-
-  console.log(
-    "  BYTE_API=http://localhost:5000/api/push/execute"
-  );
-
-  console.log(
-    "  BYTE_AUTH_URL=http://localhost:3000"
-  );
-
-  console.log("  BYTE_UPDATE_API=http://localhost:8008/api/update/execute");
-  console.log("  BYTE_FRONTEND_URL=http://localhost:3000");
-
-  console.log(
-    "  BYTE_ALLOW_LEGACY_ID=1  # allow push/update with --id and no login"
-  );
-
-  console.log("");
-
-  console.log(
-    "Config File (.byterc.json)"
-  );
-
-  console.log(`{
-  "apiUrl": "http://localhost:5000/api/push/execute",
-  "updateUrl": "http://localhost:5000/api/update/execute",
-  "authUrl": "http://localhost:3000",
-  "frontendUrl": "http://localhost:3000"
-}`);
+  console.log("All network requests use the production Bytebin domain. Endpoint overrides are not supported.");
 
   console.log("");
 
@@ -1620,20 +1506,25 @@ const {
   positional,
 } = parseArgs();
 
+if (extra.api || extra["auth-url"]) {
+  console.error("This CLI is production-only and does not accept endpoint overrides.");
+  process.exit(1);
+}
+
 
 switch (command) {
 
   case "run":
 
     openBrowser(
-      process.env.BYTE_FRONTEND_URL || loadConfig().frontendUrl || getTargetUrls().frontendUrl
+      PRODUCTION_URL
     );
 
     break;
 
-  case "env":
+  case "target":
 
-    envCommand(positional);
+    showProductionTarget();
 
     break;
 
