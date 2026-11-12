@@ -5,10 +5,14 @@
   "homepage": "https://bytebin-psi.vercel.app",
   "repository": {
     "type": "git",
-    "url": "https://github.com/tanushpatel-git/ByteBin.git",
+    "url": "git+https://github.com/tanushpatel-git/ByteBin.git",
     "directory": "byte"
   },
-  "keywords": ["bytebin", "cli", "code-push"],
+  "keywords": [
+    "bytebin",
+    "cli",
+    "code-push"
+  ],
   "engines": {
     "node": ">=18"
   },
@@ -18,7 +22,7 @@
   ],
   "preferGlobal": true,
   "bin": {
-    "byte": "./bin/cli.js"
+    "byte": "bin/cli.js"
   },
   "type": "module",
   "dependencies": {

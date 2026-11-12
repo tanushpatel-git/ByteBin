@@ -1,30 +1,20 @@
-<!-- commit 1 20261028095901 -->
-<!-- commit 2 20261028095901 -->
-<!-- commit 3 20261028095901 -->
-<!-- commit 4 20261028095901 -->
-<!-- commit 5 20261028095901 -->
-<!-- commit 6 20261028095901 -->
-<!-- commit 7 20261028095901 -->
-<!-- commit 8 20261028095901 -->
-<!-- commit 9 20261028095901 -->
-<!-- commit 10 20261028095901 -->
-<!-- commit 11 20261028095901 -->
-<!-- commit 12 20261028095901 -->
-<!-- commit 13 20261028095901 -->
-<!-- commit 14 20261028095901 -->
-<!-- commit 15 20261028095901 -->
-<!-- commit 16 20261028095901 -->
-<!-- commit 17 20261028095901 -->
-<!-- commit 18 20261028095901 -->
-<!-- commit 19 20261028095901 -->
-<!-- commit 20 20261028095901 -->
-<!-- commit 21 20261028095901 -->
-<!-- commit 22 20261028095901 -->
-<!-- commit 23 20261028095901 -->
-<!-- commit 24 20261028095902 -->
-<!-- commit 25 20261028095902 -->
-<!-- commit 26 20261028095902 -->
-<!-- commit 27 20261028095902 -->
-<!-- commit 28 20261028095902 -->
-<!-- commit 29 20261028095902 -->
-<!-- commit 30 20261028095902 -->
+# For doing clean DB 
+
+```sql
+BEGIN;
+
+DO $$
+DECLARE
+  table_list text;
+BEGIN
+  SELECT string_agg(format('%I.%I', schemaname, tablename), ', ')
+  INTO table_list
+  FROM pg_tables
+  WHERE schemaname = 'public';
+
+  IF table_list IS NOT NULL THEN
+    EXECUTE 'TRUNCATE TABLE ' || table_list || ' RESTART IDENTITY CASCADE';
+  END IF;
+END $$;
+
+COMMIT;```
