@@ -33,7 +33,8 @@ function createPool(): Pool {
     // Serverless functions are short-lived; an idle socket outliving its invocation is pure waste.
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 10_000,
-    max: 10,
+    // Keep this service's connections modest for free PostgreSQL tiers and multiple app replicas.
+    max: 6,
   });
 }
 

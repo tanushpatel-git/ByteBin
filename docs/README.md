@@ -6,6 +6,7 @@ Reference documentation for the ByteBin client, its auth/session layer, the Libr
 
 | Document | What it covers |
 |---|---|
+| [Vercel deployment README](./README-vercel-deployment.md) | Monorepo deployment setup, service bindings, Kafka Daemon, required variables, and free-tier limits. |
 | [`seeking-control-workflow.md`](./seeking-control-workflow.md) · [`.mmd`](./seeking-control-workflow.mmd) | Merchant-code lookup, connection requests, shared libraries, and per-repo visibility (Seeking Management). |
 | [`library-repos-and-code-ids.md`](./library-repos-and-code-ids.md) | Postgres ↔ Mongo repo model, code ids, sub repos, library list, delete flow, and the code viewer. |
 | [`AUTH_REFRESH_ME.md`](./AUTH_REFRESH_ME.md) | Access/refresh token model and how `/api/auth/refresh`, `/api/auth/me`, and session rotation behave. |

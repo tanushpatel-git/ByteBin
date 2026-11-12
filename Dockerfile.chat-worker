@@ -1,0 +1,14 @@
+FROM node:22-slim
+
+ENV NODE_ENV=production
+ENV LOG_TO_FILE=false
+
+WORKDIR /app
+
+COPY chat-worker/package.json chat-worker/package-lock.json ./chat-worker/
+RUN npm ci --omit=dev --prefix ./chat-worker
+
+COPY chat-worker/src ./chat-worker/src
+COPY monitoring/node ./monitoring/node
+
+CMD ["node", "chat-worker/src/index.js"]

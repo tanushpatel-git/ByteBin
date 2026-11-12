@@ -7,7 +7,9 @@ const codePush = require('./features/code-push/code-push.route')
 const codeUpdate = require('./features/code-update/code-update.route')
 const rag = require('./features/rag/rag.route')
 const commitFinder = require('./features/commit-finder/commit-finder.route')
-const { createMetrics } = require('../../monitoring/node/metrics')
+const { createMetrics } = require('./lib/metrics')
+const connectDb = require('./lib/mongoDb')
+const { initSchema } = require('./lib/postgres')
 const metrics = createMetrics('llms-service')
 metrics.setGauge('bytebin_postgres_database_ready', 'Whether the LLM service PostgreSQL schema initialization succeeded.', 0)
 const mongoReady = () => metrics.setGauge('bytebin_mongodb_connection_ready', 'Whether the MongoDB connection is established.', mongoose.connection.readyState === 1 ? 1 : 0)
@@ -30,6 +32,15 @@ app.use(cors({
 // json middleware
 app.use(express.json({ limit: JSON_BODY_LIMIT }))
 app.use(express.urlencoded({ extended: true, limit: JSON_BODY_LIMIT }))
+app.use(async (_req, _res, next) => {
+    try {
+        await Promise.all([connectDb(), initSchema()])
+        app.locals.metrics.setGauge('bytebin_postgres_database_ready', 'Whether the LLM service PostgreSQL schema is ready.', 1)
+        next()
+    } catch (error) {
+        next(error)
+    }
+})
 metrics.attach(app)
 
 // routers

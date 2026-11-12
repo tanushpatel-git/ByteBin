@@ -3,7 +3,7 @@ const swaggerUi = require("swagger-ui-express");
 const swaggerSpec = require("./lib/swagger");
 const emailRoutes = require("./features/email/email.route");
 const { health } = require("./features/email/email.controller");
-const { createMetrics } = require('../../monitoring/node/metrics')
+const { createMetrics } = require('./lib/metrics')
 const metrics = createMetrics('email-service')
 
 const app = express();

@@ -31,7 +31,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  max: 5,
+  max: 3,
   idleTimeoutMillis: 30_000,
 });
 const metrics = createMetrics("chat-worker");

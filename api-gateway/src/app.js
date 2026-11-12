@@ -10,7 +10,7 @@ const repoRoutes = require('./features/repo/repo.routes')
 // The legacy blog/comment service has been retired; its routes are intentionally not mounted.
 const app = express()
 const cookieParser = require('cookie-parser')
-const { createMetrics } = require('../../monitoring/node/metrics')
+const { createMetrics } = require('./lib/metrics')
 const metrics = createMetrics('api-gateway')
 
 // A code push replaces a repo's whole file set, which is far larger than Express's 100kb default.

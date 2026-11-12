@@ -1,0 +1,50 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "web": {
+      "root": "client",
+      "framework": "nextjs",
+      "bindings": [
+        { "type": "service", "service": "gateway", "format": "url", "env": "BACKEND_URL" },
+        { "type": "service", "service": "email", "format": "url", "env": "EMAIL_SERVICE_URL" }
+      ]
+    },
+    "gateway": {
+      "root": "api-gateway",
+      "framework": "express",
+      "entrypoint": "server.js",
+      "bindings": [
+        { "type": "service", "service": "llms", "format": "url", "env": "LLMS_SERVICE_URL" },
+        { "type": "service", "service": "files", "format": "url", "env": "FILE_SERVICE_URL" }
+      ]
+    },
+    "files": {
+      "root": "file-service",
+      "framework": "express",
+      "entrypoint": "server.js"
+    },
+    "llms": {
+      "root": "llms-service",
+      "framework": "express",
+      "entrypoint": "server.js"
+    },
+    "email": {
+      "root": "email-service",
+      "framework": "express",
+      "entrypoint": "server.js"
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ],
+  "daemons": {
+    "chat-worker": {
+      "root": ".",
+      "entrypoint": "Dockerfile.chat-worker",
+      "command": ["node", "chat-worker/src/index.js"],
+      "instances": { "sin1": 1 },
+      "resources": { "requests": { "memory": "1Gi" } },
+      "terminationGracePeriodSeconds": 60
+    }
+  }
+}
