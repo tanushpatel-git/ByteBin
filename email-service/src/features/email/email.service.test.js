@@ -15,14 +15,22 @@ function withEnv(name, value, fn) {
   }
 }
 
-test("isConfigured reflects the Resend key", () => {
-  withEnv("RESEND_API_KEY", undefined, () => assert.equal(isConfigured(), false));
-  withEnv("RESEND_API_KEY", "re_test", () => assert.equal(isConfigured(), true));
+test("isConfigured requires complete SMTP settings", () => {
+  for (const key of ["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_FROM"]) {
+    withEnv(key, undefined, () => assert.equal(isConfigured(), false));
+  }
+  withEnv("SMTP_HOST", "smtp.example.com", () =>
+    withEnv("SMTP_USER", "sender@example.com", () =>
+      withEnv("SMTP_PASSWORD", "secret", () =>
+        withEnv("EMAIL_FROM", "sender@example.com", () => assert.equal(isConfigured(), true)),
+      ),
+    ),
+  );
 });
 
-test("sendWelcomeEmail fails loudly when Resend is not configured", async () => {
-  const previous = process.env.RESEND_API_KEY;
-  delete process.env.RESEND_API_KEY;
+test("sendWelcomeEmail fails loudly when SMTP is not configured", async () => {
+  const previous = Object.fromEntries(["SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "EMAIL_FROM"].map((key) => [key, process.env[key]]));
+  for (const key of Object.keys(previous)) delete process.env[key];
 
   try {
     await assert.rejects(
@@ -30,7 +38,9 @@ test("sendWelcomeEmail fails loudly when Resend is not configured", async () => 
       (error) => error.status === 503 && error.code === "email_not_configured",
     );
   } finally {
-    if (previous === undefined) delete process.env.RESEND_API_KEY;
-    else process.env.RESEND_API_KEY = previous;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 });

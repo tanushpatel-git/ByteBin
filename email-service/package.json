@@ -1,7 +1,7 @@
 {
   "name": "email-service",
   "version": "1.0.0",
-  "description": "Transactional email service for ByteBin, backed by Resend",
+  "description": "Transactional email service for ByteBin, backed by SMTP",
   "main": "server.js",
   "scripts": {
     "test": "node --test",
@@ -17,7 +17,7 @@
   "dependencies": {
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "resend": "^6.37.0",
+    "nodemailer": "^7.0.10",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1"
   },

@@ -14,7 +14,7 @@ Create these external services first:
 
 1. Push this repository to a Git provider connected to Render.
 2. In Render, create a **Blueprint** from the repository and select `render.yaml`.
-3. Enter the prompted values for `DATABASE_URL`, `MONGODB_URI`, `KAFKA_BROKERS`, `KAFKA_USERNAME`, `KAFKA_PASSWORD`, `RESEND_API_KEY`, and `EMAIL_FROM`. Set `DATABASE_URL` to the Neon pooled URI only in Render's secret environment-variable field; never commit the URI to Git.
+3. Enter the prompted values for `DATABASE_URL`, `MONGODB_URI`, `KAFKA_BROKERS`, `KAFKA_USERNAME`, `KAFKA_PASSWORD`, and SMTP settings (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, and `EMAIL_FROM`) if enabling email. Set `DATABASE_URL` to the Neon pooled URI only in Render's secret environment-variable field; never commit the URI to Git.
 4. Review the service plans and estimated charges before confirming. The Blueprint uses the smallest paid Render plan for its web/private services and always-on worker; Render generates and connects the internal keys and JWT secret.
 5. Wait for all services to deploy, then use the `bytebin-client` public URL. The gateway is public; file, LLM, and email services are private to the Render network.
 
@@ -25,7 +25,7 @@ Render generates `JWT_SECRET`, `REPO_SERVICE_API_KEY`, `EMAIL_SERVICE_API_KEY`, 
 - Add `GROQ_API_KEY` and `GEMINI_API_KEY` to the client/LLM service only when you are ready to enable those model features. The deployment setup does not make any model requests.
 - Add `NEXT_PUBLIC_FIREBASE_*` values to the client if Firebase sign-in is enabled.
 - Add GitHub App and ImageKit settings only if those features are enabled.
-- `RESEND_API_KEY` and `EMAIL_FROM` enable welcome-email delivery. Without a valid Resend key, account creation can still succeed, but email delivery is unavailable.
+- `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, and `EMAIL_FROM` enable welcome-email delivery. Account creation can still succeed when email is not configured.
 
 ## Important deployment notes
 
