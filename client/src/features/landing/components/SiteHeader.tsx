@@ -13,6 +13,7 @@ const links = [
   ["EXPLORE", "#features"],
   ["HOW IT WORKS", "#how-it-works"],
   ["HANDBOOK", "/docs"],
+  ["AUTHOR", "/author"],
 ];
 
 export default function SiteHeader() {
