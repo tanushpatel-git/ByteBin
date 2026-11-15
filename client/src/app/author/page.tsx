@@ -113,6 +113,7 @@ export default function AuthorPage() {
                 width={1800}
                 height={1802}
                 priority
+                unoptimized
                 className="mt-1 h-[500px] w-70% max-w-full object-cover sm:h-[440px]"
               />
             </div>

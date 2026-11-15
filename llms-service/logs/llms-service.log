@@ -1,0 +1,14 @@
+{"ts":"2026-11-12T22:07:34.225Z","level":"info","service":"llms-service","msg":"LLMs service is running on port 8009"}
+{"ts":"2026-11-12T22:07:39.587Z","level":"error","service":"llms-service","msg":"(node:70434) Warning: SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'.\nIn the next major version (pg-connection-string v3.0.0 and pg v9.0.0), these modes will adopt standard libpq semantics, which have weaker security guarantees.\n\nTo prepare for this change:\n- If you want the current behavior, explicitly use 'sslmode=verify-full'\n- If you want libpq compatibility now, use 'uselibpqcompat=true&sslmode=require'\n\nSee https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode definitions.\n(Use `node --trace-warnings ...` to show where the warning was created)"}
+{"ts":"2026-11-12T22:07:40.000Z","level":"info","service":"llms-service","msg":"Database connected successfully"}
+{"ts":"2026-11-12T22:09:13.560Z","level":"info","service":"llms-service","msg":"LLMs service is running on port 8009"}
+{"ts":"2026-11-12T22:10:44.100Z","level":"info","service":"llms-service","msg":"LLMs service is running on port 8009"}
+{"ts":"2026-11-12T22:10:54.923Z","level":"info","service":"llms-service","msg":"Database connected successfully"}
+{"ts":"2026-11-12T22:19:28.433Z","level":"info","service":"llms-service","msg":"LLMs service is running on port 8009"}
+{"ts":"2026-11-12T22:19:39.979Z","level":"info","service":"llms-service","msg":"Database connected successfully"}
+{"ts":"2026-11-15T01:14:06.188Z","level":"info","service":"llms-service","msg":"LLMs service is running on port 8009"}
+{"ts":"2026-11-15T01:14:24.887Z","level":"info","service":"llms-service","msg":"Database connected successfully"}
+{"ts":"2026-11-15T01:46:33.854Z","level":"info","service":"llms-service","msg":"LLMs service is running on port 8009"}
+{"ts":"2026-11-15T01:46:39.957Z","level":"info","service":"llms-service","msg":"Database connected successfully"}
+{"ts":"2026-11-15T05:56:29.016Z","level":"info","service":"llms-service","msg":"LLMs service is running on port 8009"}
+{"ts":"2026-11-15T05:56:40.140Z","level":"info","service":"llms-service","msg":"Database connected successfully"}

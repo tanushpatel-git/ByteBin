@@ -1,0 +1,14 @@
+{"ts":"2026-11-12T22:07:33.775Z","level":"info","service":"file-service","msg":"File service is running on 127.0.0.1:8011"}
+{"ts":"2026-11-12T22:07:44.947Z","level":"info","service":"file-service","msg":"Database connected successfully"}
+{"ts":"2026-11-12T22:09:13.341Z","level":"info","service":"file-service","msg":"File service is running on 127.0.0.1:8011"}
+{"ts":"2026-11-12T22:09:14.878Z","level":"info","service":"file-service","msg":"Database connected successfully"}
+{"ts":"2026-11-12T22:10:43.963Z","level":"info","service":"file-service","msg":"File service is running on 127.0.0.1:8011"}
+{"ts":"2026-11-12T22:10:44.899Z","level":"info","service":"file-service","msg":"Database connected successfully"}
+{"ts":"2026-11-12T22:19:28.115Z","level":"info","service":"file-service","msg":"File service is running on 127.0.0.1:8011"}
+{"ts":"2026-11-12T22:19:29.951Z","level":"info","service":"file-service","msg":"Database connected successfully"}
+{"ts":"2026-11-15T01:14:05.955Z","level":"info","service":"file-service","msg":"File service is running on 127.0.0.1:8011"}
+{"ts":"2026-11-15T01:14:15.124Z","level":"info","service":"file-service","msg":"Database connected successfully"}
+{"ts":"2026-11-15T01:46:33.630Z","level":"info","service":"file-service","msg":"File service is running on 127.0.0.1:8011"}
+{"ts":"2026-11-15T01:46:44.846Z","level":"info","service":"file-service","msg":"Database connected successfully"}
+{"ts":"2026-11-15T05:56:28.652Z","level":"info","service":"file-service","msg":"File service is running on 127.0.0.1:8011"}
+{"ts":"2026-11-15T05:56:44.917Z","level":"info","service":"file-service","msg":"Database connected successfully"}

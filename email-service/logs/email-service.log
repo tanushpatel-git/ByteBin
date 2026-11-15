@@ -1,0 +1,5 @@
+{"ts":"2026-11-12T22:10:43.839Z","level":"info","service":"email-service","msg":"Email service is running on port 8012"}
+{"ts":"2026-11-12T22:19:27.885Z","level":"info","service":"email-service","msg":"Email service is running on port 8012"}
+{"ts":"2026-11-15T01:14:05.754Z","level":"info","service":"email-service","msg":"Email service is running on port 8012"}
+{"ts":"2026-11-15T01:46:33.460Z","level":"info","service":"email-service","msg":"Email service is running on port 8012"}
+{"ts":"2026-11-15T05:56:28.376Z","level":"info","service":"email-service","msg":"Email service is running on port 8012"}
