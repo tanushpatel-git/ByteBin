@@ -131,8 +131,8 @@ export default function PageTransition({
       pending.scroll === undefined
         ? undefined
         : {
-            scroll: pending.scroll,
-          };
+          scroll: pending.scroll,
+        };
 
     if (pending.replace) {
       router.replace(pending.destination, options);

@@ -57,3 +57,4 @@ __agent__/
 **/.archify/*/review*/
 **/.archify/*/*.json
 !**/.archify/*/candidate.json
+.env*

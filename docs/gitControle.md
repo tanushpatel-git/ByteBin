@@ -13,9 +13,10 @@ This guide documents the Git Control feature built in ByteBin: how a ByteBin use
 7. [Fixed workspace and scrolling](#fixed-workspace-and-scrolling)
 8. [Disconnecting GitHub](#disconnecting-github)
 9. [Database records](#database-records)
-10. [GitHub App configuration](#github-app-configuration)
-11. [Current limitations and legacy routes](#current-limitations-and-legacy-routes)
-12. [Validation performed](#validation-performed)
+10. [Live preview with Vercel Sandbox](#live-preview-with-vercel-sandbox)
+11. [GitHub App configuration](#github-app-configuration)
+12. [Current limitations and legacy routes](#current-limitations-and-legacy-routes)
+13. [Validation performed](#validation-performed)
 
 ## Feature status
 
@@ -28,10 +29,11 @@ This guide documents the Git Control feature built in ByteBin: how a ByteBin use
 | Large tree handling | Implemented | Detects GitHub recursive-tree truncation and walks directories separately to complete the file list. |
 | Independent scrolling | Implemented | Keeps the repository dashboard fixed and scrolls files, code, and AI conversation within their own panes. Wheel input and draggable visible scrollbar thumbs are supported. |
 | Disconnect GitHub | Implemented | After confirmation, revokes linked GitHub App installations and clears ByteBin installation/repository records. |
-| AI repository edits | Placeholder | The UI explains that edits are not connected; the endpoint returns HTTP 501. |
-| Commit/push to GitHub | Placeholder | The UI explains that there are no approved changes to push; the endpoint returns HTTP 501. |
+| AI repository edits | Implemented | The assistant can answer with RAG context or propose a file change; the user reviews a diff and stages the approved content. |
+| Commit/push to GitHub | Implemented | Staged files are committed through the GitHub API on the selected branch. |
+| Live preview | Implemented (MVP) | Clones the connected repo into Vercel Sandbox, installs dependencies, starts Vite on 5173 and optional Express on 5000, and streams the preview into an iframe. |
 
-The current repository workspace is therefore a **read-only GitHub browser**. It does not clone a repository to disk, edit files, create commits, push branches, or open pull requests.
+The workspace is no longer read-only: it can read and stage edits, push commits, and run an isolated live preview. Pull requests, multi-project management, and an online editor remain future work.
 
 ## End-to-end flow
 
@@ -43,6 +45,7 @@ sequenceDiagram
   participant API as ByteBin API
   participant DB as ByteBin database
   participant GH as GitHub App and API
+  participant Sandbox as Vercel Sandbox
 
   User->>UI: Select Connect GitHub
   UI->>API: GET /api/github/auth
@@ -78,6 +81,17 @@ sequenceDiagram
   API->>GH: Read file content using installation token
   GH-->>API: Base64 file content
   API-->>UI: Decoded text for code pane
+
+  User->>UI: Open Preview and press Start
+  UI->>API: POST /api/git-workspace/:repoId/preview {branch}
+  API->>DB: Insert git_preview_sessions (status=creating)
+  API-->>UI: Session id and creating status (no install wait)
+  API->>Sandbox: Create named sandbox, clone repo with installation token
+  Sandbox-->>Sandbox: Inspect package.json/.env, npm install, start dev servers
+  API->>DB: Update status, preview URLs, redacted logs
+  UI->>API: GET /api/git-workspace/:repoId/preview?sessionId=... (poll)
+  API-->>UI: Session status and logs
+  UI->>Sandbox: Render previewUrl in sandboxed iframe
 ```
 
 ## Architecture diagram
@@ -98,14 +112,18 @@ flowchart LR
     TREE[GET /api/github/repos/:repoId/tree]
     FILE[GET /api/github/repos/:repoId/file]
     DISCONNECT[DELETE /api/github/disconnect]
-    AI[POST /api/git-workspace/:id/ai/edit<br/>501 placeholder]
-    PUSH[POST /api/git-workspace/:id/push<br/>501 placeholder]
+    AI[POST /api/git-workspace/:id/ai/chat]
+    PUSH[POST /api/git-workspace/:id/push]
+    PREVIEW[POST/GET/DELETE /api/git-workspace/:id/preview]
   end
 
   subgraph Services[Server and storage]
     APP[server/github/app.ts<br/>App JWT, installation tokens,<br/>repository operations]
-    DB[(github_installations<br/>github_repos<br/>git_workspaces etc.)]
+    RUNNER[server/preview/projectRunner.ts<br/>sandbox lifecycle and log capture]
+    CFG[server/preview/projectConfig.ts<br/>layout detection, env allowlist]
+    DB[(github_installations<br/>github_repos<br/>git_preview_sessions etc.)]
     GH[GitHub App API]
+    SB[Vercel Sandbox<br/>clone, npm install, Vite + Express]
   end
 
   CP --> AUTH
@@ -116,12 +134,19 @@ flowchart LR
   CP --> DISCONNECT
   GW --> AI
   GW --> PUSH
+  GW --> PREVIEW
   AUTH --> APP
   INSTALL --> APP
   REPOS --> APP
   TREE --> APP
   FILE --> APP
   DISCONNECT --> APP
+  PREVIEW --> RUNNER
+  RUNNER --> CFG
+  RUNNER --> APP
+  RUNNER --> DB
+  RUNNER --> SB
+  SB --> GH
   APP --> DB
   APP --> GH
   GW --> SHELL
@@ -184,6 +209,16 @@ The workspace lists paths as a flat, scrollable list (for example, `frontend/src
 
 When a file is selected, the workspace requests the file endpoint with its path and the repository’s default branch. The content pane displays the text. The current code view is a plain text preview; syntax highlighting and editing are not yet connected.
 
+### Live preview implementation
+
+| File | Responsibility |
+|---|---|
+| `client/src/server/preview/projectRunner.ts` | Creates the DB row, applies quota guards, creates/deletes Vercel Sandboxes, streams command logs, and updates session status/URLs. |
+| `client/src/server/preview/projectConfig.ts` | Validates GitHub URLs/branches, parses an allowlisted subset of a project `.env`, detects `client`/`server` and `frontend`/`backend` layouts, and redacts secrets from logs. |
+| `client/src/server/preview/preview-session.repository.ts` | Stores preview sessions, expires stale rows, enforces the active/creation limits in one transaction, and appends bounded logs. |
+| `client/src/app/api/git-workspace/[workspaceId]/preview/route.ts` | `POST` starts/resumes, `GET` polls status, `DELETE` stops and deletes the sandbox. |
+| `client/src/features/git/components/GitWorkspace.tsx` | Preview button, status/log panel, iframe, refresh, and stop controls. |
+
 ### API route details for repository reads
 
 | Method and route | Success result | Errors/limits |
@@ -192,18 +227,21 @@ When a file is selected, the workspace requests the file endpoint with its path 
 | `GET /api/github/repos/:repoId/tree` | `{ success: true, repo, files: [{ path, sha, size }] }` | 404 if the repository is not linked to this user; GitHub/API errors go through `serverError`. Optional `branch` query parameter selects a branch. |
 | `GET /api/github/repos/:repoId/file?path=…&branch=…` | `{ success: true, content }` | 400 for empty, absolute, or `..` path segments; 404 for an unauthorized/unknown repository; binary/non-base64 or larger-than-1-MB files cannot be previewed. |
 | `DELETE /api/github/disconnect` | `{ success: true }` | Requires ByteBin authentication. GitHub revocation errors are returned; already-removed GitHub installations are cleaned up as stale local links. |
+| `POST /api/git-workspace/:repoId/preview` | `{ success: true, started, session }` | Requires auth and repo authorization. Returns immediately; clone/install/start continue via `after()`. 429 when a quota is reached. |
+| `GET /api/git-workspace/:repoId/preview?sessionId=…` | `{ success: true, session }` | Polls status/log/URL fields; `session` is `null` when no live preview exists. |
+| `DELETE /api/git-workspace/:repoId/preview?sessionId=…` | `{ success: true, session }` | Deletes the named sandbox and marks the row stopped. |
 
 ### AI edit and push surfaces
 
-The workspace has an AI prompt box and a Push Changes button, but they are not connected to a working editing or publishing pipeline yet:
+The workspace's assistant and publishing controls are connected:
 
-- `client/src/features/git/components/GitWorkspace.tsx`: the assistant currently explains that AI code editing is not connected and no changes have been made. Push currently reports that there are no approved changes and Git publishing is not connected.
-- `client/src/app/api/git-workspace/[workspaceId]/ai/edit/route.ts`: authenticated placeholder returning HTTP 501.
-- `client/src/app/api/git-workspace/[workspaceId]/push/route.ts`: authenticated placeholder returning HTTP 501.
-- `client/src/server/db/schema.ts`: includes `git_workspaces`, `git_ai_sessions`, and `git_push_history` table definitions for the future workspace/edit/push workflow. Their presence in the schema does not mean a functional AI edit or push path exists.
-- `client/src/features/git/api/github.ts`: includes helper calls for edit and push endpoints, but the endpoints remain placeholders.
+- `client/src/features/git/components/GitWorkspace.tsx`: can index the repo for RAG, ask questions, review a proposed file edit in a diff, stage the approved content, and push staged files.
+- `client/src/app/api/git-workspace/[workspaceId]/ai/chat/route.ts`: authenticated assistant endpoint used by the workspace.
+- `client/src/app/api/git-workspace/[workspaceId]/push/route.ts`: authenticated route that creates blobs, a tree, and a commit on the selected branch through the GitHub API.
+- `client/src/server/db/schema.ts`: defines `git_workspaces`, `git_ai_sessions`, and `git_push_history` for the workspace/edit/push workflow.
+- `client/src/features/git/api/github.ts`: small helpers for the AI and push endpoints.
 
-The GitHub App currently has Contents read/write permission configured for the selected installation. The code uses read access for browsing; write permission is not yet used by an implemented push endpoint.
+The GitHub App needs Contents read/write permission for publishing. Browsing uses read access; pushes use the installation token on the server.
 
 ### Fixed layout, visible scrollbars, and wheel behavior
 
@@ -226,7 +264,8 @@ The scrollbar thumb can be dragged. Wheel input over the file list moves the fil
 | `github_repos` | Stores GitHub repository ID, name, owner, privacy, default branch, description, language, and URLs. Belongs to an installation; repository ID is unique per installation. |
 | `git_workspaces` | Reserved for an isolated edit workspace, including branch/base commit/status. Current browse UI does not depend on this table. |
 | `git_ai_sessions` | Reserved for AI prompts, proposed changes, and edit lifecycle status. Current AI endpoint does not create these records. |
-| `git_push_history` | Reserved for branch, commit, PR URL, and push status history. Current push endpoint does not create records. |
+| `git_push_history` | Records branch, commit, and push status history for staged changes. |
+| `git_preview_sessions` | One row per live preview: sandbox name, branch, status, public URLs, project root, bounded redacted logs, error, and expiry. A partial unique index permits only one active preview per user/repo. |
 
 The repository and workspace references use `ON DELETE CASCADE` where defined. Deleting an installation row therefore removes its cached repository rows and related workspace/session/history rows associated through those foreign keys.
 
@@ -318,6 +357,66 @@ After confirmation:
 
 Disconnecting revokes ByteBin’s app access; it does **not** delete source code, repositories, branches, or commits from GitHub. Reconnecting later creates a new installation flow.
 
+## Live preview with Vercel Sandbox
+
+The preview is an **MVP for a common MERN shape**: a Vite frontend on port `5173` and an optional Express backend on port `5000`. It does not run third-party repository code on the ByteBin API server.
+
+### Flow
+
+1. The user opens a connected repository and selects **Preview**.
+2. `GET /api/git-workspace/:repoId/preview` loads any existing active session for that user/repo.
+3. `POST` validates the GitHub App authorization and clone URL, then inserts a `git_preview_sessions` row with `status = creating`. Vercel Sandbox work is scheduled with Next.js `after()` so the HTTP response does not wait for `npm install`.
+4. The runner fetches a short-lived GitHub App installation token server-side and calls `Sandbox.create` with `source.type = "git"`, `depth = 1`, and the selected branch. The token goes only to the sandbox SDK; it is never returned to the browser or written to Postgres.
+5. A small Node inspection script reads candidate `package.json` and `.env` files. The server detects the frontend/backend folders, installs dependencies **without project secrets in the install environment**, then starts the dev servers detached with only allowlisted project env values.
+6. `sandbox.domain(5173)` and `sandbox.domain(5000)` become the preview URLs. The panel polls `GET` every 2.5 seconds while the session is active and renders the frontend URL in a restricted iframe.
+7. **Stop & delete** calls `Sandbox.delete()` and marks the row `stopped`, releasing the Vercel concurrency slot. Sandboxes also auto-terminate at their timeout.
+
+Supported layouts are the repository root, `client/`, `frontend/`, `web/`, `ui/`, `server/`, `backend/`, and `api/`, including a repo directory nested at the clone root. The frontend command prefers `npm run dev`, falls back to `start`, then `vite`; the backend prefers `dev`, then `start`. Vite is started with `--host 0.0.0.0`, `--port 5173`, and `--strictPort`. `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=.vercel.run` is injected into the runtime command; Vite has no supported `--allowedHosts` CLI flag. This prevents Vite 6.0.9+ from blocking the sandbox preview domain without allowing arbitrary hosts. The runner requires a successful HTTP response before marking a session as running, so a persistent proxy 502 is reported as a failed preview.
+
+### Credentials
+
+On Vercel, OIDC is preferred and needs no manual token. Locally:
+
+```bash
+cd client
+npx vercel link
+npx vercel env pull
+npm run dev
+```
+
+`vercel env pull` writes `VERCEL_OIDC_TOKEN` into `client/.env.local`, which Next.js loads automatically. For non-Vercel hosts, set `VERCEL_TOKEN`, `VERCEL_TEAM_ID` (or `VERCEL_ORG_ID`), and `VERCEL_PROJECT_ID` as server-only variables. See `client/.env.example`.
+
+### Quotas and limits
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `VERCEL_SANDBOX_VCPUS` | `1` | Sandbox CPUs; memory is 2 GB per vCPU. Clamped to 1–4 (8 GB max). |
+| `VERCEL_SANDBOX_TIMEOUT_MS` | `1800000` | Sandbox lifetime (30 minutes); clamped to 5–45 minutes. |
+| `VERCEL_SANDBOX_MAX_PER_USER` | `2` | Live previews per ByteBin user. |
+| `VERCEL_SANDBOX_MAX_ACTIVE` | `10` | Global live previews, matching the Hobby concurrent-sandbox ceiling. |
+| `VERCEL_SANDBOX_CREATIONS_PER_MONTH` | `100` | Per-user creations per calendar month, below the Hobby 5,000/month allowance. |
+
+Counts and the insert share a Postgres advisory transaction lock, so concurrent requests cannot both cross a quota boundary. The app never enables auto-charge; when an allowance is exhausted, creation fails with HTTP 429 and a user-facing message.
+
+### Security boundaries
+
+- The browser supplies only a repository ID and branch; the URL and GitHub token come from the server's installation-scoped repository record.
+- Clone URLs are restricted to `https://github.com/<owner>/<repo>`; branch refs are restricted to a conservative character set. Clone credentials are removed from git remotes/headers immediately after creation.
+- The main API server never clones, installs, or executes repository code. Only the sandbox does.
+- ByteBin's `process.env` is never copied into a sandbox. From a project `.env`, only an allowlist (`MONGODB_URI`, `MONGO_*`, `DATABASE_URL`, `ATLAS_URI`, `CORS_ORIGIN`, `CLIENT_URL`, `API_URL`, `VITE_API_URL`, `VITE_BACKEND_URL`, `NODE_ENV`) is injected into the start commands. `PATH`, `NODE_OPTIONS`, and similar keys are ignored.
+- Project `.env` files are deleted from the sandbox after parsing. Install scripts therefore cannot read those credentials from disk, and the values are injected only into the later runtime commands.
+- Command logs are capped at 40,000 characters, redacted using the parsed secret values, and stored as text — not executed as shell.
+- The iframe uses `sandbox="allow-scripts allow-same-origin allow-forms allow-popups"` and `referrerPolicy="no-referrer"`; top-level navigation and arbitrary downloads are not granted.
+- Stopping a preview deletes the sandbox and its orphan snapshots instead of leaving it billed against the account.
+
+### MVP limitations
+
+- Only one live preview per (user, repo) is exposed in this UI; the table keeps earlier sessions as history.
+- Auto-detection covers the common Vite/Express layouts above; monorepos, pnpm/yarn workspaces, custom ports, and non-Node stacks are not supported yet.
+- MongoDB works only when the project supplies its own allowlisted connection string; ByteBin does not provision a database.
+- Logs are best-effort buffers, not a persistent terminal. A restarted session gets a fresh sandbox and a fresh row.
+- The iframe will show a browser error if the project itself serves X-Frame-Options/CSP frame restrictions; use **Open in new tab** in that case.
+
 ## GitHub App configuration
 
 ### Required local environment variables
@@ -338,7 +437,7 @@ The values must all belong to the same GitHub App. Do not put the PEM into sourc
 - The App slug in GitHub must match `GITHUB_APP_NAME`.
 - Repository **Metadata** read permission is needed to identify/list repository metadata.
 - **Contents read** is needed to browse the tree and read files.
-- Contents **write** permission is required before implementing commits/pushes. It is configured on the current installation, but no active code uses it to publish changes yet.
+- Contents **write** permission is required for publishing commits; the active push route uses it through the installation token.
 - GitHub installation repository selection determines the app’s repository access. The user can select repositories on GitHub and can change that selection in GitHub settings.
 - This implementation does not require configuring an OAuth redirect URL for user OAuth. The active setup callback is the GitHub App Setup URL, not the OAuth callback route.
 
@@ -346,9 +445,9 @@ The values must all belong to the same GitHub App. Do not put the PEM into sourc
 
 ### Not implemented yet
 
-1. **AI editing:** no model/provider call, patch proposal storage, diff approval flow, or file write operation is connected to the Git workspace.
-2. **Push/PR publishing:** no commit creation, branch creation, push operation, pull request creation, or push-history write is connected.
-3. **Local clone/worktree:** the active browser reads GitHub API data directly and does not create an on-disk Git clone.
+1. **Pull requests:** commits can be pushed to the selected branch, but PR creation is not implemented.
+2. **Persistent local workspace:** file browsing reads GitHub API data directly; the only clone is the short-lived one inside a preview sandbox.
+3. **Preview coverage:** only Vite on 5173 and Express on 5000 are detected automatically; custom ports, monorepos, pnpm/yarn workspaces, and non-Node apps are future work.
 4. **Advanced file browser:** file paths are flat, not represented by expandable folders. Search works across the whole path. Binary files are not previewed, and large files above the current 1 MB limit are rejected.
 5. **Cache reconciliation detail:** repository metadata is upserted when listed. A repo removed from GitHub installation scope may remain in the database cache until other cleanup occurs; GitHub will still enforce access on subsequent tree/file calls. Installation deletion clears the cache through cascading foreign keys.
 
@@ -359,12 +458,12 @@ The values must all belong to the same GitHub App. Do not put the PEM into sourc
 | `client/src/app/api/git-workspace/route.ts` | Legacy workspace creation route returns HTTP 410 and directs callers to the GitHub repository browser. |
 | `client/src/app/api/git-workspace/[workspaceId]/file/route.ts` | Returns example/mock files; current `GitWorkspace` calls `/api/github/repos/:repoId/file` instead. |
 | `client/src/app/api/github/callback/route.ts` | Redirect-only legacy callback; it does not save installations. Use `/api/github/install` as Setup URL. |
-| `client/src/app/api/git-workspace/[workspaceId]/ai/edit/route.ts` | Authenticated placeholder returning HTTP 501. |
-| `client/src/app/api/git-workspace/[workspaceId]/push/route.ts` | Authenticated placeholder returning HTTP 501. |
+| `client/src/app/api/git-workspace/[workspaceId]/ai/edit/route.ts` | Older authenticated edit endpoint returning HTTP 501; the workspace uses `/ai/chat` instead. |
 
 ## Validation performed
 
 - `npm run typecheck --prefix client` passed after implementation changes.
+- `npm test --prefix client -- --run src/server/preview/projectConfig.test.ts` passed (7 tests for URL/ref validation, env allowlisting, redaction, layout detection, and inspection parsing).
 - `git diff --check` passed.
 - In the browser, CodeEra displayed 75 file entries; searching `frontend/` exposed frontend paths.
 - Wheel scrolling and dragging the visible scrollbar moved the file list independently.
