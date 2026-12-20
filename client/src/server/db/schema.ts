@@ -268,6 +268,36 @@ export const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS git_push_history_workspace_id_idx ON git_push_history (workspace_id)`,
 
   /**
+   * One row per live preview started from a Git Control repository. The sandbox name is generated
+   * from the row id, so the row is written before Vercel Sandbox is called and the background
+   * starter can always find its own record. Tokens and parsed project secrets are deliberately not
+   * stored here: only the public preview URLs and redacted logs are persisted.
+   */
+  `CREATE TABLE IF NOT EXISTS git_preview_sessions (
+      id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id       uuid        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+      repo_id       uuid        NOT NULL REFERENCES github_repos (id) ON DELETE CASCADE,
+      sandbox_name  text        NOT NULL,
+      branch        text        NOT NULL DEFAULT 'main',
+      status        text        NOT NULL DEFAULT 'creating'
+                    CHECK (status IN ('creating', 'starting', 'running', 'failed', 'stopped', 'expired')),
+      frontend_url  text,
+      backend_url   text,
+      project_root  text,
+      logs          text        NOT NULL DEFAULT '',
+      error         text,
+      expires_at    timestamptz,
+      created_at    timestamptz NOT NULL DEFAULT now(),
+      updated_at    timestamptz NOT NULL DEFAULT now()
+    )`,
+  `CREATE INDEX IF NOT EXISTS git_preview_sessions_user_created_idx ON git_preview_sessions (user_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS git_preview_sessions_status_idx ON git_preview_sessions (status, updated_at)`,
+  // A repo has at most one live preview per user; stopped/failed rows stay as history.
+  `CREATE UNIQUE INDEX IF NOT EXISTS git_preview_sessions_active_user_repo_idx
+      ON git_preview_sessions (user_id, repo_id)
+      WHERE status IN ('creating', 'starting', 'running')`,
+
+  /**
    * One row per notification delivered to a user. Rows older than 30 days are pruned lazily on
    * read (and on insert), so the table never grows without bound. `source` records who generated it:
    * ByteBin itself or another user.

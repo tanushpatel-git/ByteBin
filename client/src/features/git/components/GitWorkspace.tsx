@@ -10,7 +10,11 @@ import {
   GitCommitHorizontal,
   LoaderCircle,
   MessageSquare,
+  MonitorPlay,
+  Play,
+  RefreshCw,
   Sparkles,
+  Square,
   Upload,
   X,
 } from "lucide-react";
@@ -40,6 +44,34 @@ const styles = {
   aiMessages: "git-workspace-scroll min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3",
   aiInput: "shrink-0 border-t border-[#e8e7dc] p-3",
   aiInputBox: "w-full p-2 text-[11px] rounded-md border border-[#deded1] bg-white/60 resize-none",
+  previewHeader: "flex items-center justify-between gap-3 border-b border-[#deded1] px-4 py-2",
+  previewButton: "inline-flex h-[30px] items-center gap-1.5 rounded-lg border border-[#deded1] bg-white/70 px-2.5 text-[11px] text-[#55584f] hover:border-[#a4ab8d] disabled:opacity-50",
+  previewPrimary: "inline-flex h-[30px] items-center gap-1.5 rounded-lg bg-[#252721] px-2.5 text-[11px] text-white hover:bg-[#3b3d35] disabled:opacity-50",
+};
+
+type PreviewStatus = "creating" | "starting" | "running" | "failed" | "stopped" | "expired";
+
+type PreviewSession = {
+  id: string;
+  sandboxName: string;
+  branch: string;
+  status: PreviewStatus;
+  previewUrl: string | null;
+  backendUrl: string | null;
+  projectRoot: string | null;
+  logs: string;
+  error: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const ACTIVE_PREVIEW_STATUSES: PreviewStatus[] = ["creating", "starting", "running"];
+
+type PreviewApiResponse = {
+  success: boolean;
+  session?: PreviewSession | null;
+  message?: string;
 };
 
 export function GitWorkspace({ repoId }: { repoId: string }) {
@@ -60,13 +92,39 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
   const [stagedChanges, setStagedChanges] = useState<Record<string, string>>({});
   const [pushing, setPushing] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewSession, setPreviewSession] = useState<PreviewSession | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const [previewNonce, setPreviewNonce] = useState(0);
   const aiScrollRef = useRef<HTMLDivElement>(null);
+  const previewLogsRef = useRef<HTMLPreElement>(null);
   const loadedPathRef = useRef<string | null>(null);
+  const previewLogs = previewSession?.logs ?? "";
+  const activePreviewId = previewSession && ACTIVE_PREVIEW_STATUSES.includes(previewSession.status) ? previewSession.id : null;
 
   useEffect(() => {
     const el = aiScrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [aiMessages, aiLoading]);
+
+  useEffect(() => {
+    const el = previewLogsRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [previewLogs]);
+
+  const pollPreview = useCallback(async (sessionId: string) => {
+    const result = await apiFetch<PreviewApiResponse>(`/api/git-workspace/${encodeURIComponent(repoId)}/preview?sessionId=${encodeURIComponent(sessionId)}`);
+    if (result.success) setPreviewSession(result.session ?? null);
+  }, [repoId]);
+
+  useEffect(() => {
+    if (!previewOpen || !activePreviewId) return;
+    const timer = window.setInterval(() => {
+      void pollPreview(activePreviewId);
+    }, 2500);
+    return () => window.clearInterval(timer);
+  }, [previewOpen, activePreviewId, pollPreview]);
 
   const createWorkspace = useCallback(async () => {
     try {
@@ -243,6 +301,59 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
     }
   };
 
+  const openPreview = async () => {
+    setPreviewOpen(true);
+    setPreviewError("");
+    setPreviewLoading(true);
+    try {
+      const result = await apiFetch<PreviewApiResponse>(`/api/git-workspace/${encodeURIComponent(repoId)}/preview`);
+      if (result.success) setPreviewSession(result.session ?? null);
+      else setPreviewError(result.message || "Could not load preview status.");
+    } catch (e) {
+      setPreviewError(e instanceof Error ? e.message : "Could not load preview status.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const startPreview = async () => {
+    if (previewLoading) return;
+    setPreviewLoading(true);
+    setPreviewError("");
+    try {
+      const result = await apiFetch<PreviewApiResponse>(`/api/git-workspace/${encodeURIComponent(repoId)}/preview`, {
+        method: "POST",
+        body: JSON.stringify({ branch: workspace?.branch }),
+      });
+      if (result.success) setPreviewSession(result.session ?? null);
+      else setPreviewError(result.message || "Could not start the preview.");
+    } catch (e) {
+      setPreviewError(e instanceof Error ? e.message : "Could not start the preview.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const stopPreview = async () => {
+    if (!previewSession || previewLoading) return;
+    setPreviewLoading(true);
+    try {
+      const result = await apiFetch<PreviewApiResponse>(`/api/git-workspace/${encodeURIComponent(repoId)}/preview?sessionId=${encodeURIComponent(previewSession.id)}`, {
+        method: "DELETE",
+      });
+      if (result.success) setPreviewSession(result.session ?? null);
+      else setPreviewError(result.message || "Could not stop the preview.");
+    } catch (e) {
+      setPreviewError(e instanceof Error ? e.message : "Could not stop the preview.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    setPreviewOpen(false);
+  };
+
   if (loading) {
     return (
       <div className="flex h-[calc(100dvh-105px)] min-h-0 items-center justify-center max-[850px]:h-[calc(100dvh-88px)] max-[560px]:h-[calc(100dvh-82px)]">
@@ -276,6 +387,10 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
           <button className={styles.actionBtn} onClick={() => router.push(`/dashboard/git/${repoId}/idea`)}>
             <MessageSquare size={14} />
             New Session
+          </button>
+          <button className={styles.actionBtn} onClick={openPreview}>
+            <MonitorPlay size={14} />
+            Preview
           </button>
           <button className={styles.primaryBtn} onClick={pushChanges} disabled={pushing || Object.keys(stagedChanges).length === 0}>
             {pushing ? <LoaderCircle size={14} className="animate-spin" /> : <Upload size={14} />}
@@ -379,6 +494,121 @@ export function GitWorkspace({ repoId }: { repoId: string }) {
           </div>
         </div>
       </div>
+
+      {previewOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Live preview">
+          <div className="flex h-[90dvh] w-full max-w-[1200px] flex-col overflow-hidden rounded-lg border border-[#deded1] bg-[#fbfaf3] shadow-xl">
+            <div className={styles.previewHeader}>
+              <div className="flex min-w-0 items-center gap-2">
+                <MonitorPlay size={16} />
+                <span className="text-sm font-medium text-[#252721]">Live preview</span>
+                {previewSession && (
+                  <span className="rounded-full border border-[#deded1] bg-white/60 px-2 py-0.5 text-[10px] text-[#666960]">
+                    {previewSession.status}
+                    {ACTIVE_PREVIEW_STATUSES.includes(previewSession.status) && (
+                      <LoaderCircle size={10} className="ml-1 inline animate-spin" />
+                    )}
+                  </span>
+                )}
+              </div>
+              <button onClick={closePreview} className="text-[#666960] hover:text-[#252721]" aria-label="Close preview">
+                <X size={18} />
+              </button>
+            </div>
+
+            {previewError && <p role="alert" className="border-b border-[#deded1] px-4 py-2 text-[11px] text-[#7a3e2c]">{previewError}</p>}
+
+            {!previewSession ? (
+              <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                <MonitorPlay size={28} className="text-[#77796f]" />
+                <div className="text-sm text-[#252721]">Start an isolated sandbox to preview this repository.</div>
+                <p className="max-w-[520px] text-[11px] text-[#77796f]">
+                  ByteBin clones the connected GitHub repo into Vercel Sandbox, installs dependencies, and serves Vite on 5173. No project code runs on the main server.
+                </p>
+                <button onClick={startPreview} disabled={previewLoading} className={styles.previewPrimary}>
+                  {previewLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Play size={14} />}
+                  {previewLoading ? "Starting..." : "Start preview"}
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-2 border-b border-[#deded1] bg-white/50 px-4 py-2">
+                  <button onClick={startPreview} disabled={previewLoading} className={styles.previewButton}>
+                    {previewLoading ? <LoaderCircle size={14} className="animate-spin" /> : <Play size={14} />}
+                    Start / resume
+                  </button>
+                  <button
+                    onClick={() => setPreviewNonce((value) => value + 1)}
+                    disabled={previewSession.status !== "running"}
+                    className={styles.previewButton}
+                  >
+                    <RefreshCw size={14} />
+                    Refresh view
+                  </button>
+                  <button onClick={stopPreview} disabled={previewLoading || previewSession.status === "stopped"} className={styles.previewButton}>
+                    <Square size={14} />
+                    Stop & delete
+                  </button>
+                  <span className="text-[10px] text-[#77796f]">Branch: {previewSession.branch}</span>
+                  {previewSession.previewUrl && (
+                    <a
+                      href={previewSession.previewUrl}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="ml-auto inline-flex items-center gap-1 text-[10px] text-[#4d5440] hover:underline"
+                    >
+                      Open in new tab
+                      <MonitorPlay size={12} />
+                    </a>
+                  )}
+                </div>
+
+                {previewSession.error && <p role="alert" className="border-b border-[#deded1] px-4 py-2 text-[11px] text-[#7a3e2c]">{previewSession.error}</p>}
+
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-px bg-[#deded1] lg:grid-cols-2">
+                  <div className="flex min-h-0 flex-col bg-[#fbfaf3]">
+                    <div className="border-b border-[#deded1] px-3 py-1 text-[11px] text-[#666960]">Preview</div>
+                    <div className="min-h-0 flex-1 bg-white">
+                      {previewSession.status === "running" && previewSession.previewUrl ? (
+                        <iframe
+                          key={`${previewSession.id}-${previewNonce}`}
+                          src={previewSession.previewUrl}
+                          title="Repository preview"
+                          className="h-full w-full border-0"
+                          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center px-6 text-center text-[11px] text-[#77796f]">
+                          {ACTIVE_PREVIEW_STATUSES.includes(previewSession.status)
+                            ? "Cloning, installing dependencies, and starting the app…"
+                            : "The preview is not running. Start it to see the app here."}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex min-h-0 flex-col bg-[#fbfaf3]">
+                    <div className="border-b border-[#deded1] px-3 py-1 text-[11px] text-[#666960]">Logs</div>
+                    <pre ref={previewLogsRef} data-lenis-prevent className="git-workspace-scroll min-h-0 flex-1 overflow-auto whitespace-pre-wrap p-3 font-mono text-[10px] text-[#4a4d44]">
+                      {previewSession.logs || "No logs yet."}
+                    </pre>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 border-t border-[#deded1] px-4 py-2 text-[10px] text-[#77796f]">
+                  <span>Sandbox: {previewSession.sandboxName}</span>
+                  {previewSession.projectRoot && <span>Project: {previewSession.projectRoot}</span>}
+                  {previewSession.backendUrl && (
+                    <a href={previewSession.backendUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 hover:underline">
+                      Backend URL
+                    </a>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {showDiff && pendingChange && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

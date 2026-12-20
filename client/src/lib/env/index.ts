@@ -92,6 +92,32 @@ export const serverEnv = {
   get RATE_LIMIT_FIREBASE_IP() {
     return readInt("RATE_LIMIT_FIREBASE_IP", 20);
   },
+  /** Vercel API token fallback. OIDC (`VERCEL_OIDC_TOKEN`) takes precedence when present. */
+  get VERCEL_TOKEN() {
+    return readOptional("VERCEL_TOKEN");
+  },
+  get VERCEL_TEAM_ID() {
+    return readOptional("VERCEL_TEAM_ID") || readOptional("VERCEL_ORG_ID");
+  },
+  get VERCEL_PROJECT_ID() {
+    return readOptional("VERCEL_PROJECT_ID");
+  },
+  /** Sandbox quota guards. Values are clamped by the preview runner before use. */
+  get VERCEL_SANDBOX_VCPUS() {
+    return readInt("VERCEL_SANDBOX_VCPUS", 1);
+  },
+  get VERCEL_SANDBOX_TIMEOUT_MS() {
+    return readInt("VERCEL_SANDBOX_TIMEOUT_MS", 30 * 60_000);
+  },
+  get VERCEL_SANDBOX_MAX_PER_USER() {
+    return readInt("VERCEL_SANDBOX_MAX_PER_USER", 2);
+  },
+  get VERCEL_SANDBOX_MAX_ACTIVE() {
+    return readInt("VERCEL_SANDBOX_MAX_ACTIVE", 10);
+  },
+  get VERCEL_SANDBOX_CREATIONS_PER_MONTH() {
+    return readInt("VERCEL_SANDBOX_CREATIONS_PER_MONTH", 100);
+  },
 };
 
 /**
